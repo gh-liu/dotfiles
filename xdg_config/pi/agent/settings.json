@@ -19,6 +19,6 @@
   ],
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-6.2-sol",
-  "defaultThinkingLevel": "high",
+  "defaultThinkingLevel": "medium",
   "enableInstallTelemetry": false
 }
