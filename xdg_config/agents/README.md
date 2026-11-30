@@ -55,7 +55,7 @@ xdg_config/
         ├── settings.json          # 引用 ../../agents/skills
         ├── keybindings.json       # pi 快捷键
         ├── mcp.json               # L1 MCP 服务配置
-        ├── extensions/            # L1 pi 扩展工具（mpl-render、subagent 等）
+        ├── extensions/            # L1 pi 扩展工具（subagent、sessions 等）
         └── prompts/               # L3 任务入口模板
 
 ~/.agents/skills/                  # L2 外部安装或本地项目链接的工具型 Skills
