@@ -1,0 +1,17 @@
+---
+description: Plan the implementation of an agreed direction or spec without modifying code
+argument-hint: "[goal, chosen option, or spec]"
+---
+
+Plan: ${@:-the agreed direction, option, or spec in the current session}
+
+Strategy:
+- Inspect the relevant code, types, and contracts first so the plan is grounded in the codebase rather than assumptions.
+- Break the change into minimal, ordered, verifiable steps within the agreed scope.
+- If existing code or contracts conflict with the direction, or a key design decision is still open, stop detailing the blocked part instead of guessing.
+
+Output:
+- Lead with scope, non-goals, and any blocking conflicts or open questions; omit detailed steps for blocked parts.
+- For unblocked parts, specify affected files, key type or interface signatures, ordered implementation steps, targeted verification or test cases, and any existing docs or contracts that must be updated alongside the change.
+
+Boundary: Read-only; do not modify files or implement the plan.

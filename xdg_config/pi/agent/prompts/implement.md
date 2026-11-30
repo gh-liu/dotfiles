@@ -6,10 +6,12 @@ argument-hint: "[chosen option or change]"
 Implement: ${@:-the agreed plan, fix, or revision items from the current session}
 
 Strategy:
-- If something found during implementation invalidates the agreed approach, stop and report it, keeping partial edits.
-- Run the relevant build, lint, and test checks, separating pre-existing failures from regressions.
+- If something found during implementation conflicts with existing code or contracts and invalidates the agreed approach, stop and keep partial edits instead of improvising a redesign.
+- Run the relevant build, typecheck, lint, and test checks, separating pre-existing failures from regressions.
 
 Output:
 - Summarize the behavioral change and verification results.
+- If stopped by a conflict, state the conflicting location and why it invalidates the agreed approach.
+- Note any out-of-scope docs or contracts that need updating to match the change (omit if none).
 
 Boundary: Modify only what the agreed scope requires.
