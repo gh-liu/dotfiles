@@ -1,0 +1,11 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/settings.json",
+  "agentMode": "auto",
+  "altScreenMode": "always",
+  "pickerGrouping": "grouped",
+  "useTerminalCursor": true,
+  "verbosity": "medium",
+  "notifications": true,
+  "showTips": false,
+  "showFeedbackSurvey": false
+}

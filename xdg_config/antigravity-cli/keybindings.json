@@ -1,0 +1,15 @@
+{
+  "cli.exit": ["f12"],
+  "item.delete": ["ctrl+d", "f4"],
+  "item.rename": ["alt+r", "f2"],
+  "navigation.up": ["up", "ctrl+p"],
+  "navigation.down": ["down", "ctrl+n"],
+  "navigation.left": ["alt+h", "left"],
+  "navigation.right": ["alt+l", "right"],
+  "navigation.go_to_top": ["alt+u", "ctrl+home"],
+  "navigation.go_to_bottom": ["alt+m", "ctrl+end"],
+  "navigation.half_page_up": ["alt+k", "shift+up"],
+  "navigation.half_page_down": ["alt+j", "shift+down"],
+  "prompt.submit_alternate": [],
+  "subagent.jump_to_waiting": ["alt+w"]
+}
