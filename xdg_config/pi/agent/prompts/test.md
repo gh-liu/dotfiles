@@ -7,7 +7,7 @@ Test: ${@:-the capability or behavior implemented in the current session}
 
 Strategy:
 - Check whether existing tests already exercise the observable behavior through a realistic entry point; if so, run them instead of adding new ones.
-- For uncovered behavior, add tests in the most fitting existing test layer (unit, integration, or end-to-end) using the existing test setup.
+- For uncovered behavior, prefer end-to-end or integration tests over isolated unit tests when the existing test setup can run them fast and deterministically; use narrower tests for pure logic, dense edge-case matrices, or when higher layers cannot run deterministically.
 - If the existing test setup cannot exercise the behavior without extensive mocking or production changes, do not force brittle tests; instead run a direct, non-destructive entry-point check (such as a CLI command, dry-run, or local end-to-end check) when feasible.
 - Fix a faulty test; if a valid test exposes a production bug, leave it failing rather than weakening assertions.
 
