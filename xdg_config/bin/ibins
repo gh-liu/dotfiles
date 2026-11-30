@@ -571,7 +571,8 @@ install_nvimdep() {
 
 	# Cargo
 	if have_cmd cargo; then
-		cargo install --git https://github.com/1jehuang/mermaid-rs-renderer
+		# cargo install --git https://github.com/1jehuang/mermaid-rs-renderer
+		cargo install selkie-rs
 
 		cargo install --locked tree-sitter-cli
 

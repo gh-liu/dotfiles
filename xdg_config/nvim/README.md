@@ -41,13 +41,13 @@ Requires Nvim `v0.13.0`
 - 宏仅保存在当前 Neovim 会话中，不持久化。传统 `q` 宏和 Normal `.` 的行为不变。
 - 进入 Insert 模式或触发 `CursorHold` 时自动清除搜索高亮，不注入按键，避免干扰 CmdAtom；再次搜索会恢复高亮。
 
-### Mermaid 图片链接
+### Mermaid 预览与图片链接
 
-- Markdown 中的 Mermaid 围栏代码块会在开头的 `mermaid` 文本上设置 URL extmark，显示为下划线；编辑后自动更新，删除代码块时清理。
+- **本地浮窗预览（`:MermaidPreview`）**：将光标放到任意 Mermaid 围栏代码块内执行 `:MermaidPreview`，异步调用本地 `selkie` 渲染 PNG 并通过 Neovim 内置 `vim.ui.img`（Kitty Graphics Protocol）在居中浮窗中展示；按 `q`、`<Esc>` 或离开浮窗时自动清理图片，相同内容与主题的结果会在当前会话中缓存。
+- **浏览器链接兜底**：Markdown 中的 Mermaid 围栏代码块会在开头的 `mermaid` 文本上设置 URL extmark，显示为下划线；编辑后自动更新，删除代码块时清理。
 - 使用 decoration provider 的 `on_win` 驱动更新，以 buffer 的 `changedtick` 缓存结果；没有编辑事件监听，未显示的 buffer 在下次显示时更新。保留持久化 extmark，使内置 `gx` 能在重绘之外查询 URL。
 - 支持反引号和波浪线围栏，忽略其他代码块内嵌套的示例；目前不处理 blockquote（`>`）中的围栏。
-- 在支持 OSC 8 的终端中使用终端的超链接点击手势打开图片，也可把光标放到 `mermaid` 上按 `gx`，由默认浏览器打开 SVG。
-- 图片通过 `mermaid.ink` 按需生成，无需本地 CLI。打开链接时会将该代码块的内容发送给该服务；内容通过 Base64 编码在 URL 中，超大图可能受到服务或终端的 URL 长度限制。
+- 在支持 OSC 8 的终端中使用终端的超链接点击手势打开图片，也可把光标放到 `mermaid` 上按 `gx`，由默认浏览器打开 SVG（通过 `mermaid.ink` 按需生成，打开链接时才会发送内容）。
 
 回归测试（在 Neovim 配置目录运行）：
 
