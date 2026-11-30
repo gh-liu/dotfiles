@@ -184,6 +184,9 @@ mdagent() {
 	ln -svf $XDG_CONFIG_HOME/agents/AGENTS.md $XDG_CONFIG_HOME/amp/AGENTS.md
 	# https://pi.dev/docs/latest/usage#context-files
 	ln -svf $XDG_CONFIG_HOME/agents/AGENTS.md $XDG_CONFIG_HOME/pi/agent/AGENTS.md
+	# https://antigravity.google/docs/rules
+	mkdir -p $HOME/.gemini/config
+	ln -svf $XDG_CONFIG_HOME/agents/AGENTS.md $HOME/.gemini/config/AGENTS.md
 }
 # }}}
 
