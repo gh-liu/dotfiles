@@ -1,14 +1,21 @@
-import { join } from "node:path";
-import { existsSync } from "node:fs";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import type { Usage } from "@earendil-works/pi-ai";
 import {
   createAgentSession, createCodemodeExtension, DefaultResourceLoader, getAgentDir, ModelRuntime,
-  SessionManager, SettingsManager,
+  ProjectTrustStore, SessionManager, SettingsManager,
   type AgentSession, type ExtensionToolContext, type SessionEntry,
 } from "@earendil-works/pi-coding-agent";
 
 export type Thinking = NonNullable<ExtensionToolContext["thinkingLevel"]>;
-export interface Request { description: string; task: string; model?: string; thinking?: Thinking }
+export interface Request {
+  description: string;
+  task: string;
+  model?: string;
+  thinking?: Thinking;
+  readOnly?: boolean;
+  cwd?: string;
+}
 export interface Activity {
   id: string;
   kind?: "thinking";
@@ -28,6 +35,9 @@ export interface Details {
   calls: Activity[];
   omitted: number;
   running: number;
+  readOnly?: boolean;
+  parentCwd?: string;
+  effectiveCwd?: string;
   parentModel?: string;
   effectiveModel?: string;
   requestedThinking?: Thinking;
@@ -46,15 +56,63 @@ const MAX_ARGS = 2048;
 const MAX_THINKING_BYTES = 4 * 1024;
 export const MAX_HANDOFF_BYTES = 24_000;
 
-const HANDOFF = `You are a fresh, one-shot child agent. Complete only the assigned task in the shared working directory. You cannot see the parent conversation. Follow applicable project guidance and skills, but do not delegate or launch other agents. This is context isolation, not a sandbox. Do not make unrelated changes or revert other people's work.
+const WRITE_TOOLS = ["read", "write", "edit", "bash", "codemode"];
+const READ_ONLY_TOOLS = ["read", "grep", "find", "ls", "codemode"];
 
-You have only read, write, edit, bash, and codemode tools. Parent extensions, MCP tools, and extension-registered dynamic providers (such as classifier or image models not in static config) are unavailable even if mentioned in inherited guidance or skills.
+function handoffPrompt(readOnly: boolean): string {
+  const intro = readOnly
+    ? "You are a fresh, one-shot read-only child agent. Complete only the assigned task in the working directory without modifying files or running shell commands. You cannot see the parent conversation. Follow applicable project guidance and skills, but do not delegate or launch other agents."
+    : "You are a fresh, one-shot child agent. Complete only the assigned task in the working directory. You cannot see the parent conversation. Follow applicable project guidance and skills, but do not delegate or launch other agents. This is context isolation, not a sandbox. Do not make unrelated changes or revert other people's work.";
+  const tools = readOnly
+    ? "You have only read, grep, find, ls, and codemode tools. Prefer a single codemode script when batching multiple reads or searches. Parent extensions, MCP tools, write/edit/bash tools, and extension-registered dynamic providers (such as classifier or image models not in static config) are unavailable even if mentioned in inherited guidance or skills."
+    : "You have only read, write, edit, bash, and codemode tools. Prefer a single codemode script when batching multiple reads, searches, or tool calls. Parent extensions, MCP tools, and extension-registered dynamic providers (such as classifier or image models not in static config) are unavailable even if mentioned in inherited guidance or skills.";
+  return `${intro}
+
+${tools}
 
 Follow the deliverable and output format specified in the task. If it requests strict output such as JSON, return only that output: no Markdown fences, preamble, extra sections or trailing commentary. Do not impose a compact/continuation template unless requested.
 
 When no output format is specified, return a concise, outcome-first handoff: give the direct answer or achieved outcome, then only the evidence, validation results, uncertainties, blockers and genuine remaining work needed by the parent. Use headings only when helpful; omit empty sections and do not repeat the task. Preserve relevant exact file paths, symbols and important errors. Distinguish verified facts from inference and unverified claims.
 
 Always keep the final response under ${MAX_HANDOFF_BYTES} UTF-8 bytes, ideally under 1200 words or 6000 characters. Do not return raw thinking, transcripts or long command output. Do not report runtime thinking-level adjustments; the tool records them separately.`;
+}
+
+function canonicalPath(dir: string): string {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return resolve(dir);
+  }
+}
+
+function comparePaths(base: string, target: string): { same: boolean; within: boolean } {
+  const rel = relative(canonicalPath(base), canonicalPath(target));
+  if (!rel) return { same: true, within: false };
+  return { same: false, within: !isAbsolute(rel) && !/^\.\.(?:[\\/]|$)/.test(rel) };
+}
+
+function resolveTargetCwd(parentCwd: string, requested?: string): string {
+  if (requested === undefined) return parentCwd;
+  const raw = requested.trim();
+  if (!raw) throw new Error("Subagent cwd must not be empty.");
+  const target = resolve(parentCwd, raw);
+  let stats;
+  try {
+    stats = statSync(target);
+  } catch {
+    throw new Error(`Subagent cwd does not exist: ${target}`);
+  }
+  if (!stats.isDirectory()) throw new Error(`Subagent cwd is not a directory: ${target}`);
+  return target;
+}
+
+function resolveProjectTrust(parentCwd: string, targetCwd: string, agentDir: string, parentTrusted: boolean): boolean {
+  const { same, within } = comparePaths(parentCwd, targetCwd);
+  if (same) return parentTrusted;
+  const stored = existsSync(join(agentDir, "trust.json")) ? new ProjectTrustStore(agentDir).get(targetCwd) : null;
+  if (stored !== null) return stored;
+  return within ? parentTrusted : false;
+}
 
 export function bounded(text: string, bytes: number): string {
   if (Buffer.byteLength(text, "utf8") <= bytes) return text;
@@ -134,11 +192,18 @@ export async function runSubagent(
   timer.unref();
   let text = "";
   let usage: Usage | undefined;
+  const readOnly = request.readOnly === true;
+  if (readOnly) details.readOnly = true;
+  let sameCwd = true;
   try {
     checkCancelled();
     const description = request.description.trim();
     if (!description) throw new Error("Subagent description must not be empty.");
     if (!request.task.trim()) throw new Error("Subagent task must not be empty.");
+    details.parentCwd = ctx.cwd;
+    const targetCwd = resolveTargetCwd(ctx.cwd, request.cwd);
+    sameCwd = comparePaths(ctx.cwd, targetCwd).same;
+    details.effectiveCwd = sameCwd ? ctx.cwd : targetCwd;
     details.parentModel = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined;
     const modelName = request.model ?? details.parentModel;
     if (!modelName) throw new Error("No parent model selected; refusing a fallback model.");
@@ -148,8 +213,8 @@ export async function runSubagent(
     if (!thinking) throw new Error("No parent or requested thinking level; refusing an implicit default.");
     details.requestedThinking = thinking;
     const agentDir = getAgentDir();
-    const options = { projectTrusted: ctx.isProjectTrusted() };
-    const source = SettingsManager.create(ctx.cwd, agentDir, options);
+    const options = { projectTrusted: resolveProjectTrust(ctx.cwd, targetCwd, agentDir, ctx.isProjectTrusted()) };
+    const source = SettingsManager.create(targetCwd, agentDir, options);
     // Preserve scope/trust and survive loader.reload(), without writing user settings.
     const stored = {
       global: JSON.stringify({ ...source.getGlobalSettings(), cacheWarming: "off" }),
@@ -160,10 +225,10 @@ export async function runSubagent(
       if (next !== undefined) stored[scope] = next;
     } }, options);
     const loader = new DefaultResourceLoader({
-      cwd: ctx.cwd, agentDir, settingsManager: settings,
+      cwd: targetCwd, agentDir, settingsManager: settings,
       noExtensions: true, noPromptTemplates: true, noThemes: true,
       extensionFactories: [createCodemodeExtension()],
-      appendSystemPromptOverride: (base) => [...base, HANDOFF],
+      appendSystemPromptOverride: (base) => [...base, handoffPrompt(readOnly)],
     });
     await loader.reload();
     checkCancelled();
@@ -174,11 +239,11 @@ export async function runSubagent(
     const model = runtime.getModel(modelName.slice(0, separator), modelName.slice(separator + 1));
     if (!model) throw new Error(`Child cannot resolve ${modelName} from configured providers. Dynamic parent providers/routers are not inherited.`);
     details.effectiveModel = `${model.provider}/${model.id}`;
-    manager = SessionManager.create(ctx.cwd, join(agentDir, "sessions", "subagents"));
+    manager = SessionManager.create(targetCwd, join(agentDir, "sessions", "subagents"));
     ({ session: child } = await createAgentSession({
-      cwd: ctx.cwd, agentDir, modelRuntime: runtime, model, thinkingLevel: thinking,
+      cwd: targetCwd, agentDir, modelRuntime: runtime, model, thinkingLevel: thinking,
       settingsManager: settings, resourceLoader: loader, sessionManager: manager,
-      tools: ["read", "write", "edit", "bash", "codemode"], excludeTools: ["subagent"],
+      tools: readOnly ? READ_ONLY_TOOLS : WRITE_TOOLS, excludeTools: ["subagent"],
     }));
     details.effectiveThinking = child.thinkingLevel;
     checkCancelled();
@@ -283,7 +348,11 @@ export async function runSubagent(
   } catch (error) {
     details.status = cancelled ? "cancelled" : "error";
     text = cancelled ? "Subagent cancelled." : `Subagent failed: ${bounded(error instanceof Error ? error.message : String(error), 16_000)}`;
-    text += "\nThe shared working directory may contain partial changes; no rollback was performed.";
+    if (!readOnly) {
+      text += sameCwd
+        ? "\nThe shared working directory may contain partial changes; no rollback was performed."
+        : "\nThe target working directory may contain partial changes; no rollback was performed.";
+    }
   } finally {
     signal?.removeEventListener("abort", cancel);
     // Do not return while cooperative tools are still running, even on failure.

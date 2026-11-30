@@ -1,6 +1,6 @@
 # Subagent
 
-`subagent({ description, task, model?, thinking? })` delegates a bounded task to a fresh Pi session and returns a single handoff. Only the parent model can call it (`exposure: "model-only"`).
+`subagent({ description, task, model?, thinking?, readOnly?, cwd? })` delegates a bounded task to a fresh Pi session and returns a single handoff. Only the parent model can call it (`exposure: "model-only"`).
 
 ## Parameters
 
@@ -10,30 +10,34 @@
 | `task` | Yes | Self-contained brief (non-empty). The child cannot see the parent conversation or prior calls. |
 | `model` | No | Defaults to the parent's model. Override with an exact `provider/model-id` from the agent directory's static provider/auth config (the model ID may contain slashes). Unknown, malformed, or unresolved models fail without fallback. |
 | `thinking` | No | Defaults to the parent's level. Accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. User instructions take precedence; lower levels suit bounded, low-risk, easily verified work (not exploration categorically). The SDK clamps unsupported levels; missing both parent and requested levels fails explicitly. |
+| `readOnly` | No | Defaults to `false`. When `true`, restricts the child to `read`, `grep`, `find`, `ls`, and `codemode` (no `write`, `edit`, or `bash`). |
+| `cwd` | No | Defaults to the parent's working directory. Accepts an absolute path or a path relative to the parent `cwd` (e.g., a git worktree). Must exist and be a directory. |
 
 ## When to delegate
 
-- **Delegate** when investigation, diagnosis, scoped implementation, or verification will produce large intermediate context but a concise, reviewable handoff. The solution need not be known up front.
-- **Keep in parent** for simple lookups, small edits, frequent back-and-forth, or work requiring the parent's raw reasoning context or exclusive tools (MCP, parent extensions, dynamic providers).
+- **Delegate** when investigation, planning, diagnosis, scoped implementation, multi-file mechanical edits, or verification will produce large intermediate context (or benefit from parallel worktrees / a different model) with a concise, reviewable handoff. The solution need not be known up front.
+- **Keep in parent** for simple lookups, small incidental edits, frequent back-and-forth, or work requiring the parent's raw reasoning context or exclusive tools (MCP, parent extensions, dynamic providers).
 - **Do not duplicate** a delegated investigation in the parent.
 
 ## Writing the `task` brief
 
 Supply everything the child needs in one prompt, and let the child choose its method unless a specific approach is required:
 
-- **Goal & context**: relevant facts, exact file paths, and symbols.
+- **Goal & context**: relevant facts, exact file paths, line numbers/sections, and symbols—reference paths rather than pasting large source or document blocks into `task`.
 - **Scope & non-goals**: what is in bounds and what to leave untouched.
-- **Write boundaries**: explicitly state read-only or allowed write paths; require preserving unrelated changes and avoid overlapping writes across parallel calls.
+- **Write boundaries**: use `readOnly: true` for hard read-only inspection/planning; when writable, explicitly state allowed write paths, require preserving unrelated changes, and isolate parallel writers with separate `cwd` worktrees when possible.
 - **User constraints & approvals**: carry required constraints and approvals into `task`.
 - **Verification & deliverable**: acceptance checks, required evidence, and desired output format (direct answer, findings list, comparison table, change report, strict JSON, or Pi compact-style summary when useful).
 
 ## Child environment and limits
 
 - **Execution model**: Synchronous and one-shot. Multiple `subagent` calls in the same assistant turn run in parallel; each gets its own tool block, activity stream, and child session file. There is no follow-up/resume API, cross-turn background work, nested delegation, or total runtime/token/cost cap.
-- **Available tools**: Explicitly limited to `read`, `write`, `edit`, `bash`, and `codemode` (each child initializes its own SDK `codemode` over those file/shell tools). Search and directory listing use `bash` rather than separate `grep`/`find`/`ls` tools.
-- **Inherited**: Working directory, filesystem, shell environment (installed commands can still access the network through `bash`), and project trust. The child loads project guidance, `SYSTEM`/`APPEND_SYSTEM.md`, and skills independently. Background cache warming is disabled via scoped in-memory settings without modifying user configuration.
+- **Available tools**:
+  - Default (`readOnly: false`): `read`, `write`, `edit`, `bash`, and `codemode` (search and directory listing use `bash` rather than separate `grep`/`find`/`ls` tools).
+  - Read-only (`readOnly: true`): `read`, `grep`, `find`, `ls`, and `codemode` (`write`, `edit`, and `bash` are removed). Each child initializes its own SDK `codemode` over only its enabled tools.
+- **Inherited & `cwd` trust**: Working directory (defaulting to the parent `cwd`, or overridden via `cwd`), filesystem, and shell environment (writable children can still access the network through `bash`). The child loads project guidance, `SYSTEM`/`APPEND_SYSTEM.md`, and skills independently from its effective `cwd`. When `cwd` matches the parent, project trust is inherited from the parent; when `cwd` differs, trust is resolved from `<agentDir>/trust.json` (matching ancestor entries such as a trusted workspace parent), falling back to parent trust only for subdirectories of the parent `cwd` and otherwise defaulting to untrusted. Background cache warming is disabled via scoped in-memory settings without modifying user configuration.
 - **Not inherited**: Parent conversation, parent extensions, MCP tools, permission hooks, runtime-only credentials, and dynamic providers or routers (including extension-registered classifier or image models not in static config). Independently loaded guidance or skills may mention unavailable tools or hooks; the child's handoff prompt warns about this explicitly.
-- **Safety**: Context isolation is not a filesystem or network sandbox. File modifications persist after cancellation, and delegation must never bypass required approvals.
+- **Safety**: Context isolation is not a filesystem or network sandbox for writable children—file modifications persist after cancellation, and delegation must never bypass required approvals. Use `readOnly: true` when no file writes or shell commands are needed.
 
 ## Handoff and failures
 
@@ -44,7 +48,7 @@ Supply everything the child needs in one prompt, and let the child choose its me
 
 ## UI, persistence, and cancellation
 
-- **Display (`Ctrl+O`)**: Uses Pi's codemode-style tool block with request, live activity, result, and `Elapsed`/`Took` (including failures, cancellation, and restored sessions), separated by blank lines. Collapsed view shows 10 visual request lines, up to 8 calls (running first, then recent completed), and 5 visual result lines; expanded view shows full request, retained parameters, live-updating thinking text, and full handoff. The child model is shown alongside `Thinking` and `Elapsed`/`Took` only when it differs from the parent; model and thinking adjustments stay in UI metadata and are not appended to the handoff. Child tool calls can run in parallel; activity reports total running calls, including any hidden by display/history limits.
+- **Display (`Ctrl+O`)**: Uses Pi's codemode-style tool block with request, live activity, result, and `Elapsed`/`Took` (including failures, cancellation, and restored sessions), separated by blank lines. Collapsed view shows 10 visual request lines, up to 8 calls (running first, then recent completed), and 5 visual result lines; expanded view shows full request, retained parameters, live-updating thinking text, and full handoff. `Read-only` (when `readOnly: true`), the child model (when it differs from the parent), and `Cwd:` (when `cwd` differs from the parent) stay in UI metadata and are not appended to the handoff. Child tool calls can run in parallel; activity reports total running calls, including any hidden by display/history limits.
 - **Metadata retention**: UI metadata keeps up to `64` calls (`2,048` argument characters per call) and `4 KiB` of UTF-8 thinking text per segment without splitting characters (`256 KiB` ceiling across 64 activities, vs. Pi's `50 KiB` / `2,000`-line general output limit), marking eviction and truncation explicitly. Raw tool results are not copied into parent metadata; thinking is UI metadata rather than part of the handoff, and older status-only records cannot recover unretained text.
 - **Session files**: Full child sessions persist under `<agentDir>/sessions/subagents/` (path shown in expanded output). They can contain sensitive tool data and thinking, and are not automatically deleted.
 - **Cancellation & usage**: Cancellation cooperatively aborts the child, waits for shutdown, and disposes it; a tool ignoring cancellation can delay shutdown. The final tool result rolls up child usage from all persisted session entries (including failed attempts, retries, tool usage, and compaction summaries, counted once each) into parent session totals, subject to what the SDK/provider reports.

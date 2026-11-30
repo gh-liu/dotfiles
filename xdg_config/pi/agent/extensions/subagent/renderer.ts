@@ -73,11 +73,15 @@ export const renderResult: NonNullable<ToolDefinition<any, Details>["renderResul
   if (details) {
     component.addChild(new Spacer(1));
     const elapsed = options.isPartial ? Date.now() - details.startedAt : ctx.durationMs ?? details.durationMs ?? 0;
+    const mode = details.readOnly ? "Read-only · " : "";
     const thinking = details.effectiveThinking
       ? `Thinking ${details.requestedThinking !== details.effectiveThinking ? `${details.requestedThinking} → ` : ""}${details.effectiveThinking} · ` : "";
     const model = details.effectiveModel && details.effectiveModel !== details.parentModel
       ? `${display(details.effectiveModel)} · ` : "";
-    add(theme.fg("muted", `${model}${thinking}${options.isPartial ? "Elapsed" : "Took"} ${duration(elapsed)}`));
+    add(theme.fg("muted", `${mode}${model}${thinking}${options.isPartial ? "Elapsed" : "Took"} ${duration(elapsed)}`));
+    if (details.effectiveCwd && details.parentCwd && details.effectiveCwd !== details.parentCwd) {
+      add(theme.fg("dim", `Cwd: ${display(details.effectiveCwd)}`));
+    }
     if (details.sessionFile && (options.expanded || details.omitted)) add(theme.fg("dim", `Child session: ${display(details.sessionFile)}`));
   }
   return component;

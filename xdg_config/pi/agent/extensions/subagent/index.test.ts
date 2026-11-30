@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
-  createAgentSession, DefaultResourceLoader, initTheme, ModelRuntime, SessionManager, SettingsManager,
+  createAgentSession, DefaultResourceLoader, initTheme, ModelRuntime, ProjectTrustStore, SessionManager, SettingsManager,
   type ExtensionToolContext,
 } from "@earendil-works/pi-coding-agent";
 import { subagent } from "./index.ts";
@@ -436,12 +436,15 @@ test("tool definition exposes plain enum schema, parallel mode, and model-only e
   expect(subagent.description).toContain(readme);
   expect(subagent.description).toContain("never bypass user approvals");
   expect(subagent.description.replace(readme, "").length).toBeLessThan(500);
-  const thinking = (subagent.parameters as any).properties.thinking;
+  const properties = (subagent.parameters as any).properties;
+  const thinking = properties.thinking;
   expect(thinking).toMatchObject({
     type: "string",
     enum: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
   });
   expect(thinking.anyOf).toBeUndefined();
+  expect(properties.readOnly).toMatchObject({ type: "boolean" });
+  expect(properties.cwd).toMatchObject({ type: "string", minLength: 1 });
 });
 
 test("bounded truncates multi-byte UTF-8 text without splitting code points or surrogates", () => {
@@ -551,3 +554,127 @@ test("cancelling a parent turn aborts all in-flight parallel subagent calls clea
     expect(results.every((r) => r.isError && r.details.status === "cancelled")).toBe(true);
   } finally { parentSession.dispose(); }
 }, 15000);
+
+test("readOnly mode restricts child tools to read/grep/find/ls/codemode and renders Read-only metadata", async () => {
+  await writeFile(join(root, "fixture.txt"), "READ_ONLY_SENTINEL");
+  respond = (body, response) => {
+    if (body.messages.some((message: any) => message.role === "tool")) {
+      answer(response, { content: "Read-only inspection complete." });
+    } else {
+      tool(response, "codemode", { code: `
+        const names = ALL_TOOLS.map(tool => tool.name).sort();
+        if (JSON.stringify(names) !== JSON.stringify(["find", "grep", "ls", "read"])) {
+          throw new Error("Unexpected read-only tools: " + JSON.stringify(names));
+        }
+        text(await tools.read({ path: "fixture.txt" }));
+      ` });
+    }
+  };
+  const result = await subagent.execute("readonly", { description: "Inspect", task: "Read fixture.txt", readOnly: true }, undefined, undefined, await context());
+  expect(result.isError).toBe(false);
+  expect(result.details.readOnly).toBe(true);
+  expect(result.content).toEqual([{ type: "text", text: "Read-only inspection complete." }]);
+  expect(requests[0].tools.map((entry: any) => entry.function.name).sort()).toEqual(["codemode", "find", "grep", "ls", "read"]);
+  expect(JSON.stringify(requests[0])).toContain("write/edit/bash tools");
+  initTheme("dark", false);
+  const theme = { fg: (_color: string, text: string) => text } as any;
+  const rendered = renderResult(result, { expanded: false, isPartial: false }, theme, {} as any).render(80).join("\n");
+  expect(rendered).toContain("Read-only · Thinking off");
+  expect(rendered).not.toContain("Cwd:");
+});
+
+test("readOnly failure omits the partial-changes rollback warning", async () => {
+  respond = (_body, response) => answer(response, { content: "Partial" }, "length");
+  const result = await subagent.execute("readonly-fail", { description: "Read fail", task: "Inspect", readOnly: true }, undefined, undefined, await context());
+  expect(result.isError).toBe(true);
+  expect(result.content[0]).toMatchObject({ text: expect.stringContaining("ended with length") });
+  expect(result.content[0]).not.toMatchObject({ text: expect.stringContaining("no rollback") });
+});
+
+test("cwd isolates child file operations to a relative or absolute directory and displays Cwd metadata", async () => {
+  const worktree = join(root, "worktree-a");
+  await mkdir(worktree);
+  await writeFile(join(root, "marker.txt"), "PARENT_DIR");
+  await writeFile(join(worktree, "marker.txt"), "WORKTREE_DIR");
+  respond = (body, response) => {
+    if (body.messages.some((message: any) => message.role === "tool")) {
+      const toolMsg = body.messages.find((message: any) => message.role === "tool");
+      answer(response, { content: `Saw: ${JSON.stringify(toolMsg.content)}` });
+    } else {
+      tool(response, "codemode", { code: `
+        const content = await tools.read({ path: "marker.txt" });
+        await tools.write({ path: "written.txt", content: "FROM_CHILD" });
+        text(content);
+      ` });
+    }
+  };
+  const result = await subagent.execute("cwd-rel", { description: "Worktree task", task: "Read marker and write file", cwd: "worktree-a" }, undefined, undefined, await context());
+  expect(result.isError).toBe(false);
+  expect(result.details.effectiveCwd).toBe(worktree);
+  expect(result.content[0]).toMatchObject({ text: expect.stringContaining("WORKTREE_DIR") });
+  expect(await readFile(join(worktree, "written.txt"), "utf8")).toBe("FROM_CHILD");
+  await expect(access(join(root, "written.txt"))).rejects.toThrow();
+  initTheme("dark", false);
+  const theme = { fg: (_color: string, text: string) => text } as any;
+  const rendered = renderResult(result, { expanded: false, isPartial: false }, theme, {} as any).render(120).join("\n");
+  expect(rendered).toContain(`Cwd: ${worktree}`);
+});
+
+test("invalid cwd fails before launching a child session", async () => {
+  const file = join(root, "not-a-dir.txt");
+  await writeFile(file, "x");
+  respond = (_body, response) => answer(response, { content: "SHOULD_NOT_RUN" });
+  for (const [cwd, expected] of [
+    ["   ", "cwd must not be empty"],
+    ["does-not-exist", "cwd does not exist"],
+    [file, "cwd is not a directory"],
+  ] as const) {
+    const result = await subagent.execute("bad-cwd", { description: "Bad cwd", task: "Inspect", cwd }, undefined, undefined, await context());
+    expect(result.isError).toBe(true);
+    expect(result.content[0]).toMatchObject({ text: expect.stringContaining(expected) });
+    expect(result.details.sessionFile).toBeUndefined();
+  }
+  expect(requests).toHaveLength(0);
+});
+
+test("cwd enforces project trust boundaries instead of leaking parent trust to external directories", async () => {
+  const workspace = join(root, "workspace");
+  const parentDir = join(workspace, "main");
+  const subDir = join(parentDir, "pkg");
+  const siblingDir = join(workspace, "wt-feature");
+  const externalDir = await mkdtemp(join(tmpdir(), "pi-subagent-ext-"));
+  try {
+    for (const [dir, sentinel] of [
+      [subDir, "SUBDIR_APPEND_SENTINEL"],
+      [siblingDir, "SIBLING_APPEND_SENTINEL"],
+      [externalDir, "EXTERNAL_APPEND_SENTINEL"],
+    ] as const) {
+      await mkdir(join(dir, ".pi"), { recursive: true });
+      await writeFile(join(dir, ".pi", "APPEND_SYSTEM.md"), sentinel);
+    }
+    const baseCtx = await context();
+    const trustedCtx: ExtensionToolContext = { ...baseCtx, cwd: parentDir, isProjectTrusted: () => true };
+    respond = (_body, response) => answer(response, { content: "ok" });
+
+    // 1. External untrusted directory must not inherit parent trust.
+    await subagent.execute("ext", { description: "Ext", task: "Inspect", cwd: externalDir, readOnly: true }, undefined, undefined, trustedCtx);
+    expect(JSON.stringify(requests.at(-1))).not.toContain("EXTERNAL_APPEND_SENTINEL");
+
+    // 2. Subdirectory of a trusted parent inherits trust when no explicit trust override exists.
+    await subagent.execute("sub", { description: "Sub", task: "Inspect", cwd: "pkg", readOnly: true }, undefined, undefined, trustedCtx);
+    expect(JSON.stringify(requests.at(-1))).toContain("SUBDIR_APPEND_SENTINEL");
+
+    // 3. Explicit untrusted entry overrides parent trust for subdirectory.
+    const trust = new ProjectTrustStore(agentDir);
+    trust.set(subDir, false);
+    await subagent.execute("sub-denied", { description: "Sub denied", task: "Inspect", cwd: "pkg", readOnly: true }, undefined, undefined, trustedCtx);
+    expect(JSON.stringify(requests.at(-1))).not.toContain("SUBDIR_APPEND_SENTINEL");
+
+    // 4. Ancestor trust in trust.json trusts a sibling worktree.
+    trust.set(workspace, true);
+    await subagent.execute("sibling", { description: "Sibling", task: "Inspect", cwd: "../wt-feature", readOnly: true }, undefined, undefined, trustedCtx);
+    expect(JSON.stringify(requests.at(-1))).toContain("SIBLING_APPEND_SENTINEL");
+  } finally {
+    await rm(externalDir, { recursive: true, force: true });
+  }
+});
