@@ -1,4 +1,4 @@
-import { createServer, type ServerResponse } from "node:http";
+import type { ServerResponse } from "node:http";
 import { mkdtemp, mkdir, writeFile, readFile, rm, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,32 +11,18 @@ import {
 import { subagent } from "./index.ts";
 import { renderResult } from "./renderer.ts";
 import { bounded, sessionUsage, type Details, type Result } from "./runner.ts";
+import {
+  answer, createFixtureServer, startFixtureServer, stopFixtureServer, tool, type FixtureResponder,
+} from "./test-helpers.ts";
 
 let root: string;
 let agentDir: string;
 let requests: any[];
-let respond: (body: any, response: ServerResponse) => void;
-const server = createServer(async (request, response) => {
-  let raw = "";
-  for await (const chunk of request) raw += chunk;
-  const body = JSON.parse(raw);
+let respond: FixtureResponder;
+const server = createFixtureServer((body, response) => {
   requests.push(body);
   respond(body, response);
 });
-
-function answer(response: ServerResponse, delta: object | object[], finish = "stop", usage?: object) {
-  response.writeHead(200, { "content-type": "text/event-stream" });
-  for (const chunk of [
-    ...(Array.isArray(delta) ? delta : [delta]).map((part) => ({ choices: [{ index: 0, delta: { role: "assistant", ...part }, finish_reason: null }] })),
-    { choices: [{ index: 0, delta: {}, finish_reason: finish }] },
-  ]) response.write(`data: ${JSON.stringify({ id: "test", object: "chat.completion.chunk", model: "test", ...chunk })}\n\n`);
-  if (usage) response.write(`data: ${JSON.stringify({ id: "test", object: "chat.completion.chunk", model: "test", choices: [], usage })}\n\n`);
-  response.end("data: [DONE]\n\n");
-}
-
-function tool(response: ServerResponse, name: string, args: object, usage?: object) {
-  answer(response, { tool_calls: [{ index: 0, id: "child-tool", type: "function", function: { name, arguments: JSON.stringify(args) } }] }, "tool_calls", usage);
-}
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "pi-subagent-"));
@@ -45,18 +31,16 @@ beforeEach(async () => {
   vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
   vi.stubEnv("PI_OFFLINE", "1");
   requests = [];
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address() as { port: number };
+  const port = await startFixtureServer(server);
   await writeFile(join(agentDir, "models.json"), JSON.stringify({ providers: { fixture: {
-    api: "openai-completions", baseUrl: `http://127.0.0.1:${address.port}/v1`, apiKey: "fixture-key",
+    api: "openai-completions", baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "fixture-key",
     models: [{ id: "test", contextWindow: 128000, maxTokens: 4096 }],
   } } }));
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({ retry: { enabled: false } }));
 });
 
 afterEach(async () => {
-  server.closeAllConnections();
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await stopFixtureServer(server);
   vi.unstubAllEnvs();
   await rm(root, { recursive: true, force: true });
 });

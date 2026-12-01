@@ -4,10 +4,56 @@ import type { Usage } from "@earendil-works/pi-ai";
 import {
   createAgentSession, createCodemodeExtension, DefaultResourceLoader, getAgentDir, ModelRuntime,
   ProjectTrustStore, SessionManager, SettingsManager,
-  type AgentSession, type ExtensionToolContext, type SessionEntry,
+  type AgentSession, type ExtensionFactory, type ExtensionToolContext, type SessionEntry,
 } from "@earendil-works/pi-coding-agent";
 
 export type Thinking = NonNullable<ExtensionToolContext["thinkingLevel"]>;
+export const THINKING_LEVELS = Object.keys({
+  off: true, minimal: true, low: true, medium: true, high: true, xhigh: true, max: true,
+} satisfies Record<Thinking, true>) as Thinking[];
+
+export function parseModelId(modelName: string): { provider: string; modelId: string } | undefined {
+  const separator = modelName.indexOf("/");
+  if (separator <= 0 || separator === modelName.length - 1) return undefined;
+  return { provider: modelName.slice(0, separator), modelId: modelName.slice(separator + 1) };
+}
+
+export function failureResult(
+  status: "error" | "cancelled",
+  text: string,
+  ctx: Pick<ExtensionToolContext, "cwd" | "model">,
+  options?: { startedAt?: number; readOnly?: boolean },
+): Result {
+  const startedAt = options?.startedAt ?? Date.now();
+  return {
+    content: [{ type: "text", text: bounded(text, MAX_HANDOFF_BYTES) }],
+    details: {
+      status,
+      startedAt,
+      durationMs: Date.now() - startedAt,
+      activity: status === "cancelled" ? "Cancelled" : "Failed",
+      calls: [],
+      omitted: 0,
+      running: 0,
+      ...(options?.readOnly ? { readOnly: true } : {}),
+      parentCwd: ctx.cwd,
+      effectiveCwd: ctx.cwd,
+      parentModel: ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined,
+    },
+    isError: true,
+  };
+}
+export interface RunOptions {
+  tools?: string[];
+  excludeTools?: string[];
+  systemPrompt?: string;
+  extensionFactories?: ExtensionFactory[];
+  bindExtensions?: boolean;
+  extensionShutdownTimeoutMs?: number;
+  sessionDir?: string;
+  sessionNamePrefix?: string;
+  errorLabel?: string;
+}
 export interface Request {
   description: string;
   task: string;
@@ -55,9 +101,10 @@ const MAX_CALLS = 64;
 const MAX_ARGS = 2048;
 const MAX_THINKING_BYTES = 4 * 1024;
 export const MAX_HANDOFF_BYTES = 24_000;
+const EXTENSION_SHUTDOWN_TIMEOUT_MS = 5_000;
 
 const WRITE_TOOLS = ["read", "write", "edit", "bash", "codemode"];
-const READ_ONLY_TOOLS = ["read", "grep", "find", "ls", "codemode"];
+export const READ_ONLY_TOOLS = ["read", "grep", "find", "ls", "codemode"];
 
 function handoffPrompt(readOnly: boolean): string {
   const intro = readOnly
@@ -156,7 +203,9 @@ export async function runSubagent(
   signal: AbortSignal | undefined,
   onUpdate: ((result: Result) => void) | undefined,
   ctx: Pick<ExtensionToolContext, "cwd" | "model" | "thinkingLevel" | "isProjectTrusted">,
+  runOptions?: RunOptions,
 ): Promise<Result> {
+  const label = runOptions?.errorLabel ?? "Subagent";
   const details: Details = {
     status: "running", startedAt: Date.now(), activity: "Starting child…", calls: [], omitted: 0, running: 0,
   };
@@ -174,6 +223,7 @@ export async function runSubagent(
   let child: AgentSession | undefined;
   let manager: SessionManager | undefined;
   let unsubscribe: (() => void) | undefined;
+  let extensionsBindingStarted = false;
   let cancelled = signal?.aborted ?? false;
   let abortPromise: Promise<void> | undefined;
   let abortError: unknown;
@@ -207,8 +257,8 @@ export async function runSubagent(
     details.parentModel = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined;
     const modelName = request.model ?? details.parentModel;
     if (!modelName) throw new Error("No parent model selected; refusing a fallback model.");
-    const separator = modelName.indexOf("/");
-    if (separator <= 0 || separator === modelName.length - 1) throw new Error("Model must use provider/model-id format.");
+    const parsedModel = parseModelId(modelName);
+    if (!parsedModel) throw new Error("Model must use provider/model-id format.");
     const thinking = request.thinking ?? ctx.thinkingLevel;
     if (!thinking) throw new Error("No parent or requested thinking level; refusing an implicit default.");
     details.requestedThinking = thinking;
@@ -227,8 +277,8 @@ export async function runSubagent(
     const loader = new DefaultResourceLoader({
       cwd: targetCwd, agentDir, settingsManager: settings,
       noExtensions: true, noPromptTemplates: true, noThemes: true,
-      extensionFactories: [createCodemodeExtension()],
-      appendSystemPromptOverride: (base) => [...base, handoffPrompt(readOnly)],
+      extensionFactories: runOptions?.extensionFactories ?? [createCodemodeExtension()],
+      appendSystemPromptOverride: (base) => [...base, runOptions?.systemPrompt ?? handoffPrompt(readOnly)],
     });
     await loader.reload();
     checkCancelled();
@@ -236,18 +286,24 @@ export async function runSubagent(
       authPath: join(agentDir, "auth.json"), modelsPath: join(agentDir, "models.json"), signal,
     });
     checkCancelled();
-    const model = runtime.getModel(modelName.slice(0, separator), modelName.slice(separator + 1));
+    const model = runtime.getModel(parsedModel.provider, parsedModel.modelId);
     if (!model) throw new Error(`Child cannot resolve ${modelName} from configured providers. Dynamic parent providers/routers are not inherited.`);
     details.effectiveModel = `${model.provider}/${model.id}`;
-    manager = SessionManager.create(targetCwd, join(agentDir, "sessions", "subagents"));
+    manager = SessionManager.create(targetCwd, runOptions?.sessionDir ?? join(agentDir, "sessions", "subagents"));
     ({ session: child } = await createAgentSession({
       cwd: targetCwd, agentDir, modelRuntime: runtime, model, thinkingLevel: thinking,
       settingsManager: settings, resourceLoader: loader, sessionManager: manager,
-      tools: readOnly ? READ_ONLY_TOOLS : WRITE_TOOLS, excludeTools: ["subagent"],
+      tools: runOptions?.tools ?? (readOnly ? READ_ONLY_TOOLS : WRITE_TOOLS),
+      excludeTools: runOptions?.excludeTools ?? ["subagent"],
     }));
     details.effectiveThinking = child.thinkingLevel;
     checkCancelled();
-    child.setSessionName(`Subagent: ${description}`);
+    if (runOptions?.bindExtensions) {
+      extensionsBindingStarted = true;
+      await child.bindExtensions({});
+      checkCancelled();
+    }
+    child.setSessionName(`${runOptions?.sessionNamePrefix ?? "Subagent"}: ${description}`);
     unsubscribe = child.subscribe((event) => {
       if (event.type === "agent_start" && cancelled) cancel();
       const sessionFile = manager?.getSessionFile();
@@ -347,7 +403,7 @@ export async function runSubagent(
     details.status = "ok";
   } catch (error) {
     details.status = cancelled ? "cancelled" : "error";
-    text = cancelled ? "Subagent cancelled." : `Subagent failed: ${bounded(error instanceof Error ? error.message : String(error), 16_000)}`;
+    text = cancelled ? `${label} cancelled.` : `${label} failed: ${bounded(error instanceof Error ? error.message : String(error), 16_000)}`;
     if (!readOnly) {
       text += sameCwd
         ? "\nThe shared working directory may contain partial changes; no rollback was performed."
@@ -361,6 +417,21 @@ export async function runSubagent(
       await abortPromise;
       unsubscribe?.();
       usage = sessionUsage(child.sessionManager.getEntries());
+      if (extensionsBindingStarted) {
+        const shutdown = child.extensionRunner?.emit({ type: "session_shutdown", reason: "quit" }).catch(() => {});
+        if (shutdown) {
+          const timeoutMs = runOptions?.extensionShutdownTimeoutMs ?? EXTENSION_SHUTDOWN_TIMEOUT_MS;
+          let shutdownTimer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([
+            shutdown,
+            new Promise<void>((resolve) => {
+              shutdownTimer = setTimeout(resolve, timeoutMs);
+              shutdownTimer.unref();
+            }),
+          ]);
+          if (shutdownTimer) clearTimeout(shutdownTimer);
+        }
+      }
       child.dispose();
     }
     const sessionFile = manager?.getSessionFile();
@@ -383,7 +454,7 @@ export async function runSubagent(
   if (Buffer.byteLength(text) > MAX_HANDOFF_BYTES) {
     details.status = "error";
     details.activity = "Failed";
-    text = `Subagent failed: returned content exceeds ${MAX_HANDOFF_BYTES} bytes.\n${bounded(text, 20_000)}`;
+    text = `${label} failed: returned content exceeds ${MAX_HANDOFF_BYTES} bytes.\n${bounded(text, 20_000)}`;
   }
   if (details.status !== "ok" && details.sessionFile) text += `\nChild session: ${details.sessionFile}`;
   return { content: [{ type: "text", text: bounded(text, MAX_HANDOFF_BYTES) }], details: snapshot(), isError: details.status !== "ok", ...(usage ? { usage } : {}) };

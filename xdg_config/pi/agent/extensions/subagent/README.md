@@ -53,6 +53,14 @@ Supply everything the child needs in one prompt, and let the child choose its me
 - **Session files**: Full child sessions persist under `<agentDir>/sessions/subagents/` (path shown in expanded output). They can contain sensitive tool data and thinking, and are not automatically deleted.
 - **Cancellation & usage**: Cancellation cooperatively aborts the child, waits for shutdown, and disposes it; a tool ignoring cancellation can delay shutdown. The final tool result rolls up child usage from all persisted session entries (including failed attempts, retries, tool usage, and compaction summaries, counted once each) into parent session totals, subject to what the SDK/provider reports.
 
+## Oracle (`oracle({ task })`)
+
+This extension also registers `oracle`, a read-only expert advisor modeled after Amp's `@amp/oracle`:
+
+- **Configuration (`settings.json`)**: Optional `"oracle": { "model": "provider/model-id", "thinkingLevel": "xhigh" }` in global `settings.json` or trusted project `.pi/settings.json`. Unset fields inherit from the parent session.
+- **Tools**: `read`, `grep`, `find`, `ls`, `bash` (read-only by prompt contract), and `codemode` with configured MCP servers loaded via `createMcpExtension()`.
+- **Parent context & persistence**: Appends the parent session JSONL file path when available so the oracle can inspect it with `read`. Child sessions are saved under `<agentDir>/sessions/oracle/`.
+
 ## Tests
 
 Run `npm test` from this directory after `npm ci`. Tests run real SDK parent and child sessions against a local HTTP fixture provider, covering context isolation, untrusted resources, cancellation, failure, and output limits without live credentials.

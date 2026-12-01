@@ -21,14 +21,18 @@ function display(text: string): string {
 }
 function duration(ms: number): string { return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}s`; }
 
-export const renderCall = (args: Request, theme: Theme, ctx: Parameters<NonNullable<ToolDefinition["renderCall"]>>[2]) => {
-  const component = new Container();
-  component.addChild(new Text(theme.fg("toolTitle", theme.bold("subagent")), 0, 0));
-  const request = display([args.description, args.task].filter(Boolean).join("\n\n"));
-  const hint = (hidden: number) => theme.fg("muted", `… (${hidden} more lines, ${keyHint("app.tools.expand", "to expand")})`);
-  component.addChild(ctx.expanded ? new Text(request, 0, 0) : preview(request, 10, hint));
-  return component;
-};
+export function createRenderCall(title: string) {
+  return (args: Pick<Request, "task"> & { description?: string }, theme: Theme, ctx: Parameters<NonNullable<ToolDefinition["renderCall"]>>[2]) => {
+    const component = new Container();
+    component.addChild(new Text(theme.fg("toolTitle", theme.bold(title)), 0, 0));
+    const request = display([args.description, args.task].filter(Boolean).join("\n\n"));
+    const hint = (hidden: number) => theme.fg("muted", `… (${hidden} more lines, ${keyHint("app.tools.expand", "to expand")})`);
+    component.addChild(ctx.expanded ? new Text(request, 0, 0) : preview(request, 10, hint));
+    return component;
+  };
+}
+
+export const renderCall = createRenderCall("subagent");
 
 export const renderResult: NonNullable<ToolDefinition<any, Details>["renderResult"]> = (result, options, theme, ctx) => {
   const component = new Container();

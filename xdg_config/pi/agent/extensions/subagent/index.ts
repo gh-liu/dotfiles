@@ -2,12 +2,11 @@ import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { runSubagent, type Thinking } from "./runner.ts";
+import { runSubagent, THINKING_LEVELS, type Thinking } from "./runner.ts";
 import { renderCall, renderResult } from "./renderer.ts";
+import { oracle } from "./oracle.ts";
 
-const THINKING_LEVELS = Object.keys({
-  off: true, minimal: true, low: true, medium: true, high: true, xhigh: true, max: true,
-} satisfies Record<Thinking, true>) as Thinking[];
+export { oracle };
 
 const readmePath = fileURLToPath(new URL("./README.md", import.meta.url));
 
@@ -35,4 +34,5 @@ export const subagent = defineTool({
 
 export default function (pi: ExtensionAPI) {
   pi.registerTool(subagent);
+  pi.registerTool(oracle);
 }
