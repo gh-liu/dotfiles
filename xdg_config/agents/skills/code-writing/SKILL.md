@@ -5,13 +5,15 @@ description: Implement, modify, or refactor production code with minimal scope w
 
 # Code writing
 
-Change only what the goal and constraints require. Confirm that the requirement, design, or root cause is settled first—stop to clarify or diagnose if not. Before editing, inspect surrounding implementations, callers, and error handling so new code follows established project patterns.
+Change only what the agreed goal and constraints require, keeping behavior predictable and invariants explicit. Confirm that the requirement, design, or root cause is settled first—stop to clarify or diagnose if not.
 
 ## Keep the diff minimal and local
 
+- Before editing, inspect surrounding implementations, callers, and error handling so new code follows established project patterns.
 - Solve the target problem without bundling unrelated cleanups, renames, or style churn. Preserve existing and parallel edits outside your scope; if they conflict with the change, report the conflict and narrow your footprint.
 - When refactoring, keep observable behavior unchanged and separate structural changes from behavior changes.
-- Before extracting a helper or module, identify the caller it simplifies, the call sites that share the logic, or the distinct responsibility it will own. Decompose modules around design decisions likely to change (data representations, external formats, policies) rather than chronological execution steps, and favor deep modules—simple interfaces that hide substantial complexity and pull edge cases downward—over shallow pass-through wrappers that leak internal details. If no abstraction earns its interface cost, keep the code inline.
+- Extract a helper or module only when it simplifies a caller, shares logic across call sites, or owns a distinct responsibility; otherwise keep the code inline.
+- Decompose modules around design decisions likely to change (data representations, external formats, policies) rather than execution steps, favoring deep modules with simple interfaces that hide complexity over shallow pass-through wrappers.
 
 ## Encode invariants in code
 

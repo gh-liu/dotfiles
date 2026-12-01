@@ -24,7 +24,8 @@ Keep git history atomic, reviewable, and consistent with repository conventions 
 
 ## Fold follow-up edits into local commits
 
-- Rewrite unpushed local commits only when asked or confirmed. Record `<base>` (the parent of the earliest target) and inspect `git log --oneline <base>..HEAD` (or `-n 1 HEAD`). Stop if any target is a merge (`git rev-list --merges <base>..HEAD` or `--no-walk --merges HEAD`) or appears in `git branch -r --contains <sha>` across fetched `refs/remotes/*` refs (not only `@{u}`). Confirm first if a configured remote has missing or stale tracking refs.
+- Rewrite unpushed local commits only when asked or confirmed. Record `<base>` (the parent of the earliest target) and inspect `git log --oneline <base>..HEAD` (or `-n 1 HEAD`).
+- Stop if any target is a merge (`git rev-list --merges <base>..HEAD` or `--no-walk --merges HEAD`) or appears in `git branch -r --contains <sha>` across fetched `refs/remotes/*` refs (not only `@{u}`). Confirm first if a configured remote has missing or stale tracking refs.
 - **Earlier local commits (`git-absorb` preferred):** Stage the follow-up edits first, preview with `git absorb --dry-run` (pass `--base <base>` if needed), and run `git absorb` without blind `-w`/`--whole-file` or `-f`/`--force`. Check `git log --oneline <base>..HEAD` and `git status --short` (undo before rebasing via `git reset --soft PRE_ABSORB_HEAD`).
 - **Single known target or leftover hunks:** For `HEAD` only, stage the changes and run `git commit --amend` (or `--amend --no-edit` if the message still matches). For a specific earlier commit—or staged hunks `git-absorb` skipped—run `git commit --fixup=<sha>`.
 - **Autosquash:** Unstage or commit non-fixup staged edits so the index is clean, then fold with `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash --autostash <base>` (omit `--autostash` if clean). On conflict, run `git rebase --abort`, report the conflicting commit, and confirm instead of force-resolving.

@@ -30,8 +30,9 @@ Once you can explain the behavior, verify what your passes may have missed and r
 
 After the first sentence, the reader should be able to say what the code does or what now behaves differently. Answer directly rather than narrating your reading passes, point to the few source locations that verify the claim, and flag any product assumption the conclusion depends on.
 
-- **Match the reader's level:** Explain sign-in in sessions, redirects, and tokens, or a cookie parser in headers, fields, and accepted values. For changes, describe orchestration in jobs, queues, and handoffs, or memory in buffers, owners, and lifetimes. Use function or component names to identify an actor to follow, not as a substitute for what it does. Put deeper mechanism details after the behavior, and omit further layers unless the question depends on them.
-- **Show the meaningful difference:** For existing behavior, trace one input or event and include alternate paths only when they change the answer. For a change, compare the same case before and after and name the consequence for users, callers, or downstream components (if the behavior was previously absent, do not invent a before path). Show an exact signature, setting, diff, or short call tree when exact text, order, or ownership matters, keeping unchanged context only where it explains the difference.
+- **Match the reader's level:** Describe behavior in domain abstractions (sessions and tokens, headers and fields, jobs and handoffs, or buffers and lifetimes) rather than raw syntax. Name functions or components only to identify actors, and put deeper mechanism details after the behavior when the question needs them.
+- **Show the meaningful difference:** For existing behavior, trace one input or event and add alternate paths only when they change the answer. For a change, compare the same case before and after and name the consequence for callers or downstream components, without inventing a before path when behavior is new.
+- **Quote exact details sparingly:** Show an exact signature, setting, diff, or short call tree only when exact text, order, or ownership matters, keeping unchanged context solely where it explains the difference.
 
 ## Examples
 
@@ -39,4 +40,4 @@ After the first sentence, the reader should be able to say what the code does or
 
 **Name ownership, not just the symptom.** The renderer now frees the tab's frame buffer after the last callback reads it. Previously, closing the tab freed the buffer while a callback could still use it.
 
-References: Sean Goedecke, [How to read code](https://www.seangoedecke.com/how-to-read-code/); Felienne Hermans, *The Programmer's Brain*; Amy J. Ko et al., *An Exploratory Study of How Developers Seek, Relate, and Collect Relevant Information during Software Maintenance Tasks* (IEEE TSE 2006).
+References: Sean Goedecke, *How to read code*; Felienne Hermans, *The Programmer's Brain*; Amy J. Ko et al., *An Exploratory Study of How Developers Seek, Relate, and Collect Relevant Information during Software Maintenance Tasks* (IEEE TSE 2006).

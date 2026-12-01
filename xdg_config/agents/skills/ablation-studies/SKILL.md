@@ -5,7 +5,7 @@ description: Design or run a matched comparison to isolate a factor's effect. Us
 
 # Ablation studies
 
-Use the full system as the baseline. For each factor, start from that baseline, remove, disable, or replace the factor, and compare performance on the same task. Skip ablation when the goal is tuning for the best overall configuration rather than isolating an individual factor's effect.
+Isolate an individual factor's causal effect by comparing the full system as a baseline against a matched variant with that factor removed, disabled, or replaced on the same task. Skip ablation when the goal is tuning for the best overall configuration rather than attributing an effect to one factor.
 
 ## Design the comparison
 
@@ -30,7 +30,7 @@ Verify that the baseline exercises the factor and the variant bypasses or replac
 ## Interpret and report
 
 - Report both configurations' measured values, the size and direction of the difference, the conditions needed to reproduce it, and the inputs and configurations the conclusion covers. For design-only work or an experiment you could not run, report the plan and decision criteria without measured results.
-- **Stochastic or noisy metrics:** Quantify uncertainty across independent pairs, for example with a confidence interval for the mean difference. Compare the interval with zero to judge direction and separately with the predefined threshold to judge practical importance (an interval of 2–8 ms saved supports a speedup but leaves open whether it reaches a 5 ms target).
+- **Stochastic or noisy metrics:** Quantify uncertainty across independent pairs, such as a confidence interval for the mean difference. Compare it against zero for direction and separately against the predefined threshold for practical importance (2–8 ms saved supports a speedup but leaves a 5 ms target uncertain).
 - **Non-significant or diluted results:** Do not treat a non-significant result as proof of no effect without checking statistical power; when the factor only affects a subset of inputs, analyze that impacted subset to avoid diluting the signal. For deterministic behavior, report the exact difference and verify the control cases.
 - **Unexpectedly large shifts:** Treat surprisingly large gains or regressions with skepticism (Twyman's law): audit instrumentation, data leakage, and variant routing for measurement bugs before concluding the factor caused the shift.
 

@@ -1,26 +1,29 @@
 ---
 name: failure-diagnosis
-description: Distinguish competing causes of a failure using observable evidence. Use when a test fails, a regression appears, or runtime behavior diverges from expectations and the cause is still unknown, rather than when implementing a fix for an already confirmed cause.
+description: Distinguish competing causes of a failure using observable evidence. Use when a test fails, a regression appears, or runtime behavior diverges from expectations and the cause is still unknown, rather than when implementing a fix for a confirmed cause or isolating a factor's effect in a controlled comparison.
 ---
 
 # Failure diagnosis
 
-Pin down why observed behavior diverges from expected behavior before proposing or implementing a fix. If primary evidence already confirms the cause, skip further diagnosis and move to fixing and verifying. Start with read-only checks; if the evidence leaves several hypotheses open, identify what to observe and which outcome would rule out each hypothesis, using temporary instrumentation only when needed and within the task's scope.
+Pin down why observed behavior diverges from expected behavior before proposing or implementing a fix. If primary evidence already confirms the cause, skip further diagnosis and move directly to fixing and verifying.
 
 ## Pin down the failure
 
 - Record the expected behavior, the actual behavior, and the concrete input, state, or event sequence that triggers the mismatch.
-- Reproduce the failure when feasible and simplify to a minimal failure-inducing input so follow-up checks have a clean baseline. Comparing state differences between a passing run and a failing run isolates the exact variables driving the cause-effect chain. When direct reproduction is unavailable, collect primary evidence from logs, stack traces, metrics, or persisted state instead of guessing from an error message alone.
+- Reproduce the failure when feasible and simplify to a minimal failure-inducing input; compare state between a passing run and a failing run to isolate the variables driving the failure.
+- When direct reproduction is unavailable, collect primary evidence from logs, stack traces, metrics, or persisted state instead of guessing from an error message alone.
 
 ## Trace to the first divergence
 
-- Separate the visible failure from the first infected state and the underlying defect that created it. Observe actual runtime state before theorizing—never guess past what you can inspect. Follow the triggering path from a known-good boundary to the earliest point where actual state violates the contract, bisecting execution or input space (divide and conquer) when the path is large.
+- Separate the visible failure from the first infected state and the underlying defect. Observe actual runtime state before theorizing—never guess past what you can inspect.
+- Follow the triggering path from a known-good boundary to the earliest contract violation, bisecting execution or input space when the path is large.
 - Check configuration, persisted state, build artifacts, deployment environment, and external dependencies whenever application code alone does not explain the observation.
 - For regressions with a known-good revision and a repeatable check, narrow the introducing commit range before inspecting individual changes in detail.
 
 ## Falsify competing hypotheses
 
-- List the plausible causes consistent with all current evidence. Choose the smallest discriminating check—such as a targeted read-only probe, query, log inspection, or existing test—whose outcome rules out at least one candidate explanation, and change only one variable at a time when probing so you know what shifted the outcome.
+- List the plausible causes consistent with current evidence. Start with the smallest discriminating read-only check—such as a query, log inspection, or existing test—whose outcome rules out at least one hypothesis.
+- Change only one variable at a time when probing, and add temporary instrumentation only when read-only checks leave hypotheses open and the task scope permits it.
 - Update the candidate list after each check. Keep observed facts distinct from inferences, and discard explanations contradicted by evidence rather than patching them with unverified assumptions. For intermittent or timing-sensitive failures, treat a single non-reproducing run as inconclusive rather than falsification.
 
 ## Report the diagnosis

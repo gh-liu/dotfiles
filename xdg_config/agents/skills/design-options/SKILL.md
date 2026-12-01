@@ -15,7 +15,8 @@ Ground technical choices in verified system constraints before comparing candida
 ## Shape distinct options
 
 - Include the smallest viable change that satisfies the constraints as a baseline whenever one exists.
-- Make additional candidates differ in mechanism, boundary placement, or trade-off rather than surface phrasing. Apply the end-to-end argument when placing boundaries: enforce correctness guarantees at the endpoints that hold the full context, and treat lower-layer checks or caches strictly as performance optimizations rather than substitutes for end-to-end verification. Drop options that violate hard constraints instead of padding the list; if no candidate satisfies every hard constraint, surface the conflicting constraints instead of silently relaxing one.
+- Make additional candidates differ in mechanism, boundary placement, or trade-off rather than phrasing. Drop options that violate hard constraints instead of padding the list; if none satisfies every hard constraint, surface the conflict rather than silently relaxing one.
+- Apply the end-to-end argument when placing boundaries: enforce correctness guarantees at endpoints holding the full context, and treat lower-layer checks or caches strictly as performance optimizations rather than substitutes for end-to-end verification.
 - For a candidate that introduces an abstraction, identify the current problem it solves and weigh that benefit against the cost of maintaining the extra layer.
 
 ## Compare trade-offs and risks
