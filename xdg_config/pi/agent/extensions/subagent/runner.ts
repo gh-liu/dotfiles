@@ -68,6 +68,7 @@ export interface Activity {
   kind?: "thinking";
   name: string;
   args: string;
+  error?: string;
   argsTruncated?: boolean;
   codeLines?: number;
   thinkingTruncated?: boolean;
@@ -104,10 +105,53 @@ export interface Result {
 // Bounds apply to persisted UI metadata as well as the collapsed display.
 const MAX_CALLS = 64;
 const MAX_ARGS = 2048;
+const MAX_ERROR_CHARS = 240;
+const MAX_ERROR_LINES = 3;
 const MAX_THINKING_BYTES = 4 * 1024;
 export const MAX_HANDOFF_BYTES = 24_000;
 export const ARGS_TRUNCATED_SUFFIX = "… [arguments shortened; see child session]";
 const EXTENSION_SHUTDOWN_TIMEOUT_MS = 5_000;
+
+function extractToolError(result: unknown): string | undefined {
+  let raw = "";
+  if (typeof result === "string") {
+    raw = result;
+  } else if (result instanceof Error) {
+    raw = result.message;
+  } else if (result && typeof result === "object") {
+    const obj = result as { content?: unknown; message?: unknown };
+    if (Array.isArray(obj.content)) {
+      raw = obj.content
+        .filter((part): part is { type: "text"; text: string } =>
+          Boolean(part) && typeof part === "object" && (part as { type?: unknown }).type === "text" && typeof (part as { text?: unknown }).text === "string",
+        )
+        .map((part) => part.text)
+        .join("\n");
+    } else if (typeof obj.message === "string") {
+      raw = obj.message;
+    }
+  }
+  const lines = raw
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim().length > 0);
+  if (lines.length === 0) return undefined;
+  const limitedLines = lines.slice(0, MAX_ERROR_LINES).join("\n");
+  const hadMoreLines = lines.length > MAX_ERROR_LINES;
+  const chars: string[] = [];
+  let clipped = false;
+  for (const ch of limitedLines) {
+    if (chars.length >= MAX_ERROR_CHARS) {
+      clipped = true;
+      break;
+    }
+    chars.push(ch);
+  }
+  const summary = chars.join("").trimEnd();
+  if (!summary) return undefined;
+  return clipped || hadMoreLines ? `${summary}…` : summary;
+}
 
 function fitJsonString(value: string, suffix: string, maxJsonLen: number): string {
   if (value.length <= maxJsonLen && JSON.stringify(value).length <= maxJsonLen) return value;
@@ -490,6 +534,10 @@ export async function runSubagent(
         if (call) {
           call.status = cancelled ? "cancelled" : event.isError ? "error" : "ok";
           call.durationMs = event.durationMs ?? Date.now() - call.startedAt;
+          if (!cancelled && event.isError) {
+            const errorSummary = extractToolError(event.result);
+            if (errorSummary) call.error = errorSummary;
+          }
         }
         if (!cancelled) details.activity = active.size ? `Running ${active.size} tool${active.size === 1 ? "" : "s"}…` : "Waiting for model…";
       }

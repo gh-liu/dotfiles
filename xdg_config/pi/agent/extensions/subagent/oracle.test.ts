@@ -344,7 +344,7 @@ test("falls back safely from Markdown and syntax highlighting when global theme 
     { isError: false } as any,
   ).render(80).join("\n");
   expect(rendered).toContain("✓ bash $ git status 10ms");
-  expect(rendered).toContain("  │ const x = 1;");
+  expect(rendered).toContain("  ╰─ const x = 1;");
   expect(rendered).toContain("### Heading");
   expect(rendered).toContain("**Bold**");
 
@@ -425,7 +425,8 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
   ).render(120).join("\n"));
   expect(expanded).toContain("  ✓ read foo.ts 4ms");
   expect(expanded).toContain("  ✓ grep /x/ in ~/other/src 5ms");
-  expect(expanded).toContain("│ await tools.read({});");
+  expect(expanded).toContain("  ╭─ await tools.read({});");
+  expect(expanded).toContain("  ╰─ await tools.grep({});");
   expect(expanded).not.toContain("arguments shortened");
   expect(expanded).toContain("script shortened; see child session");
   expect(expanded).toContain("Summary");
@@ -574,9 +575,10 @@ test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThin
     { isError: false } as any,
   ).render(240).join("\n");
   expect(styledOut).toContain("<dim> · </dim><warning>35.0s</warning>");
-  expect(styledOut).toContain("<dim>│</dim>  <thinkingText>Inspect </thinkingText><mdCode>`fitJsonString`</mdCode>");
+  expect(styledOut).toContain("<dim>╭─</dim>  <thinkingText>Inspect </thinkingText><mdCode>`fitJsonString`</mdCode>");
   expect(styledOut).toContain("<mdCode>``a `b` c``</mdCode>");
-  expect(styledOut).toContain("<dim>│</dim>  <thinkingText>```ts</thinkingText>");
+  expect(styledOut).toContain("<dim>│ </dim>  <thinkingText>```ts</thinkingText>");
+  expect(styledOut).toContain("<dim>╰─</dim>  <thinkingText>```</thinkingText>");
   expect(styledOut).not.toContain("<mdCode>```ts</mdCode>");
   expect(styledOut).toContain("<syntaxFunction>read</syntaxFunction>");
   expect(styledOut).toContain("<error>1 failed</error>");
@@ -600,9 +602,69 @@ test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThin
     theme,
     { isError: false } as any,
   ).render(24);
-  const thoughtRows = narrowThought.filter((line) => line.includes("alpha") || line.includes("delta") || line.includes("zeta"));
+  const thoughtRows = narrowThought.filter((line) => /^\s*(?:╭─|│ |╰─)/.test(line));
   expect(thoughtRows.length).toBeGreaterThanOrEqual(2);
-  for (const row of thoughtRows) {
-    expect(row.startsWith("  │  ")).toBe(true);
+  expect(thoughtRows[0].startsWith("  ╭─  ")).toBe(true);
+  for (const row of thoughtRows.slice(1, -1)) {
+    expect(row.startsWith("  │   ")).toBe(true);
   }
+  expect(thoughtRows.at(-1)!.startsWith("  ╰─  ")).toBe(true);
+});
+
+test("captures bounded Activity.error on failed child tool and renders it indented only when expanded", async () => {
+  let turn = 0;
+  respond = (_body, response) => {
+    turn++;
+    if (turn === 1) {
+      tool(response, "read", { path: "does-not-exist-file.ts" });
+      return;
+    }
+    answer(response, { content: "Handled missing file." });
+  };
+  const ctx = await makeContext();
+  const result = await oracle.execute("call-tool-error", { task: "Try reading missing file" }, undefined, undefined, ctx);
+
+  expect(result.isError).toBe(false);
+  const failedCall = result.details.calls.find((c) => c.name === "read");
+  expect(failedCall?.status).toBe("error");
+  expect(failedCall?.error).toBeTruthy();
+  expect(failedCall!.error!.length).toBeLessThanOrEqual(241);
+
+  const colorSpy = {
+    fg: (color: string, text: string) => `<${color}>${text}</${color}>`,
+    bold: (text: string) => text,
+  } as any;
+  const detailsWithErrors: Details = {
+    status: "ok",
+    startedAt: 0,
+    durationMs: 100,
+    activity: "Complete",
+    omitted: 0,
+    running: 0,
+    calls: [
+      { id: "b1", name: "bash", args: JSON.stringify({ command: "false" }), status: "error", error: "\x1b[31mcommand failed\x1b[0m\nexit code 1", startedAt: 0, durationMs: 15 },
+      { id: "cm", name: "codemode", args: JSON.stringify({ code: "await tools.read({});" }), status: "ok", startedAt: 0, durationMs: 25 },
+      { id: "cm/1", parentId: "cm", name: "read", args: JSON.stringify({ path: "missing.ts" }), status: "error", error: "ENOENT: no such file", startedAt: 0, durationMs: 5 },
+    ],
+  };
+
+  const collapsed = renderResult(
+    { content: [], details: detailsWithErrors },
+    { expanded: false, isPartial: false },
+    colorSpy,
+    { isError: false } as any,
+  ).render(120).join("\n");
+  expect(collapsed).not.toContain("command failed");
+  expect(collapsed).not.toContain("ENOENT: no such file");
+
+  const expanded = renderResult(
+    { content: [], details: detailsWithErrors },
+    { expanded: true, isPartial: false },
+    colorSpy,
+    { isError: false } as any,
+  ).render(120).join("\n");
+  expect(expanded).not.toContain("\x1b[31m");
+  expect(expanded).toContain("  <error>╭─</error> <error>command failed</error>");
+  expect(expanded).toContain("  <error>╰─</error> <error>exit code 1</error>");
+  expect(expanded).toContain("    <error>╰─</error> <error>ENOENT: no such file</error>");
 });

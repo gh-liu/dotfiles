@@ -26,20 +26,29 @@ function preview(text: string, limit: number, hint: (hidden: number) => string):
   };
 }
 
-// Prefix every wrapped visual line with a continuous vertical gutter so long lines stay aligned.
-function gutterBlock(lines: string[], prefix: string): Component {
-  const prefixWidth = visibleWidth(prefix);
+// Prefix wrapped visual lines with a closed rounded vertical gutter (╭─ / │  / ╰─; single line ╰─).
+function gutterBlock(
+  lines: string[],
+  indent: string,
+  color: ThemeColor,
+  theme: Theme,
+  gap = " ",
+): Component {
+  const first = `${indent}${theme.fg(color, "╭─")}${gap}`;
+  const mid = `${indent}${theme.fg(color, "│ ")}${gap}`;
+  const last = `${indent}${theme.fg(color, "╰─")}${gap}`;
+  const prefixWidth = visibleWidth(first);
   return {
     render(width) {
       const contentWidth = Math.max(1, width - prefixWidth);
-      const out: string[] = [];
+      const visual: string[] = [];
       for (const line of lines) {
         const wrapped = line ? wrapTextWithAnsi(line, contentWidth) : [""];
-        for (const visualLine of wrapped) {
-          out.push(`${prefix}${visualLine}`);
-        }
+        visual.push(...wrapped);
       }
-      return out;
+      if (visual.length === 0) return [];
+      if (visual.length === 1) return [`${last}${visual[0]}`];
+      return visual.map((line, i) => `${i === 0 ? first : i === visual.length - 1 ? last : mid}${line}`);
     },
     invalidate() {},
   };
@@ -435,17 +444,26 @@ export const renderResult: NonNullable<ToolDefinition<any, Details>["renderResul
         : `${theme.fg("dim", " · ")}${theme.fg(durationColor(call.durationMs, "thinking"), duration(call.durationMs))}`;
       add(`${theme.fg(color, icon)} ${theme.fg("toolTitle", label)}${durPart}`);
       if (options.expanded && call.args) {
-        const gutter = theme.fg("dim", "│");
-        const thoughtLines = display(call.args)
-          .split("\n")
-          .map((line) => styleInlineBackticks(line, "thinkingText", theme));
-        component.addChild(gutterBlock(thoughtLines, `  ${gutter}  `));
+        const trimmedThought = display(call.args).trimEnd();
+        if (trimmedThought) {
+          const thoughtLines = trimmedThought
+            .split("\n")
+            .map((line) => styleInlineBackticks(line, "thinkingText", theme));
+          component.addChild(gutterBlock(thoughtLines, "  ", "dim", theme, "  "));
+        }
       }
       if (options.expanded && call.thinkingTruncated) add(theme.fg("muted", "  … [thinking shortened to 4 KiB; see child session]"));
       continue;
     }
     const nested = childrenByParent.get(call.id);
     add(`${theme.fg(color, icon)} ${formatToolCall(call, theme, options.expanded, cwd, nested)}${call.durationMs === undefined ? "" : theme.fg(durationColor(call.durationMs), ` ${duration(call.durationMs)}`)}`);
+    if (options.expanded && call.error) {
+      const errorLines = display(call.error)
+        .split("\n")
+        .filter((line) => line.trim().length > 0)
+        .map((line) => theme.fg("error", line));
+      if (errorLines.length > 0) component.addChild(gutterBlock(errorLines, "  ", "error", theme));
+    }
     if (nested && nested.length > 0) {
       const nestedToShow = options.expanded
         ? nested
@@ -455,6 +473,13 @@ export const renderResult: NonNullable<ToolDefinition<any, Details>["renderResul
       for (const child of nestedToShow) {
         const childStatus = statusIconAndColor(child.status);
         add(`  ${theme.fg(childStatus.color, childStatus.icon)} ${formatToolCall(child, theme, options.expanded, cwd)}${child.durationMs === undefined ? "" : theme.fg(durationColor(child.durationMs), ` ${duration(child.durationMs)}`)}`);
+        if (options.expanded && child.error) {
+          const childErrorLines = display(child.error)
+            .split("\n")
+            .filter((line) => line.trim().length > 0)
+            .map((line) => theme.fg("error", line));
+          if (childErrorLines.length > 0) component.addChild(gutterBlock(childErrorLines, "    ", "error", theme));
+        }
       }
     }
     if (options.expanded && call.name === "codemode") {
@@ -463,8 +488,7 @@ export const renderResult: NonNullable<ToolDefinition<any, Details>["renderResul
       const strippedSuffix = rawCode.endsWith(ARGS_TRUNCATED_SUFFIX);
       const codeBody = strippedSuffix ? rawCode.slice(0, -ARGS_TRUNCATED_SUFFIX.length) : rawCode;
       if (codeBody.trim()) {
-        const gutter = theme.fg("dim", "│");
-        component.addChild(gutterBlock(highlightJsLines(codeBody, theme), `  ${gutter} `));
+        component.addChild(gutterBlock(highlightJsLines(codeBody, theme), "  ", "dim", theme));
       }
       if (call.argsTruncated || strippedSuffix) {
         add(theme.fg("muted", "  … [script shortened; see child session]"));
