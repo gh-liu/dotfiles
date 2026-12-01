@@ -414,7 +414,7 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
   expect(collapsed).not.toContain("foo.ts");
   expect(collapsed).toContain("✓ codemode Score options 1m 0s");
   expect(collapsed).not.toContain("Read-only");
-  expect(collapsed).toContain("Thinking xhigh · 6 tools · ↑1.5k ↓320 · 2.4k cached · $0.04 · Took 2m 22s");
+  expect(collapsed.trimEnd().split("\n").at(-1)?.trim()).toBe("Took 2m 22s · 6 tools · $0.04");
   expect(collapsed).not.toContain("Child session:");
 
   // Expanded view shows indented nested calls, script body, Markdown output, and still hides Child session on success
@@ -432,6 +432,7 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
   expect(expanded).toContain("script shortened; see child session");
   expect(expanded).toContain("Summary");
   expect(expanded).toContain("All checks passed");
+  expect(expanded).toContain("Thinking xhigh · ↑1.5k ↓320 · 2.4k cached");
   expect(expanded).not.toContain("**All checks passed**");
   expect(expanded).not.toContain("Child session:");
 
@@ -520,7 +521,7 @@ test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThin
   ).render(120).join("\n");
   expect(collapsed).not.toContain("[31m");
   expect(collapsed).not.toContain("undefined →");
-  expect(collapsed).toContain("Thinking high");
+  expect(collapsed.trimEnd().split("\n").at(-1)?.trim()).toMatch(/^Elapsed /);
   expect(collapsed).toContain("… (2 more tools running)");
   expect(collapsed).toContain("f3.ts");
   expect(collapsed).not.toContain("f4.ts");

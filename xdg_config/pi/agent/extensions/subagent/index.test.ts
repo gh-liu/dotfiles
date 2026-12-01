@@ -266,7 +266,7 @@ test.each([undefined, "fixture/test", "fixture/vendor/other", "alternate/test"])
     for (const isPartial of [false, true]) {
       const rendered = renderResult(result, { expanded, isPartial }, theme, {} as any).render(80).join("\n");
       expect(rendered).not.toContain("Model ");
-      if (model && model !== "fixture/test") expect(rendered).toContain(`${model} · Thinking off`);
+      if (model && model !== "fixture/test") expect(rendered).toContain(model);
       else expect(rendered).not.toContain("fixture/test");
     }
   }
@@ -563,7 +563,7 @@ test("readOnly mode restricts child tools to read/grep/find/ls/codemode and rend
   initTheme("dark", false);
   const theme = { fg: (_color: string, text: string) => text } as any;
   const rendered = renderResult(result, { expanded: false, isPartial: false }, theme, { args: { readOnly: true } } as any).render(80).join("\n");
-  expect(rendered).toContain("Read-only · Thinking off");
+  expect(rendered).toContain("Read-only");
   expect(rendered).not.toContain("Cwd:");
 });
 

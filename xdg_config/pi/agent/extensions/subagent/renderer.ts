@@ -84,7 +84,7 @@ function formatCost(cost: number): string {
   return `$${cost.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")}`;
 }
 
-function formatUsage(usage: Usage | undefined, theme: Theme): string[] {
+function formatTokenUsage(usage: Usage | undefined, theme: Theme): string[] {
   if (!usage) return [];
   const segments: string[] = [];
   const io: string[] = [];
@@ -93,7 +93,6 @@ function formatUsage(usage: Usage | undefined, theme: Theme): string[] {
   if (io.length) segments.push(theme.fg("muted", io.join(" ")));
   if (usage.cacheRead > 0) segments.push(theme.fg("dim", `${formatTokens(usage.cacheRead)} cached`));
   if (usage.cacheWrite > 0) segments.push(theme.fg("dim", `${formatTokens(usage.cacheWrite)} cache-write`));
-  if (usage.cost?.total > 0) segments.push(theme.fg("text", formatCost(usage.cost.total)));
   return segments;
 }
 
@@ -517,22 +516,21 @@ export const renderResult: NonNullable<ToolDefinition<any, Details>["renderResul
   if (details) {
     component.addChild(new Spacer(1));
     const elapsed = options.isPartial ? Date.now() - details.startedAt : ctx?.durationMs ?? details.durationMs ?? 0;
-    const footerParts: string[] = [];
+    const footerParts = [theme.fg("dim", `${options.isPartial ? "Elapsed" : "Took"} ${duration(elapsed)}`)];
+    if (details.toolCount) footerParts.push(theme.fg("muted", `${details.toolCount} tool${details.toolCount === 1 ? "" : "s"}`));
+    const cost = details.usage?.cost?.total;
+    if (cost !== undefined && cost > 0) footerParts.push(theme.fg("text", formatCost(cost)));
     const args = ctx?.args as Partial<Request> | undefined;
     if (args?.readOnly === true) footerParts.push(theme.fg("muted", "Read-only"));
     if (details.effectiveModel && details.effectiveModel !== details.parentModel) {
       footerParts.push(theme.fg("accent", display(details.effectiveModel)));
     }
-    if (details.effectiveThinking) {
+    if (options.expanded && details.effectiveThinking) {
       const changed = details.requestedThinking && details.requestedThinking !== details.effectiveThinking;
       const thinkingColor = THINKING_COLOR[details.effectiveThinking] ?? "muted";
       footerParts.push(theme.fg(thinkingColor, `Thinking ${changed ? `${details.requestedThinking} → ` : ""}${details.effectiveThinking}`));
     }
-    if (details.toolCount && details.toolCount > 0) {
-      footerParts.push(theme.fg("muted", `${details.toolCount} tool${details.toolCount === 1 ? "" : "s"}`));
-    }
-    footerParts.push(...formatUsage(details.usage, theme));
-    footerParts.push(theme.fg("dim", `${options.isPartial ? "Elapsed" : "Took"} ${duration(elapsed)}`));
+    if (options.expanded) footerParts.push(...formatTokenUsage(details.usage, theme));
     add(footerParts.join(theme.fg("dim", " · ")));
     if (details.effectiveCwd && details.parentCwd && details.effectiveCwd !== details.parentCwd) {
       add(theme.fg("dim", `Cwd: ${display(details.effectiveCwd)}`));
