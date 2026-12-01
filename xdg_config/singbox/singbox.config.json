@@ -82,6 +82,12 @@
         "tag": "geoip-cn",
         "format": "binary",
         "url": "https://cdn.jsdelivr.net/gh/SagerNet/sing-geoip@rule-set/geoip-cn.srs"
+      },
+      {
+        "type": "remote",
+        "tag": "google",
+        "format": "binary",
+        "url": "https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-google.srs"
       }
     ],
     "rules": [
@@ -89,13 +95,17 @@
         "action": "sniff"
       },
       {
+        "rule_set": "geosite-category-ads-all",
+        "outbound": "block"
+      },
+      {
+        "rule_set": "google",
+        "outbound": "proxy"
+      },
+      {
         "ip_is_private": true,
         "source_ip_is_private": true,
         "outbound": "direct"
-      },
-      {
-        "rule_set": "geosite-category-ads-all",
-        "outbound": "block"
       },
       {
         "rule_set": [
