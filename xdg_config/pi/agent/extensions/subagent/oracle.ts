@@ -63,7 +63,7 @@ export function resolveOracleConfig(
   );
   if (relevantError) {
     const location = relevantError.path ? `${relevantError.scope} settings.json (${relevantError.path})` : `${relevantError.scope} settings.json`;
-    throw new Error(`Failed to parse ${location}: ${relevantError.error.message}`);
+    throw new Error(`Failed to load ${location}: ${relevantError.error.message}`);
   }
   const globalRaw = (settings.getGlobalSettings() as Record<string, unknown>).oracle;
   const projectRaw = projectTrusted

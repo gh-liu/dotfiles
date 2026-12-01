@@ -1,10 +1,13 @@
+import { homedir } from "node:os";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { ModelRuntime, SessionManager, type ExtensionFactory, type ExtensionToolContext } from "@earendil-works/pi-coding-agent";
+import { initTheme, ModelRuntime, SessionManager, type ExtensionFactory, type ExtensionToolContext } from "@earendil-works/pi-coding-agent";
+import { Container } from "@earendil-works/pi-tui";
 import { oracle, resolveOracleConfig } from "./oracle.ts";
-import { runSubagent } from "./runner.ts";
+import { renderResult } from "./renderer.ts";
+import { runSubagent, type Details } from "./runner.ts";
 import {
   answer, createFixtureServer, startFixtureServer, stopFixtureServer, tool, type FixtureResponder,
 } from "./test-helpers.ts";
@@ -173,7 +176,7 @@ test("rejects invalid oracle settings in settings.json", async () => {
 
 test("surfaces JSON parse errors in global or trusted project settings.json and ignores untrusted project errors", async () => {
   await writeFile(join(agentDir, "settings.json"), "{ invalid json");
-  expect(() => resolveOracleConfig(root, agentDir, false)).toThrow(/Failed to parse global settings\.json/);
+  expect(() => resolveOracleConfig(root, agentDir, false)).toThrow(/Failed to load global settings\.json/);
 
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({
     oracle: { model: "fixture/oracle-model", thinkingLevel: "medium" },
@@ -185,7 +188,7 @@ test("surfaces JSON parse errors in global or trusted project settings.json and 
     model: "fixture/oracle-model",
     thinkingLevel: "medium",
   });
-  expect(() => resolveOracleConfig(root, agentDir, true)).toThrow(/Failed to parse project settings\.json/);
+  expect(() => resolveOracleConfig(root, agentDir, true)).toThrow(/Failed to load project settings\.json/);
 
   // Trusted project overriding only thinkingLevel preserves global model
   await writeFile(join(root, ".pi", "settings.json"), JSON.stringify({
@@ -313,7 +316,141 @@ test("oracle child can execute bash inspection commands", async () => {
   const result = await oracle.execute("call-3", { task: "Inspect workspace with bash" }, undefined, undefined, ctx);
 
   expect(result.isError).toBe(false);
+  expect(result.details.toolCount).toBe(1);
   expect(result.content[0]).toEqual({ type: "text", text: "Observed bash output." });
   const toolResultMsg = requests[1].messages.find((m: any) => m.role === "tool");
   expect(JSON.stringify(toolResultMsg)).toContain("oracle-bash-ok");
+});
+
+test("falls back safely from Markdown to plain Text when global theme is uninitialized", () => {
+  // Runs before initTheme() is called in this test file.
+  const theme = { fg: (_color: string, text: string) => text } as any;
+  const details: Details = {
+    status: "ok", startedAt: 0, durationMs: 500, activity: "Complete", calls: [], omitted: 0, running: 0,
+  };
+  const rendered = renderResult(
+    { content: [{ type: "text", text: "### Heading\n**Bold**" }], details },
+    { expanded: true, isPartial: false },
+    theme,
+    { isError: false } as any,
+  ).render(80).join("\n");
+  expect(rendered).toContain("### Heading");
+  expect(rendered).toContain("**Bold**");
+});
+
+test("renders semantic tool args, codemode grouping, cached usage, edge cases, and Child session visibility", () => {
+  initTheme("dark", false);
+  const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text } as any;
+  const home = homedir();
+  const details: Details = {
+    status: "ok",
+    startedAt: 0,
+    durationMs: 142_300,
+    activity: "Complete",
+    omitted: 0,
+    running: 0,
+    toolCount: 6,
+    readOnly: true,
+    sessionFile: "/tmp/oracle-session.jsonl",
+    effectiveCwd: `${home}/tools`,
+    effectiveThinking: "xhigh",
+    requestedThinking: "xhigh",
+    usage: {
+      input: 1500,
+      output: 320,
+      cacheRead: 2400,
+      cacheWrite: 0,
+      totalTokens: 4220,
+      cost: { input: 0.02, output: 0.02, cacheRead: 0, cacheWrite: 0, total: 0.04 },
+    },
+    calls: [
+      { id: "c1", name: "bash", args: JSON.stringify({ command: "git diff --cached" }), status: "ok", startedAt: 0, durationMs: 142 },
+      { id: "c2", name: "read", args: JSON.stringify({ path: `${home}/tools/..env`, offset: 10, limit: 20 }), status: "ok", startedAt: 0, durationMs: 12 },
+      { id: "c3", name: "ls", args: JSON.stringify({}), status: "ok", startedAt: 0, durationMs: 3 },
+      { id: "c4", name: "grep", args: JSON.stringify({ pattern: "drainErrors", path: "  " }), status: "ok", startedAt: 0, durationMs: 4 },
+      { id: "c5", name: "read", args: JSON.stringify({ path: home, offset: 10, limit: 0 }), status: "ok", startedAt: 0, durationMs: 2 },
+      { id: "cm1", name: "codemode", args: JSON.stringify({ code: "await tools.read({});\nawait tools.grep({});" }), argsTruncated: true, status: "ok", startedAt: 0, durationMs: 39 },
+      { id: "cm1/1", parentId: "cm1", name: "read", args: JSON.stringify({ path: `${home}/tools/foo.ts` }), status: "ok", startedAt: 0, durationMs: 4 },
+      { id: "cm1/2", parentId: "cm1", name: "read", args: JSON.stringify({ path: `${home}/tools/bar.ts` }), status: "ok", startedAt: 0, durationMs: 3 },
+      { id: "cm1/3", parentId: "cm1", name: "grep", args: JSON.stringify({ pattern: "x", path: `${home}/other/src` }), status: "ok", startedAt: 0, durationMs: 5 },
+      { id: "cm2", name: "codemode", args: JSON.stringify({ code: "// @options: {\"timeout_ms\": 1000}\n// Score options\nreturn 1;" }), codeLines: 3, status: "ok", startedAt: 0, durationMs: 59_950 },
+    ],
+  };
+
+  const reused = new Container();
+  const collapsedComp = renderResult(
+    { content: [{ type: "text", text: "### Summary\n**All checks passed**" }], details },
+    { expanded: false, isPartial: false },
+    theme,
+    { lastComponent: reused, isError: false } as any,
+  );
+  expect(collapsedComp).toBe(reused);
+  const collapsed = collapsedComp.render(120).join("\n");
+  expect(collapsed).toContain("✓ bash $ git diff --cached 142ms");
+  expect(collapsed).toContain("✓ read ..env:10-29 12ms");
+  expect(collapsed).toContain("✓ ls . 3ms");
+  expect(collapsed).toContain("✓ grep /drainErrors/ 4ms");
+  expect(collapsed).not.toContain("in  ");
+  expect(collapsed).toContain("✓ read ~:10+ 2ms");
+  expect(collapsed).toContain("✓ codemode (read ×2, grep) 39ms");
+  expect(collapsed).not.toContain("foo.ts");
+  expect(collapsed).toContain("✓ codemode Score options 1m 0s");
+  expect(collapsed).toContain("Read-only · Thinking xhigh · 6 tools · ↑1.5k ↓320 · 2.4k cached · $0.04 · Took 2m 22s");
+  expect(collapsed).not.toContain("Child session:");
+
+  // Expanded view shows indented nested calls, script body, Markdown output, and still hides Child session on success
+  const expanded = renderResult(
+    { content: [{ type: "text", text: "### Summary\n**All checks passed**" }], details },
+    { expanded: true, isPartial: false },
+    theme,
+    { isError: false } as any,
+  ).render(120).join("\n");
+  expect(expanded).toContain("  ✓ read foo.ts 4ms");
+  expect(expanded).toContain("  ✓ grep /x/ in ~/other/src 5ms");
+  expect(expanded).toContain("await tools.read({});");
+  expect(expanded).toContain("script shortened; see child session");
+  expect(expanded).toContain("Summary");
+  expect(expanded).toContain("All checks passed");
+  expect(expanded).not.toContain("**All checks passed**");
+  expect(expanded).not.toContain("Child session:");
+
+  // Child session appears on error or omitted > 0; tiny cost avoids scientific notation
+  const errorDetails: Details = {
+    ...details,
+    status: "error",
+    usage: { ...details.usage!, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.00001 } },
+  };
+  const errored = renderResult(
+    { content: [{ type: "text", text: "**Error text**" }], details: errorDetails },
+    { expanded: true, isPartial: false },
+    theme,
+    { isError: true } as any,
+  ).render(120).join("\n");
+  expect(errored).toContain("**Error text**");
+  expect(errored).toContain("<$0.0001");
+  expect(errored).toContain("Child session: /tmp/oracle-session.jsonl");
+});
+
+test("streams details.usage during tool execution and preserves valid JSON when tool args exceed 2 KiB", async () => {
+  const bigCommand = `sleep 0.35 && echo ${"a".repeat(2500)}`;
+  let turn = 0;
+  respond = (_body, response) => {
+    turn++;
+    if (turn === 1) {
+      tool(response, "bash", { command: bigCommand }, { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 });
+      return;
+    }
+    answer(response, { content: "Done." }, "stop", { prompt_tokens: 120, completion_tokens: 10, total_tokens: 130 });
+  };
+  const ctx = await makeContext();
+  const seenDuringTool: Details[] = [];
+  const result = await oracle.execute("call-stream-usage", { task: "Run large command" }, undefined, (partial) => {
+    if (partial.details.running > 0) seenDuringTool.push(partial.details);
+  }, ctx);
+
+  expect(result.isError).toBe(false);
+  expect(seenDuringTool.some((d) => (d.usage?.input ?? 0) > 0)).toBe(true);
+  const bashCall = result.details.calls.find((c) => c.name === "bash");
+  expect(bashCall?.argsTruncated).toBe(true);
+  expect(() => JSON.parse(bashCall!.args)).not.toThrow();
 });

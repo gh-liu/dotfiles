@@ -64,9 +64,12 @@ export interface Request {
 }
 export interface Activity {
   id: string;
+  parentId?: string;
   kind?: "thinking";
   name: string;
   args: string;
+  argsTruncated?: boolean;
+  codeLines?: number;
   thinkingTruncated?: boolean;
   status: "running" | "ok" | "error" | "cancelled";
   startedAt: number;
@@ -81,6 +84,8 @@ export interface Details {
   calls: Activity[];
   omitted: number;
   running: number;
+  toolCount?: number;
+  usage?: Usage;
   readOnly?: boolean;
   parentCwd?: string;
   effectiveCwd?: string;
@@ -102,6 +107,47 @@ const MAX_ARGS = 2048;
 const MAX_THINKING_BYTES = 4 * 1024;
 export const MAX_HANDOFF_BYTES = 24_000;
 const EXTENSION_SHUTDOWN_TIMEOUT_MS = 5_000;
+
+function serializeToolArgs(rawArgs: unknown): { args: string; truncated: boolean; codeLines?: number } {
+  const codeLines = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) && typeof (rawArgs as Record<string, unknown>).code === "string"
+    ? (rawArgs as Record<string, unknown>).code === "" ? 0 : ((rawArgs as Record<string, unknown>).code as string).split(/\r?\n/).length
+    : undefined;
+  const raw = JSON.stringify(rawArgs) ?? "";
+  if (raw.length <= MAX_ARGS) return { args: raw, truncated: false, codeLines };
+
+  const suffix = "… [arguments shortened; see child session]";
+  // Preserve valid JSON and key summary fields (path, command, pattern, etc.) by trimming large values.
+  if (rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs)) {
+    const obj = rawArgs as Record<string, unknown>;
+    const priorityKeys = new Set(["path", "file_path", "command", "pattern", "offset", "limit", "toolSummary"]);
+    const compact: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (priorityKeys.has(k)) {
+        compact[k] = typeof v === "string" && v.length > 512 ? `${v.slice(0, Math.max(0, 512 - suffix.length))}${suffix}` : v;
+      }
+    }
+    const baseLen = JSON.stringify(compact).length;
+    const remaining = Math.max(0, MAX_ARGS - baseLen - 32);
+    const otherEntries = Object.entries(obj).filter(([k]) => !priorityKeys.has(k));
+    if (otherEntries.length > 0 && remaining > suffix.length + 16) {
+      const perKey = Math.max(suffix.length + 16, Math.floor(remaining / otherEntries.length));
+      for (const [k, v] of otherEntries) {
+        if (typeof v === "string") {
+          compact[k] = v.length > perKey ? `${v.slice(0, Math.max(0, perKey - suffix.length))}${suffix}` : v;
+        } else {
+          const serialized = JSON.stringify(v) ?? "";
+          compact[k] = serialized.length > perKey ? `${serialized.slice(0, Math.max(0, perKey - suffix.length))}${suffix}` : v;
+        }
+      }
+    }
+    const candidate = JSON.stringify(compact);
+    if (candidate.length <= MAX_ARGS) {
+      return { args: candidate, truncated: true, codeLines };
+    }
+  }
+
+  return { args: `${raw.slice(0, MAX_ARGS - suffix.length)}${suffix}`, truncated: true, codeLines };
+}
 
 const WRITE_TOOLS = ["read", "write", "edit", "bash", "codemode"];
 export const READ_ONLY_TOOLS = ["read", "grep", "find", "ls", "codemode"];
@@ -234,7 +280,11 @@ export async function runSubagent(
     if (child) abortPromise = child.abort().catch((error: unknown) => { abortError = error; });
   };
   const checkCancelled = () => { if (cancelled) throw new Error("Subagent cancelled."); };
-  const snapshot = (): Details => ({ ...details, calls: details.calls.map((call) => ({ ...call })) });
+  const snapshot = (): Details => ({
+    ...details,
+    calls: details.calls.map((call) => ({ ...call })),
+    ...(details.usage ? { usage: { ...details.usage, cost: { ...details.usage.cost } } } : {}),
+  });
   const update = () => onUpdate?.({ content: [], details: snapshot() });
   signal?.addEventListener("abort", cancel, { once: true });
   // Also drives Elapsed while no tokens or tool events arrive; bounded to four updates/second.
@@ -294,7 +344,7 @@ export async function runSubagent(
       cwd: targetCwd, agentDir, modelRuntime: runtime, model, thinkingLevel: thinking,
       settingsManager: settings, resourceLoader: loader, sessionManager: manager,
       tools: runOptions?.tools ?? (readOnly ? READ_ONLY_TOOLS : WRITE_TOOLS),
-      excludeTools: runOptions?.excludeTools ?? ["subagent"],
+      excludeTools: runOptions?.excludeTools ?? ["subagent", "oracle"],
     }));
     details.effectiveThinking = child.thinkingLevel;
     checkCancelled();
@@ -360,14 +410,23 @@ export async function runSubagent(
       if (event.type === "tool_execution_start") {
         active.add(event.toolCallId);
         details.running = active.size;
-        const raw = JSON.stringify(event.args) ?? "";
-        const suffix = "… [arguments shortened; see child session]";
+        details.toolCount = (details.toolCount ?? 0) + 1;
+        const { args, truncated, codeLines } = serializeToolArgs(event.args);
+        const parentId = "parentToolCallId" in event && typeof event.parentToolCallId === "string"
+          ? event.parentToolCallId
+          : undefined;
         addActivity({
-          id: event.toolCallId, name: event.toolName,
-          args: raw.length > MAX_ARGS ? `${raw.slice(0, MAX_ARGS - suffix.length)}${suffix}` : raw,
-          status: "running", startedAt: Date.now(),
+          id: event.toolCallId,
+          ...(parentId ? { parentId } : {}),
+          name: event.toolName,
+          args,
+          ...(truncated ? { argsTruncated: true } : {}),
+          ...(codeLines !== undefined ? { codeLines } : {}),
+          status: "running",
+          startedAt: Date.now(),
         });
         if (!cancelled) details.activity = `Running ${active.size} tool${active.size === 1 ? "" : "s"}…`;
+        if (child) details.usage = sessionUsage(child.sessionManager.getEntries());
       }
       if (event.type === "tool_execution_end") {
         active.delete(event.toolCallId);
@@ -379,10 +438,19 @@ export async function runSubagent(
         }
         if (!cancelled) details.activity = active.size ? `Running ${active.size} tool${active.size === 1 ? "" : "s"}…` : "Waiting for model…";
       }
-      if (event.type === "auto_retry_start" && !cancelled) details.activity = `Retrying (${event.attempt}/${event.maxAttempts})…`;
+      if (event.type === "turn_end" && child) {
+        details.usage = sessionUsage(child.sessionManager.getEntries());
+      }
+      if (event.type === "auto_retry_start" && !cancelled) {
+        details.activity = `Retrying (${event.attempt}/${event.maxAttempts})…`;
+        if (child) details.usage = sessionUsage(child.sessionManager.getEntries());
+      }
       if (event.type === "auto_retry_end" && !cancelled) details.activity = "Waiting for model…";
       if (event.type === "compaction_start" && !cancelled) details.activity = "Compacting child context…";
-      if (event.type === "compaction_end" && !cancelled) details.activity = "Waiting for model…";
+      if (event.type === "compaction_end" && !cancelled) {
+        details.activity = "Waiting for model…";
+        if (child) details.usage = sessionUsage(child.sessionManager.getEntries());
+      }
     });
     details.activity = "Waiting for model…";
     update();
@@ -417,6 +485,7 @@ export async function runSubagent(
       await abortPromise;
       unsubscribe?.();
       usage = sessionUsage(child.sessionManager.getEntries());
+      if (usage) details.usage = usage;
       if (extensionsBindingStarted) {
         const shutdown = child.extensionRunner?.emit({ type: "session_shutdown", reason: "quit" }).catch(() => {});
         if (shutdown) {
