@@ -16,7 +16,7 @@ Frame ambiguous software engineering requests as bounded, testable problems grou
 
 ## Model boundaries and interactions
 
-- Separate the real-world domain (where requirements and external contracts live) from the software machine under our control, distinguishing *indicative* facts (how the environment already behaves) from *optative* requirements (how it should behave). Ground every requirement in observable shared phenomena crossing their interface rather than internal implementation choices.
+- Separate the external environment (where domain rules and external contracts live) from the software under our control. Distinguish current environment behavior (what already holds) from post-change requirements (what must hold after the change), and ground every requirement in observable events and data crossing their interface.
 - For key boundary interactions, identify who initiates an event, who observes it, what crosses the interface, and what guarantees hold. Add a minimal diagram only when it improves clarity.
 
 ## Shape the scope
@@ -41,7 +41,7 @@ Frame ambiguous software engineering requests as bounded, testable problems grou
 - Apply only the depth needed to unblock the next engineering decision: stop modeling once remaining unknowns have safe defaults or an explicit validation plan and the next action no longer depends on unverified critical assumptions.
 - Once blocking questions are settled, respond in natural, user-facing language with only the elements that help the next decision. Include the relevant subset of: problem statement, system boundaries, constraints and anti-goals, decisions made, acceptance scenarios, remaining non-blocking assumptions, and the recommended next action.
 - Keep process labels (`Step 1`, checklist scores, framework names) out of the response unless the user asks about the methodology.
-- Create or modify documentation files only when the user requests them or repository conventions require them. When persistence is needed, prefer updating an existing document or writing one consolidated file rather than splitting into mandatory `problem.md` or `acceptance.md` files.
+- Create or modify documentation files only when the user requests them or repository conventions require them. When persistence is needed, prefer updating an existing document or writing one consolidated file rather than splitting into multiple boilerplate spec files.
 
 ## Examples
 

@@ -16,16 +16,16 @@ Prove with independently checkable evidence that a change satisfies its acceptan
 ## Check contracts, regressions, and compatibility
 
 - Assert observable outcomes—return values, state transitions, persisted records, or externally visible effects—across normal, boundary, and error paths so valid refactors do not break tests. Explicitly test error handlers and fault-triggered multi-event orderings rather than only happy paths, since unhandled or buggy error handling drives most catastrophic failures.
-- When changing poorly tested or legacy code whose intended behavior is unclear, write a characterization test that pins down current behavior before editing so unintended regressions surface immediately.
+- When changing poorly tested or legacy code whose intended behavior is unclear—and the task allows editing tests—write a characterization test that pins down current behavior before editing so unintended regressions surface immediately.
 - For a reproducible bug, run the regression check before and after the fix (or against the unpatched behavior) to confirm it fails on the defect and passes with the fix. When direct reproduction is infeasible, verify the fix under conditions as close to the trigger as possible.
 - Check invariants that span states or versions. When changing a persistence format, schema, or wire protocol, verify both writing new data and reading existing data.
 - Keep automated tests deterministic and isolated: avoid dependence on wall-clock timing, test execution order, shared mutable state, or live external services unless explicitly verifying an integration.
 
 ## Interpret results and bound risk
 
-- Run the project's applicable build, lint, type, and test checks, separating pre-existing failures from new regressions.
+- Run the project's applicable build, lint, type, and test checks, separating pre-existing failures from new regressions. Re-run affected checks after the final edit and report the observed command outcomes.
 - When a test fails or checks the wrong condition, compare both its assertion and the observed behavior against the contract.
-- If the test is flawed, specify the contract-verifying assertion and update it only when the task allows editing tests; if production code violates the contract, keep the failing check as evidence and never weaken or delete assertions.
+- If the test is flawed, specify the assertion that verifies the contract and update the test only when the task allows editing tests. If production code violates the contract, keep the failing check as evidence and never weaken or delete assertions.
 - When missing credentials, dependencies, or environments block critical verification, state why it is blocked, what the executed checks cover, and what specific risk remains unverified.
 
 ## Examples

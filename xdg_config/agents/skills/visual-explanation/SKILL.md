@@ -18,13 +18,13 @@ Use a minimal, evidence-grounded diagram, table, diff, or screenshot when it exp
 | How do options, configurations, or cases compare across attributes? | Use a Markdown table with parallel columns. |
 | How do metrics vary across inputs, runs, or time? | Use a chart (or compact summary table in plain text) with labeled axes and units. |
 | Which step changed in the code or design? | Use a diff with enough context to locate the change. |
-| How does the UI look, and what changes after an action? | Run the real app, for example with a browser automation tool, to capture actual layout, styling, and state. Use a screenshot for static appearance and before/after states for interaction changes. |
+| How does the UI look, and what changes after an action? | When running the app is allowed and feasible, use it (for example via browser automation) to capture actual layout, styling, and state—a screenshot for static appearance, and before/after states for interaction changes. |
 
 ## Ground and adapt to the medium
 
 For current system behavior, verify relationships in the visual against code, configuration, logs, or test results, and cite the supporting observation. For proposed or unimplemented designs, label planned elements explicitly instead of presenting them as current behavior.
 
-When the output medium does not render Mermaid (such as a plain terminal), prefer compact text trees, pseudocode, Markdown tables, or simple ASCII flows. When the real app is unavailable for UI explanations, prefer a minimal HTML/SVG prototype or text wireframe over a generated image. Reserve generated images for visual concepts, and mark what still needs verification in the real app. Keep commands, code, and other copyable content as plain text.
+When the output medium does not render Mermaid (such as a plain terminal), prefer compact text trees, pseudocode, Markdown tables, or simple ASCII flows. When the real app is unavailable or out of scope for UI explanations, prefer a minimal HTML/SVG prototype where the medium can render or preview it, or a text wireframe in plain-text or read-only sessions, over a generated image. Reserve generated images for visual concepts, and mark what still needs verification in the real app. Keep commands, code, and other copyable content as plain text.
 
 ## Keep the visual minimal
 
@@ -33,6 +33,10 @@ When the output medium does not render Mermaid (such as a plain terminal), prefe
 - Label each edge or column header with the action or attribute it carries, so the reader does not have to infer it; for quantitative comparisons, prefer position along a common aligned scale (dots, bars, lines) over harder-to-judge areas, angles, or color gradients.
 - Split a visual that answers two different questions instead of enlarging it; when comparing metrics or states across conditions, prefer aligned small multiples on shared scales over one crowded chart.
 
-For examples of pseudocode, a text tree, a sequence diagram, and a diff, see [visual explanation examples](references/examples.md).
+## Examples
+
+**Trim a sequence diagram to the answer.** To show why a webhook retries twice after saving, include only `Gateway`, `Handler`, and `DB` with the timeout edge—omit internal logger, metrics, and middleware boxes that do not affect retry behavior.
+
+**Compare options in a table instead of nested prose.** When weighing three caching strategies across consistency, failure mode, and invalidation cost, use a three-row Markdown table with parallel columns rather than a multi-paragraph narrative.
 
 References: Edward R. Tufte, *The Visual Display of Quantitative Information*; Simon Brown, *The C4 Model for Visualising Software Architecture*; Jill H. Larkin and Herbert A. Simon, *Why a Diagram is (Sometimes) Worth Ten Thousand Words* (Cognitive Science 1987); William S. Cleveland and Robert McGill, *Graphical Perception* (JASA 1984).

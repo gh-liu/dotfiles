@@ -24,8 +24,8 @@ Change only what the agreed goal and constraints require, keeping behavior predi
 
 ## Advance in coherent steps
 
-- Break multi-part edits into small steps that keep contracts consistent. Update an interface and the in-repository callers or configurations it affects together, and preserve external contracts and persisted formats unless a breaking migration is agreed.
-- If implementation reveals a broken assumption, hidden coupling, or contract conflict that invalidates the agreed approach, stop and surface the finding—keeping partial edits intact rather than silently reverting or stacking workarounds.
+- Break multi-part edits into small steps that keep contracts consistent. Update an interface and the in-repository callers, tests, or configurations it affects together, and preserve external contracts and persisted formats unless a breaking migration is agreed.
+- If implementation reveals a broken assumption, hidden coupling, or contract conflict that invalidates the agreed approach, stop and surface the finding—keeping partial edits intact rather than silently reverting or stacking workarounds, and listing the modified files and incomplete state.
 
 ## Examples
 

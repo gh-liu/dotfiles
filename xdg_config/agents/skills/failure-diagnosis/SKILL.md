@@ -5,7 +5,7 @@ description: Distinguish competing causes of a failure using observable evidence
 
 # Failure diagnosis
 
-Pin down why observed behavior diverges from expected behavior before proposing or implementing a fix. If primary evidence already confirms the cause, skip further diagnosis and move directly to fixing and verifying.
+Pin down why observed behavior diverges from expected behavior before proposing or implementing a fix. If primary evidence already confirms the cause, skip further diagnosis and report it. Move directly to fixing and verifying when the task includes changing code.
 
 ## Pin down the failure
 
@@ -23,7 +23,7 @@ Pin down why observed behavior diverges from expected behavior before proposing 
 ## Falsify competing hypotheses
 
 - List the plausible causes consistent with current evidence. Start with the smallest discriminating read-only check—such as a query, log inspection, or existing test—whose outcome rules out at least one hypothesis.
-- Change only one variable at a time when probing, and add temporary instrumentation only when read-only checks leave hypotheses open and the task scope permits it.
+- Change only one variable at a time when probing, and add temporary instrumentation only when read-only checks leave hypotheses open and the task scope permits it; remove any temporary instrumentation once the check concludes.
 - Update the candidate list after each check. Keep observed facts distinct from inferences, and discard explanations contradicted by evidence rather than patching them with unverified assumptions. For intermittent or timing-sensitive failures, treat a single non-reproducing run as inconclusive rather than falsification.
 
 ## Report the diagnosis

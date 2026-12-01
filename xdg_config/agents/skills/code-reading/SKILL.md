@@ -1,6 +1,6 @@
 ---
 name: code-reading
-description: Trace code from a concrete input to an observable result and explain how it behaves or what a change does at the right level. Use when giving code walkthroughs, answering system behavior questions, checking which callers a diff affects, or explaining diffs, commits, or fixes, rather than for single-definition lookups or defect-only reviews.
+description: Trace code from a concrete input to an observable result and explain how it behaves or what a change does at the right level. Use when giving code walkthroughs, answering system behavior questions, checking which callers a diff affects, or explaining diffs, commits, or fixes, rather than for single-definition lookups, implementing changes, or diagnosing an unknown runtime failure.
 ---
 
 # Code reading
@@ -28,7 +28,7 @@ Once you can explain the behavior, verify what your passes may have missed and r
 
 ## Explain at the right level
 
-After the first sentence, the reader should be able to say what the code does or what now behaves differently. Answer directly rather than narrating your reading passes, point to the few source locations that verify the claim, and flag any product assumption the conclusion depends on.
+After the first sentence, the reader should be able to say what the code does or what now behaves differently. Answer directly rather than narrating your reading passes, point to the few source locations that verify the claim, and flag any unverified runtime, configuration, or product assumption the conclusion depends on.
 
 - **Match the reader's level:** Describe behavior in domain abstractions (sessions and tokens, headers and fields, jobs and handoffs, or buffers and lifetimes) rather than raw syntax. Name functions or components only to identify actors, and put deeper mechanism details after the behavior when the question needs them.
 - **Show the meaningful difference:** For existing behavior, trace one input or event and add alternate paths only when they change the answer. For a change, compare the same case before and after and name the consequence for callers or downstream components, without inventing a before path when behavior is new.
