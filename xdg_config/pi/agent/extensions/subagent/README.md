@@ -55,11 +55,39 @@ Supply everything the child needs in one prompt, and let the child choose its me
 
 ## Oracle (`oracle({ task })`)
 
-This extension also registers `oracle`, a read-only expert advisor modeled after Amp's `@amp/oracle`:
+This extension also registers `oracle` (`exposure: "model-only"`, `executionMode: "parallel"`), a read-only expert advisor modeled after Amp's `@amp/oracle` for user-requested reviews and unresolved, high-impact architectural or debugging decisions.
 
-- **Configuration (`settings.json`)**: Optional `"oracle": { "model": "provider/model-id", "thinkingLevel": "xhigh" }` in global `settings.json` or trusted project `.pi/settings.json`. Unset fields inherit from the parent session.
-- **Tools**: `read`, `grep`, `find`, `ls`, `bash` (read-only by prompt contract), and `codemode` with configured MCP servers loaded via `createMcpExtension()`.
-- **Parent context & persistence**: Appends the parent session JSONL file path when available so the oracle can inspect it with `read`. Child sessions are saved under `<agentDir>/sessions/oracle/`.
+### Configuration (`settings.json`)
+
+Configure `oracle` in global `<agentDir>/settings.json` or a trusted project's `.pi/settings.json`:
+
+```json
+{
+  "oracle": {
+    "model": "provider/model-id",
+    "thinkingLevel": "xhigh"
+  }
+}
+```
+
+- **Allowed keys**:
+  - `model`: Exact `provider/model-id` resolvable from the agent directory's static provider/auth config (the model ID may contain slashes, e.g., `magpie/agy-cli/gemini-4-neon`).
+  - `thinkingLevel`: One of `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`.
+- **Inheritance & trust**: Unset fields inherit from the parent session. Project `.pi/settings.json` is loaded only when the project is trusted and merges field-by-field over global `settings.json`.
+- **Strict validation**: Unknown keys, invalid formats, unresolvable models, or broken/unreadable `settings.json` files (global, or project when trusted) fail explicitly without falling back.
+
+### Tools & read-only constraints
+
+- **Enabled tools**: `read`, `grep`, `find`, `ls`, `bash`, and `codemode` with configured MCP servers loaded via `createMcpExtension({ startupWaitMs: 0 })` (avoids blocking startup on direct MCP servers; `codemode` connects on demand). `write`, `edit`, `subagent`, and `oracle` are excluded.
+- **Read-only boundary**: `write` and `edit` are removed at the tool level. `bash` and `codemode` MCP calls remain available for inspection and are constrained by the oracle prompt contract:
+  - Allowed: read-only inspection commands (`git status`, `git diff`, `git log`, `rg`, `find`, `ls`, `wc`, etc.) and read-only MCP tools (search, query, fetch).
+  - Forbidden: mutating commands (`rm`, `mv`, `mkdir`, `touch`, `sed -i`, `tee`, output redirection `>`/`>>`, mutating `git` subcommands, package installs, builds, or artifact-writing tests) and any MCP tool that writes, publishes artifacts, or causes external side effects.
+  - Because `bash` is not OS-sandboxed, this read-only boundary for shell/MCP is a prompt contract rather than a hard sandbox.
+
+### Parent context, UI & persistence
+
+- **Parent session access**: When available, the parent session JSONL file path is appended to `task` so the oracle can inspect prior context via `read` (using `offset`/`limit`).
+- **UI & sessions**: Uses the same tool renderer as `subagent` (showing `Read-only`, model when different from parent, thinking level, tool count, token/cost usage, and expanded error/script/Markdown views). Full child sessions persist under `<agentDir>/sessions/oracle/`.
 
 ## Tests
 
