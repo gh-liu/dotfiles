@@ -1,9 +1,19 @@
 import { homedir } from "node:os";
 import { isAbsolute, relative, sep } from "node:path";
 import type { Usage } from "@earendil-works/pi-ai";
-import { getMarkdownTheme, keyHint, truncateToVisualLines, type ToolDefinition, type Theme } from "@earendil-works/pi-coding-agent";
-import { Container, Markdown, Spacer, Text, type Component } from "@earendil-works/pi-tui";
-import type { Activity, Details, Request } from "./runner.ts";
+import { getMarkdownTheme, highlightCode, keyHint, truncateToVisualLines, type Theme, type ThemeColor, type ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { Container, Markdown, Spacer, Text, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
+import { ARGS_TRUNCATED_SUFFIX, type Activity, type Details, type Request, type Thinking } from "./runner.ts";
+
+const THINKING_COLOR: Record<Thinking, ThemeColor> = {
+  off: "thinkingOff",
+  minimal: "thinkingMinimal",
+  low: "thinkingLow",
+  medium: "thinkingMedium",
+  high: "thinkingHigh",
+  xhigh: "thinkingXhigh",
+  max: "thinkingMax",
+};
 
 // The public truncator handles wrapped lines; clipping is recalculated at the actual render width.
 function preview(text: string, limit: number, hint: (hidden: number) => string): Component {
@@ -11,6 +21,25 @@ function preview(text: string, limit: number, hint: (hidden: number) => string):
     render(width) {
       const { visualLines, skippedCount } = truncateToVisualLines(text, limit, width, 0, "start");
       return skippedCount ? [...visualLines, ...new Text(hint(skippedCount), 0, 0).render(width)] : visualLines;
+    },
+    invalidate() {},
+  };
+}
+
+// Prefix every wrapped visual line with a continuous vertical gutter so long lines stay aligned.
+function gutterBlock(lines: string[], prefix: string): Component {
+  const prefixWidth = visibleWidth(prefix);
+  return {
+    render(width) {
+      const contentWidth = Math.max(1, width - prefixWidth);
+      const out: string[] = [];
+      for (const line of lines) {
+        const wrapped = line ? wrapTextWithAnsi(line, contentWidth) : [""];
+        for (const visualLine of wrapped) {
+          out.push(`${prefix}${visualLine}`);
+        }
+      }
+      return out;
     },
     invalidate() {},
   };
@@ -46,17 +75,37 @@ function formatCost(cost: number): string {
   return `$${cost.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")}`;
 }
 
-function formatUsage(usage: Usage | undefined): string {
-  if (!usage) return "";
+function formatUsage(usage: Usage | undefined, theme: Theme): string[] {
+  if (!usage) return [];
   const segments: string[] = [];
   const io: string[] = [];
   if (usage.input > 0) io.push(`↑${formatTokens(usage.input)}`);
   if (usage.output > 0) io.push(`↓${formatTokens(usage.output)}`);
-  if (io.length) segments.push(io.join(" "));
-  if (usage.cacheRead > 0) segments.push(`${formatTokens(usage.cacheRead)} cached`);
-  if (usage.cacheWrite > 0) segments.push(`${formatTokens(usage.cacheWrite)} cache-write`);
-  if (usage.cost?.total > 0) segments.push(formatCost(usage.cost.total));
-  return segments.join(" · ");
+  if (io.length) segments.push(theme.fg("muted", io.join(" ")));
+  if (usage.cacheRead > 0) segments.push(theme.fg("dim", `${formatTokens(usage.cacheRead)} cached`));
+  if (usage.cacheWrite > 0) segments.push(theme.fg("dim", `${formatTokens(usage.cacheWrite)} cache-write`));
+  if (usage.cost?.total > 0) segments.push(theme.fg("text", formatCost(usage.cost.total)));
+  return segments;
+}
+
+// Highlight matched inline code spans (`code` or ``code``) on a single line without touching fences.
+function styleInlineBackticks(line: string, baseColor: "thinkingText" | "text", theme: Theme): string {
+  const regex = /(?<!`)(?:``(?:(?!``)[^\n])+``|`[^`\n]+`)(?!`)/g;
+  let result = "";
+  let lastIndex = 0;
+  for (const match of line.matchAll(regex)) {
+    const start = match.index ?? 0;
+    if (start > lastIndex) result += theme.fg(baseColor, line.slice(lastIndex, start));
+    result += theme.fg("mdCode", match[0]);
+    lastIndex = start + match[0].length;
+  }
+  if (lastIndex < line.length) result += theme.fg(baseColor, line.slice(lastIndex));
+  return result || (line ? theme.fg(baseColor, line) : "");
+}
+
+function durationColor(ms: number, kind?: Activity["kind"]): "warning" | "dim" {
+  const threshold = kind === "thinking" ? 30_000 : 5_000;
+  return ms >= threshold ? "warning" : "dim";
 }
 
 function shortenPath(raw: string, cwd?: string): string {
@@ -86,10 +135,14 @@ function statusIconAndColor(status: Activity["status"]): { icon: string; color: 
   return { icon, color };
 }
 
+function singleLine(text: string): string {
+  return display(text).replace(/\r?\n+/g, " ").trim();
+}
+
 function clipInline(text: string, limit: number, expanded: boolean): string {
-  const singleLine = text.replace(/\r?\n+/g, " ").trim();
-  if (expanded || singleLine.length <= limit) return singleLine;
-  return `${singleLine.slice(0, limit - 1)}…`;
+  const clean = singleLine(text);
+  if (expanded || clean.length <= limit) return clean;
+  return `${clean.slice(0, limit - 1)}…`;
 }
 
 function parseJsonObject(raw: string): Record<string, unknown> | undefined {
@@ -113,14 +166,14 @@ function formatReadRange(offset: unknown, limit: unknown): string {
   return "";
 }
 
-function summarizeNestedChildren(children: Activity[], runningParent: boolean): string {
+function summarizeNestedChildren(children: Activity[], runningParent: boolean, theme: Theme): string {
   if (runningParent) {
     const runningCount = children.filter((c) => c.status === "running").length;
     const doneCount = children.length - runningCount;
     const parts: string[] = [];
-    if (runningCount > 0) parts.push(`${runningCount} running`);
-    if (doneCount > 0) parts.push(`${doneCount} done`);
-    return parts.length ? `· ${parts.join(", ")}` : "";
+    if (runningCount > 0) parts.push(theme.fg("warning", `${runningCount} running`));
+    if (doneCount > 0) parts.push(theme.fg("muted", `${doneCount} done`));
+    return parts.length ? `${theme.fg("dim", "·")} ${parts.join(theme.fg("dim", ", "))}` : "";
   }
   const counts = new Map<string, number>();
   let failed = 0;
@@ -128,12 +181,21 @@ function summarizeNestedChildren(children: Activity[], runningParent: boolean): 
     counts.set(child.name, (counts.get(child.name) ?? 0) + 1);
     if (child.status === "error") failed++;
   }
-  const entries = [...counts.entries()].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name));
-  const list = entries.length <= 4 ? entries.join(", ") : `${entries.slice(0, 4).join(", ")}, +${entries.length - 4}`;
-  return failed > 0 ? `(${list}; ${failed} failed)` : `(${list})`;
+  const entries = [...counts.entries()].map(([name, count]) =>
+    count > 1
+      ? `${theme.fg("syntaxFunction", singleLine(name))}${theme.fg("dim", ` ×${count}`)}`
+      : theme.fg("syntaxFunction", singleLine(name)),
+  );
+  const comma = theme.fg("dim", ", ");
+  const list = entries.length <= 4
+    ? entries.join(comma)
+    : `${entries.slice(0, 4).join(comma)}${comma}${theme.fg("dim", `+${entries.length - 4}`)}`;
+  const failPart = failed > 0 ? `${theme.fg("dim", "; ")}${theme.fg("error", `${failed} failed`)}` : "";
+  return `${theme.fg("muted", "(")}${list}${failPart}${theme.fg("muted", ")")}`;
 }
 
-function summarizeCodemodeScript(code: string, codeLines: number | undefined, expanded: boolean): string {
+function summarizeCodemodeScript(rawCode: string, codeLines: number | undefined, expanded: boolean): string {
+  const code = rawCode.endsWith(ARGS_TRUNCATED_SUFFIX) ? rawCode.slice(0, -ARGS_TRUNCATED_SUFFIX.length) : rawCode;
   const calls: string[] = [];
   const seen = new Set<string>();
   for (const match of code.matchAll(/\b(models|tools)\.([a-zA-Z0-9_]+)/g)) {
@@ -164,19 +226,29 @@ function formatToolCall(
   const parsed = parseJsonObject(call.args);
   if (call.name === "codemode") {
     if (nestedChildren && nestedChildren.length > 0) {
-      const summary = summarizeNestedChildren(nestedChildren, call.status === "running");
-      return `${boldTitle(theme, "codemode")}${summary ? ` ${theme.fg("muted", display(summary))}` : ""}`;
+      const summary = summarizeNestedChildren(nestedChildren, call.status === "running", theme);
+      return `${boldTitle(theme, "codemode")}${summary ? ` ${summary}` : ""}`;
     }
-    if (parsed && typeof parsed.code === "string") {
-      const summary = summarizeCodemodeScript(parsed.code, call.codeLines, expanded);
-      if (summary) return `${boldTitle(theme, "codemode")} ${theme.fg("muted", display(summary))}`;
-    }
+    const rawCode = parsed && typeof parsed.code === "string" ? parsed.code : "";
+    const summary = summarizeCodemodeScript(rawCode, call.codeLines, expanded);
+    if (summary) return `${boldTitle(theme, "codemode")} ${theme.fg("muted", summary)}`;
+    if (call.argsTruncated) return `${boldTitle(theme, "codemode")} ${theme.fg("muted", "· truncated")}`;
+    return boldTitle(theme, "codemode");
   }
   if (parsed) {
     switch (call.name) {
       case "bash": {
         if (typeof parsed.command === "string") {
-          return `${boldTitle(theme, "bash")} ${theme.fg("muted", "$ ")}${theme.fg("toolOutput", display(clipInline(parsed.command, 80, expanded)))}`;
+          const stripped = parsed.command.endsWith(ARGS_TRUNCATED_SUFFIX);
+          const rawCmd = stripped ? parsed.command.slice(0, -ARGS_TRUNCATED_SUFFIX.length) : parsed.command;
+          const clean = singleLine(rawCmd);
+          const cmd = expanded || clean.length <= 80 ? clean : `${clean.slice(0, 79)}…`;
+          const suffix = stripped
+            ? expanded
+              ? theme.fg("muted", ARGS_TRUNCATED_SUFFIX)
+              : clean.length <= 80 ? theme.fg("muted", "…") : ""
+            : "";
+          return `${boldTitle(theme, "bash")} ${theme.fg("bashMode", "$ ")}${highlightInlineBash(cmd, theme)}${suffix}`;
         }
         break;
       }
@@ -184,7 +256,7 @@ function formatToolCall(
         const rawPath = typeof parsed.path === "string" ? parsed.path : typeof parsed.file_path === "string" ? parsed.file_path : undefined;
         if (rawPath) {
           const range = formatReadRange(parsed.offset, parsed.limit);
-          return `${boldTitle(theme, "read")} ${theme.fg("accent", display(shortenPath(rawPath, cwd)))}${range ? theme.fg("warning", range) : ""}`;
+          return `${boldTitle(theme, "read")} ${theme.fg("syntaxVariable", singleLine(shortenPath(rawPath, cwd)))}${range ? theme.fg("syntaxNumber", range) : ""}`;
         }
         break;
       }
@@ -192,7 +264,7 @@ function formatToolCall(
       case "edit": {
         const rawPath = typeof parsed.path === "string" ? parsed.path : typeof parsed.file_path === "string" ? parsed.file_path : undefined;
         if (rawPath) {
-          return `${boldTitle(theme, call.name)} ${theme.fg("accent", display(shortenPath(rawPath, cwd)))}`;
+          return `${boldTitle(theme, call.name)} ${theme.fg("syntaxVariable", singleLine(shortenPath(rawPath, cwd)))}`;
         }
         break;
       }
@@ -202,29 +274,30 @@ function formatToolCall(
           : typeof parsed.file_path === "string" && parsed.file_path.trim()
             ? parsed.file_path.trim()
             : ".";
-        return `${boldTitle(theme, "ls")} ${theme.fg("accent", display(shortenPath(rawPath, cwd)))}`;
+        return `${boldTitle(theme, "ls")} ${theme.fg("syntaxVariable", singleLine(shortenPath(rawPath, cwd)))}`;
       }
       case "grep": {
         if (typeof parsed.pattern === "string") {
           const pat = clipInline(parsed.pattern, 48, expanded);
           const trimmedPath = typeof parsed.path === "string" ? parsed.path.trim() : "";
-          const inPath = trimmedPath ? ` ${theme.fg("muted", `in ${display(shortenPath(trimmedPath, cwd))}`)}` : "";
-          return `${boldTitle(theme, "grep")} ${theme.fg("accent", `/${display(pat)}/`)}${inPath}`;
+          const inPath = trimmedPath ? ` ${theme.fg("dim", "in")} ${theme.fg("syntaxVariable", singleLine(shortenPath(trimmedPath, cwd)))}` : "";
+          return `${boldTitle(theme, "grep")} ${theme.fg("syntaxString", `/${pat}/`)}${inPath}`;
         }
         break;
       }
       case "find": {
         if (typeof parsed.pattern === "string") {
           const trimmedPath = typeof parsed.path === "string" ? parsed.path.trim() : "";
-          const inPath = trimmedPath ? ` ${theme.fg("muted", `in ${display(shortenPath(trimmedPath, cwd))}`)}` : "";
-          return `${boldTitle(theme, "find")} ${theme.fg("accent", display(clipInline(parsed.pattern, 48, expanded)))}${inPath}`;
+          const inPath = trimmedPath ? ` ${theme.fg("dim", "in")} ${theme.fg("syntaxVariable", singleLine(shortenPath(trimmedPath, cwd)))}` : "";
+          return `${boldTitle(theme, "find")} ${theme.fg("syntaxString", clipInline(parsed.pattern, 48, expanded))}${inPath}`;
         }
         break;
       }
     }
   }
-  const args = expanded || call.args.length <= 80 ? call.args : `${call.args.slice(0, 77)}…`;
-  return `${boldTitle(theme, display(call.name))}${args ? ` ${theme.fg("muted", display(args))}` : ""}`;
+  const cleanArgs = singleLine(call.args);
+  const args = expanded || cleanArgs.length <= 80 ? cleanArgs : `${cleanArgs.slice(0, 77)}…`;
+  return `${boldTitle(theme, singleLine(call.name))}${args ? ` ${theme.fg("muted", args)}` : ""}`;
 }
 
 function reuseContainer(lastComponent: Component | undefined): Container {
@@ -246,13 +319,62 @@ function resolveMarkdownTheme(): ReturnType<typeof getMarkdownTheme> | undefined
   }
 }
 
+function highlightInlineBash(cmd: string, theme: Theme): string {
+  try {
+    return highlightCode(cmd, "bash")[0] ?? theme.fg("toolOutput", cmd);
+  } catch {
+    return theme.fg("toolOutput", cmd);
+  }
+}
+
+function highlightJsLines(code: string, theme: Theme): string[] {
+  const clean = display(code.replace(/\r/g, "").trimEnd());
+  try {
+    return highlightCode(clean, "javascript");
+  } catch {
+    return clean.split("\n").map((line) => theme.fg("dim", line));
+  }
+}
+
+interface CallRenderState {
+  task?: string;
+  taskMarkdown?: Markdown;
+}
+
 export function createRenderCall(title: string) {
-  return (args: Pick<Request, "task"> & { description?: string }, theme: Theme, ctx: Parameters<NonNullable<ToolDefinition["renderCall"]>>[2]) => {
+  return (args: Partial<Pick<Request, "task" | "description">> | undefined, theme: Theme, ctx: Parameters<NonNullable<ToolDefinition["renderCall"]>>[2]) => {
     const component = reuseContainer(ctx?.lastComponent);
     component.addChild(new Text(boldTitle(theme, title), 0, 0));
-    const request = display([args.description, args.task].filter(Boolean).join("\n\n"));
-    const hint = (hidden: number) => theme.fg("muted", `… (${hidden} more lines, ${keyHint("app.tools.expand", "to expand")})`);
-    component.addChild(ctx?.expanded ? new Text(request, 0, 0) : preview(request, 10, hint));
+    const desc = typeof args?.description === "string" ? display(args.description).trim() : "";
+    const task = typeof args?.task === "string" ? display(args.task).trim() : "";
+    if (ctx?.expanded) {
+      if (desc) component.addChild(new Text(theme.fg("toolTitle", desc), 0, 0));
+      if (desc && task) component.addChild(new Spacer(1));
+      if (task) {
+        const markdownTheme = resolveMarkdownTheme();
+        if (markdownTheme) {
+          const state = ctx.state as CallRenderState | undefined;
+          if (state && state.task === task && state.taskMarkdown) {
+            component.addChild(state.taskMarkdown);
+          } else {
+            const md = new Markdown(task, 0, 0, markdownTheme);
+            if (state) {
+              state.task = task;
+              state.taskMarkdown = md;
+            }
+            component.addChild(md);
+          }
+        } else {
+          component.addChild(new Text(task, 0, 0));
+        }
+      }
+      return component;
+    }
+    const request = [desc, task].filter(Boolean).join("\n\n");
+    if (request) {
+      const hint = (hidden: number) => theme.fg("muted", `… (${hidden} more lines, ${keyHint("app.tools.expand", "to expand")})`);
+      component.addChild(preview(request, 10, hint));
+    }
     return component;
   };
 }
@@ -287,10 +409,18 @@ export const renderResult: NonNullable<ToolDefinition<any, Details>["renderResul
   if (calls.length || (options.isPartial && details)) component.addChild(new Spacer(1));
   const hidden = (details?.omitted ?? 0) + topLevelCalls.length - shown.length;
   if (hidden) add(theme.fg("muted", `… (${hidden} hidden activities${details?.omitted ? "; full records in child session" : `, ${keyHint("app.tools.expand", "to expand")}`})`));
+  const MAX_COLLAPSED_NESTED_RUNNING = 4;
   const shownRunningCount = shown.reduce((acc, call) => {
     let count = !call.kind && call.status === "running" ? 1 : 0;
     const children = childrenByParent.get(call.id);
-    if (children) count += children.filter((child) => child.status === "running").length;
+    if (children) {
+      const runningChildren = children.filter((child) => child.status === "running");
+      count += options.expanded
+        ? runningChildren.length
+        : call.status === "running"
+          ? Math.min(runningChildren.length, MAX_COLLAPSED_NESTED_RUNNING)
+          : 0;
+    }
     return acc + count;
   }, 0);
   const hiddenRunning = (details?.running ?? 0) - shownRunningCount;
@@ -300,31 +430,44 @@ export const renderResult: NonNullable<ToolDefinition<any, Details>["renderResul
     const { icon, color } = statusIconAndColor(call.status);
     if (call.kind === "thinking") {
       const label = call.status === "running" ? "Thinking…" : call.status === "ok" ? "Thought" : "Thinking interrupted";
-      add(`${theme.fg(color, icon)} ${theme.fg("toolTitle", label)}${call.durationMs === undefined ? "" : theme.fg("dim", ` · ${duration(call.durationMs)}`)}`);
-      if (options.expanded && call.args) component.addChild(new Text(theme.fg("thinkingText", display(call.args)), 2, 0));
+      const durPart = call.durationMs === undefined
+        ? ""
+        : `${theme.fg("dim", " · ")}${theme.fg(durationColor(call.durationMs, "thinking"), duration(call.durationMs))}`;
+      add(`${theme.fg(color, icon)} ${theme.fg("toolTitle", label)}${durPart}`);
+      if (options.expanded && call.args) {
+        const gutter = theme.fg("dim", "│");
+        const thoughtLines = display(call.args)
+          .split("\n")
+          .map((line) => styleInlineBackticks(line, "thinkingText", theme));
+        component.addChild(gutterBlock(thoughtLines, `  ${gutter}  `));
+      }
       if (options.expanded && call.thinkingTruncated) add(theme.fg("muted", "  … [thinking shortened to 4 KiB; see child session]"));
       continue;
     }
     const nested = childrenByParent.get(call.id);
-    add(`${theme.fg(color, icon)} ${formatToolCall(call, theme, options.expanded, cwd, nested)}${call.durationMs === undefined ? "" : theme.fg("dim", ` ${duration(call.durationMs)}`)}`);
+    add(`${theme.fg(color, icon)} ${formatToolCall(call, theme, options.expanded, cwd, nested)}${call.durationMs === undefined ? "" : theme.fg(durationColor(call.durationMs), ` ${duration(call.durationMs)}`)}`);
     if (nested && nested.length > 0) {
       const nestedToShow = options.expanded
         ? nested
         : call.status === "running"
-          ? nested.filter((child) => child.status === "running")
+          ? nested.filter((child) => child.status === "running").slice(0, MAX_COLLAPSED_NESTED_RUNNING)
           : [];
       for (const child of nestedToShow) {
         const childStatus = statusIconAndColor(child.status);
-        add(`  ${theme.fg(childStatus.color, childStatus.icon)} ${formatToolCall(child, theme, options.expanded, cwd)}${child.durationMs === undefined ? "" : theme.fg("dim", ` ${duration(child.durationMs)}`)}`);
+        add(`  ${theme.fg(childStatus.color, childStatus.icon)} ${formatToolCall(child, theme, options.expanded, cwd)}${child.durationMs === undefined ? "" : theme.fg(durationColor(child.durationMs), ` ${duration(child.durationMs)}`)}`);
       }
     }
     if (options.expanded && call.name === "codemode") {
       const parsed = parseJsonObject(call.args);
-      if (parsed && typeof parsed.code === "string" && parsed.code.trim()) {
-        component.addChild(new Text(theme.fg("dim", display(parsed.code.trimEnd())), 2, 0));
-        if (call.argsTruncated) {
-          add(theme.fg("muted", "  … [script shortened; see child session]"));
-        }
+      const rawCode = parsed && typeof parsed.code === "string" ? parsed.code : "";
+      const strippedSuffix = rawCode.endsWith(ARGS_TRUNCATED_SUFFIX);
+      const codeBody = strippedSuffix ? rawCode.slice(0, -ARGS_TRUNCATED_SUFFIX.length) : rawCode;
+      if (codeBody.trim()) {
+        const gutter = theme.fg("dim", "│");
+        component.addChild(gutterBlock(highlightJsLines(codeBody, theme), `  ${gutter} `));
+      }
+      if (call.argsTruncated || strippedSuffix) {
+        add(theme.fg("muted", "  … [script shortened; see child session]"));
       }
     }
   }
@@ -351,20 +494,21 @@ export const renderResult: NonNullable<ToolDefinition<any, Details>["renderResul
     component.addChild(new Spacer(1));
     const elapsed = options.isPartial ? Date.now() - details.startedAt : ctx?.durationMs ?? details.durationMs ?? 0;
     const footerParts: string[] = [];
-    if (details.readOnly) footerParts.push("Read-only");
+    if (details.readOnly) footerParts.push(theme.fg("muted", "Read-only"));
     if (details.effectiveModel && details.effectiveModel !== details.parentModel) {
-      footerParts.push(display(details.effectiveModel));
+      footerParts.push(theme.fg("accent", display(details.effectiveModel)));
     }
     if (details.effectiveThinking) {
-      footerParts.push(`Thinking ${details.requestedThinking !== details.effectiveThinking ? `${details.requestedThinking} → ` : ""}${details.effectiveThinking}`);
+      const changed = details.requestedThinking && details.requestedThinking !== details.effectiveThinking;
+      const thinkingColor = THINKING_COLOR[details.effectiveThinking] ?? "muted";
+      footerParts.push(theme.fg(thinkingColor, `Thinking ${changed ? `${details.requestedThinking} → ` : ""}${details.effectiveThinking}`));
     }
     if (details.toolCount && details.toolCount > 0) {
-      footerParts.push(`${details.toolCount} tool${details.toolCount === 1 ? "" : "s"}`);
+      footerParts.push(theme.fg("muted", `${details.toolCount} tool${details.toolCount === 1 ? "" : "s"}`));
     }
-    const usageText = formatUsage(details.usage);
-    if (usageText) footerParts.push(usageText);
-    footerParts.push(`${options.isPartial ? "Elapsed" : "Took"} ${duration(elapsed)}`);
-    add(theme.fg("muted", footerParts.join(" · ")));
+    footerParts.push(...formatUsage(details.usage, theme));
+    footerParts.push(theme.fg("dim", `${options.isPartial ? "Elapsed" : "Took"} ${duration(elapsed)}`));
+    add(footerParts.join(theme.fg("dim", " · ")));
     if (details.effectiveCwd && details.parentCwd && details.effectiveCwd !== details.parentCwd) {
       add(theme.fg("dim", `Cwd: ${display(details.effectiveCwd)}`));
     }

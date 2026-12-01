@@ -106,7 +106,29 @@ const MAX_CALLS = 64;
 const MAX_ARGS = 2048;
 const MAX_THINKING_BYTES = 4 * 1024;
 export const MAX_HANDOFF_BYTES = 24_000;
+export const ARGS_TRUNCATED_SUFFIX = "… [arguments shortened; see child session]";
 const EXTENSION_SHUTDOWN_TIMEOUT_MS = 5_000;
+
+function fitJsonString(value: string, suffix: string, maxJsonLen: number): string {
+  if (value.length <= maxJsonLen && JSON.stringify(value).length <= maxJsonLen) return value;
+  const suffixJsonLen = JSON.stringify(suffix).length;
+  const maxPrefixChars = maxJsonLen - suffixJsonLen;
+  if (maxPrefixChars <= 0) return "";
+  const chars: string[] = [];
+  for (const ch of value) {
+    chars.push(ch);
+    if (chars.length >= maxPrefixChars) break;
+  }
+  let lo = 0;
+  let hi = chars.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const candidate = `${chars.slice(0, mid).join("")}${suffix}`;
+    if (JSON.stringify(candidate).length <= maxJsonLen) lo = mid;
+    else hi = mid - 1;
+  }
+  return `${chars.slice(0, lo).join("")}${suffix}`;
+}
 
 function serializeToolArgs(rawArgs: unknown): { args: string; truncated: boolean; codeLines?: number } {
   const codeLines = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) && typeof (rawArgs as Record<string, unknown>).code === "string"
@@ -115,38 +137,61 @@ function serializeToolArgs(rawArgs: unknown): { args: string; truncated: boolean
   const raw = JSON.stringify(rawArgs) ?? "";
   if (raw.length <= MAX_ARGS) return { args: raw, truncated: false, codeLines };
 
-  const suffix = "… [arguments shortened; see child session]";
-  // Preserve valid JSON and key summary fields (path, command, pattern, etc.) by trimming large values.
+  const suffix = ARGS_TRUNCATED_SUFFIX;
+  // Preserve valid JSON and key summary fields (path, command, pattern, etc.) within MAX_ARGS after escaping.
   if (rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs)) {
     const obj = rawArgs as Record<string, unknown>;
     const priorityKeys = new Set(["path", "file_path", "command", "pattern", "offset", "limit", "toolSummary"]);
     const compact: Record<string, unknown> = {};
+    let currentLen = 2; // "{}"
+    let hasKeys = false;
+
+    const trySet = (key: string, value: unknown, valueBudget: number): boolean => {
+      const keyOverhead = JSON.stringify(key).length + 1 + (hasKeys ? 1 : 0); // "k": + optional comma
+      const maxValJson = Math.min(valueBudget, MAX_ARGS - currentLen - keyOverhead);
+      if (maxValJson < 2) return false;
+      let nextVal: unknown = value;
+      if (typeof value === "string") {
+        nextVal = fitJsonString(value, suffix, maxValJson);
+      } else {
+        const serialized = JSON.stringify(value);
+        if (serialized === undefined) return false;
+        if (serialized.length > maxValJson) {
+          nextVal = fitJsonString(serialized, suffix, maxValJson);
+        }
+      }
+      const nextSerialized = JSON.stringify(nextVal);
+      if (nextSerialized === undefined || currentLen + keyOverhead + nextSerialized.length > MAX_ARGS) {
+        return false;
+      }
+      compact[key] = nextVal;
+      currentLen += keyOverhead + nextSerialized.length;
+      hasKeys = true;
+      return true;
+    };
+
     for (const [k, v] of Object.entries(obj)) {
       if (priorityKeys.has(k)) {
-        compact[k] = typeof v === "string" && v.length > 512 ? `${v.slice(0, Math.max(0, 512 - suffix.length))}${suffix}` : v;
+        trySet(k, v, 512);
       }
     }
-    const baseLen = JSON.stringify(compact).length;
-    const remaining = Math.max(0, MAX_ARGS - baseLen - 32);
     const otherEntries = Object.entries(obj).filter(([k]) => !priorityKeys.has(k));
-    if (otherEntries.length > 0 && remaining > suffix.length + 16) {
-      const perKey = Math.max(suffix.length + 16, Math.floor(remaining / otherEntries.length));
-      for (const [k, v] of otherEntries) {
-        if (typeof v === "string") {
-          compact[k] = v.length > perKey ? `${v.slice(0, Math.max(0, perKey - suffix.length))}${suffix}` : v;
-        } else {
-          const serialized = JSON.stringify(v) ?? "";
-          compact[k] = serialized.length > perKey ? `${serialized.slice(0, Math.max(0, perKey - suffix.length))}${suffix}` : v;
-        }
+    const remainingKeys = otherEntries.length;
+    if (remainingKeys > 0) {
+      for (let i = 0; i < remainingKeys; i++) {
+        const [k, v] = otherEntries[i];
+        const left = remainingKeys - i;
+        const budget = Math.floor((MAX_ARGS - currentLen) / left);
+        trySet(k, v, budget);
       }
     }
     const candidate = JSON.stringify(compact);
-    if (candidate.length <= MAX_ARGS) {
+    if (candidate.length <= MAX_ARGS && hasKeys) {
       return { args: candidate, truncated: true, codeLines };
     }
   }
 
-  return { args: `${raw.slice(0, MAX_ARGS - suffix.length)}${suffix}`, truncated: true, codeLines };
+  return { args: `${raw.slice(0, Math.max(0, MAX_ARGS - suffix.length))}${suffix}`, truncated: true, codeLines };
 }
 
 const WRITE_TOOLS = ["read", "write", "edit", "bash", "codemode"];
@@ -260,10 +305,20 @@ export async function runSubagent(
   let thoughtId = 0;
   const addActivity = (call: Activity) => {
     details.calls.push(call);
-    if (details.calls.length > MAX_CALLS) {
+    while (details.calls.length > MAX_CALLS) {
       const completed = details.calls.findIndex((item) => item.status !== "running");
-      details.calls.splice(completed < 0 ? 0 : completed, 1);
+      const removeIdx = completed < 0 ? 0 : completed;
+      const [removed] = details.calls.splice(removeIdx, 1);
       details.omitted++;
+      if (removed && removed.status !== "running") {
+        for (let i = details.calls.length - 1; i >= 0; i--) {
+          const item = details.calls[i];
+          if (item.parentId === removed.id && item.status !== "running") {
+            details.calls.splice(i, 1);
+            details.omitted++;
+          }
+        }
+      }
     }
   };
   let child: AgentSession | undefined;
@@ -426,7 +481,7 @@ export async function runSubagent(
           startedAt: Date.now(),
         });
         if (!cancelled) details.activity = `Running ${active.size} tool${active.size === 1 ? "" : "s"}…`;
-        if (child) details.usage = sessionUsage(child.sessionManager.getEntries());
+        if (!parentId && child) details.usage = sessionUsage(child.sessionManager.getEntries());
       }
       if (event.type === "tool_execution_end") {
         active.delete(event.toolCallId);
@@ -479,6 +534,7 @@ export async function runSubagent(
     }
   } finally {
     signal?.removeEventListener("abort", cancel);
+    clearInterval(timer);
     // Do not return while cooperative tools are still running, even on failure.
     if (child) {
       await child.abort().catch((error: unknown) => { abortError = error; });
@@ -505,7 +561,6 @@ export async function runSubagent(
     }
     const sessionFile = manager?.getSessionFile();
     if (sessionFile && existsSync(sessionFile)) details.sessionFile = sessionFile;
-    clearInterval(timer);
     if (abortError) {
       details.status = "error";
       text += `\nChild shutdown failed: ${bounded(String(abortError), 2000)}`;

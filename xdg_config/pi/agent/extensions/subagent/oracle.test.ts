@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { initTheme, ModelRuntime, SessionManager, type ExtensionFactory, type ExtensionToolContext } from "@earendil-works/pi-coding-agent";
-import { Container } from "@earendil-works/pi-tui";
+import { Container, stripTerminalSequences } from "@earendil-works/pi-tui";
 import { oracle, resolveOracleConfig } from "./oracle.ts";
-import { renderResult } from "./renderer.ts";
-import { runSubagent, type Details } from "./runner.ts";
+import { createRenderCall, renderResult } from "./renderer.ts";
+import { ARGS_TRUNCATED_SUFFIX, runSubagent, type Details } from "./runner.ts";
 import {
   answer, createFixtureServer, startFixtureServer, stopFixtureServer, tool, type FixtureResponder,
 } from "./test-helpers.ts";
@@ -322,11 +322,20 @@ test("oracle child can execute bash inspection commands", async () => {
   expect(JSON.stringify(toolResultMsg)).toContain("oracle-bash-ok");
 });
 
-test("falls back safely from Markdown to plain Text when global theme is uninitialized", () => {
+test("falls back safely from Markdown and syntax highlighting when global theme is uninitialized", () => {
   // Runs before initTheme() is called in this test file.
   const theme = { fg: (_color: string, text: string) => text } as any;
   const details: Details = {
-    status: "ok", startedAt: 0, durationMs: 500, activity: "Complete", calls: [], omitted: 0, running: 0,
+    status: "ok",
+    startedAt: 0,
+    durationMs: 500,
+    activity: "Complete",
+    omitted: 0,
+    running: 0,
+    calls: [
+      { id: "b1", name: "bash", args: JSON.stringify({ command: "git status" }), status: "ok", startedAt: 0, durationMs: 10 },
+      { id: "c1", name: "codemode", args: JSON.stringify({ code: "const x = 1;" }), status: "ok", startedAt: 0, durationMs: 12 },
+    ],
   };
   const rendered = renderResult(
     { content: [{ type: "text", text: "### Heading\n**Bold**" }], details },
@@ -334,8 +343,17 @@ test("falls back safely from Markdown to plain Text when global theme is uniniti
     theme,
     { isError: false } as any,
   ).render(80).join("\n");
+  expect(rendered).toContain("✓ bash $ git status 10ms");
+  expect(rendered).toContain("  │ const x = 1;");
   expect(rendered).toContain("### Heading");
   expect(rendered).toContain("**Bold**");
+
+  const uninitCall = createRenderCall("oracle")(
+    { description: "Check", task: "Inspect `foo` and **bar**" },
+    theme,
+    { expanded: true } as any,
+  ).render(80).join("\n");
+  expect(uninitCall).toContain("Inspect `foo` and **bar**");
 });
 
 test("renders semantic tool args, codemode grouping, cached usage, edge cases, and Child session visibility", () => {
@@ -369,7 +387,7 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
       { id: "c3", name: "ls", args: JSON.stringify({}), status: "ok", startedAt: 0, durationMs: 3 },
       { id: "c4", name: "grep", args: JSON.stringify({ pattern: "drainErrors", path: "  " }), status: "ok", startedAt: 0, durationMs: 4 },
       { id: "c5", name: "read", args: JSON.stringify({ path: home, offset: 10, limit: 0 }), status: "ok", startedAt: 0, durationMs: 2 },
-      { id: "cm1", name: "codemode", args: JSON.stringify({ code: "await tools.read({});\nawait tools.grep({});" }), argsTruncated: true, status: "ok", startedAt: 0, durationMs: 39 },
+      { id: "cm1", name: "codemode", args: JSON.stringify({ code: `await tools.read({});\nawait tools.grep({});${ARGS_TRUNCATED_SUFFIX}` }), argsTruncated: true, status: "ok", startedAt: 0, durationMs: 39 },
       { id: "cm1/1", parentId: "cm1", name: "read", args: JSON.stringify({ path: `${home}/tools/foo.ts` }), status: "ok", startedAt: 0, durationMs: 4 },
       { id: "cm1/2", parentId: "cm1", name: "read", args: JSON.stringify({ path: `${home}/tools/bar.ts` }), status: "ok", startedAt: 0, durationMs: 3 },
       { id: "cm1/3", parentId: "cm1", name: "grep", args: JSON.stringify({ pattern: "x", path: `${home}/other/src` }), status: "ok", startedAt: 0, durationMs: 5 },
@@ -385,7 +403,7 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
     { lastComponent: reused, isError: false } as any,
   );
   expect(collapsedComp).toBe(reused);
-  const collapsed = collapsedComp.render(120).join("\n");
+  const collapsed = stripTerminalSequences(collapsedComp.render(120).join("\n"));
   expect(collapsed).toContain("✓ bash $ git diff --cached 142ms");
   expect(collapsed).toContain("✓ read ..env:10-29 12ms");
   expect(collapsed).toContain("✓ ls . 3ms");
@@ -399,15 +417,16 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
   expect(collapsed).not.toContain("Child session:");
 
   // Expanded view shows indented nested calls, script body, Markdown output, and still hides Child session on success
-  const expanded = renderResult(
+  const expanded = stripTerminalSequences(renderResult(
     { content: [{ type: "text", text: "### Summary\n**All checks passed**" }], details },
     { expanded: true, isPartial: false },
     theme,
     { isError: false } as any,
-  ).render(120).join("\n");
+  ).render(120).join("\n"));
   expect(expanded).toContain("  ✓ read foo.ts 4ms");
   expect(expanded).toContain("  ✓ grep /x/ in ~/other/src 5ms");
-  expect(expanded).toContain("await tools.read({});");
+  expect(expanded).toContain("│ await tools.read({});");
+  expect(expanded).not.toContain("arguments shortened");
   expect(expanded).toContain("script shortened; see child session");
   expect(expanded).toContain("Summary");
   expect(expanded).toContain("All checks passed");
@@ -431,13 +450,17 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
   expect(errored).toContain("Child session: /tmp/oracle-session.jsonl");
 });
 
-test("streams details.usage during tool execution and preserves valid JSON when tool args exceed 2 KiB", async () => {
-  const bigCommand = `sleep 0.35 && echo ${"a".repeat(2500)}`;
+test("streams details.usage during tool execution and preserves valid JSON for multiline >2 KiB args", async () => {
+  const bigCommand = `sleep 0.35 && echo ${`"line"\n`.repeat(400)}`;
   let turn = 0;
   respond = (_body, response) => {
     turn++;
     if (turn === 1) {
       tool(response, "bash", { command: bigCommand }, { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 });
+      return;
+    }
+    if (turn === 2) {
+      tool(response, "codemode", { code: `const x = "quoted";\n`.repeat(150) });
       return;
     }
     answer(response, { content: "Done." }, "stop", { prompt_tokens: 120, completion_tokens: 10, total_tokens: 130 });
@@ -450,7 +473,136 @@ test("streams details.usage during tool execution and preserves valid JSON when 
 
   expect(result.isError).toBe(false);
   expect(seenDuringTool.some((d) => (d.usage?.input ?? 0) > 0)).toBe(true);
-  const bashCall = result.details.calls.find((c) => c.name === "bash");
-  expect(bashCall?.argsTruncated).toBe(true);
-  expect(() => JSON.parse(bashCall!.args)).not.toThrow();
+  for (const name of ["bash", "codemode"]) {
+    const call = result.details.calls.find((c) => c.name === name);
+    expect(call?.argsTruncated).toBe(true);
+    expect(call!.args.length).toBeLessThanOrEqual(2048);
+    expect(() => JSON.parse(call!.args)).not.toThrow();
+  }
+});
+
+test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThinking, and running nested cap", () => {
+  initTheme("dark", false);
+  const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text } as any;
+
+  const callRenderer = createRenderCall("oracle");
+  expect(callRenderer({} as any, theme, { expanded: true } as any).render(80).map((l) => l.trimEnd())).toEqual(["oracle"]);
+
+  const ansiAtBoundary = `${"a".repeat(76)}\x1b[31mRED_TAIL`;
+  const details: Details = {
+    status: "running",
+    startedAt: Date.now() - 1000,
+    activity: "Running 7 tools…",
+    omitted: 0,
+    running: 7,
+    effectiveThinking: "high",
+    calls: [
+      { id: "b1", name: "bash", args: JSON.stringify({ command: ansiAtBoundary }), status: "ok", startedAt: 0, durationMs: 5 },
+      { id: "cm", name: "codemode", args: JSON.stringify({ code: "await Promise.all([]);" }), status: "running", startedAt: 0 },
+      ...Array.from({ length: 6 }, (_, i) => ({
+        id: `cm/${i}`,
+        parentId: "cm",
+        name: "read",
+        args: JSON.stringify({ path: `f${i}.ts` }),
+        status: "running" as const,
+        startedAt: 0,
+      })),
+    ],
+  };
+
+  const collapsed = renderResult(
+    { content: [], details },
+    { expanded: false, isPartial: true },
+    theme,
+    { isError: false } as any,
+  ).render(120).join("\n");
+  expect(collapsed).not.toContain("[31m");
+  expect(collapsed).not.toContain("undefined →");
+  expect(collapsed).toContain("Thinking high");
+  expect(collapsed).toContain("… (2 more tools running)");
+  expect(collapsed).toContain("f3.ts");
+  expect(collapsed).not.toContain("f4.ts");
+
+  // Verify task Markdown in expanded renderCall, Thought gutter+backtick color, slow-step warning, and codemode failed color
+  const colorSpy = {
+    fg: (color: string, text: string) => `<${color}>${text}</${color}>`,
+    bold: (text: string) => text,
+  } as any;
+  const expandedCall = stripTerminalSequences(
+    callRenderer({ description: "Review", task: "Check `runner.ts` and **invariants**" }, colorSpy, { expanded: true } as any).render(100).join("\n"),
+  );
+  expect(expandedCall).toContain("Check runner.ts and invariants");
+  expect(expandedCall).not.toContain("**invariants**");
+
+  const styledDetails: Details = {
+    status: "ok",
+    startedAt: 0,
+    durationMs: 2000,
+    activity: "Complete",
+    omitted: 0,
+    running: 0,
+    readOnly: true,
+    parentModel: "fixture/parent-model",
+    effectiveModel: "fixture/oracle-model",
+    effectiveThinking: "xhigh",
+    requestedThinking: "xhigh",
+    calls: [
+      { id: "t1", kind: "thinking", name: "Thinking", args: "Inspect `fitJsonString`, ``a `b` c``, and\n```ts\nconst x = 1;\n```", status: "ok", startedAt: 0, durationMs: 35_000 },
+      { id: "cm", name: "codemode", args: JSON.stringify({}), argsTruncated: true, status: "ok", startedAt: 0, durationMs: 6_000 },
+      { id: "cm/1", parentId: "cm", name: "read", args: JSON.stringify({ path: "a.ts", offset: 1, limit: 10 }), status: "error", startedAt: 0, durationMs: 10 },
+      { id: "cm2", name: "codemode", args: JSON.stringify({}), codeLines: 14, argsTruncated: true, status: "ok", startedAt: 0, durationMs: 5 },
+      { id: "cm3", name: "codemode", args: JSON.stringify({ code: ARGS_TRUNCATED_SUFFIX }), argsTruncated: true, status: "ok", startedAt: 0, durationMs: 4 },
+      { id: "b2", name: "bash", args: JSON.stringify({ command: `echo hi${ARGS_TRUNCATED_SUFFIX}` }), argsTruncated: true, status: "ok", startedAt: 0, durationMs: 8 },
+    ],
+  };
+  const styledCollapsed = renderResult(
+    { content: [], details: styledDetails },
+    { expanded: false, isPartial: false },
+    colorSpy,
+    { isError: false } as any,
+  ).render(240).join("\n");
+  expect(styledCollapsed).toContain("<toolTitle>codemode</toolTitle> <muted>· 14 lines</muted>");
+  expect(styledCollapsed).toContain("<toolTitle>codemode</toolTitle> <muted>· truncated</muted>");
+  expect(styledCollapsed).not.toContain("{\"code\":");
+  expect(styledCollapsed).toContain("<bashMode>$ </bashMode>");
+  expect(styledCollapsed).toContain("<muted>…</muted>");
+
+  const styledOut = renderResult(
+    { content: [], details: styledDetails },
+    { expanded: true, isPartial: false },
+    colorSpy,
+    { isError: false } as any,
+  ).render(240).join("\n");
+  expect(styledOut).toContain("<dim> · </dim><warning>35.0s</warning>");
+  expect(styledOut).toContain("<dim>│</dim>  <thinkingText>Inspect </thinkingText><mdCode>`fitJsonString`</mdCode>");
+  expect(styledOut).toContain("<mdCode>``a `b` c``</mdCode>");
+  expect(styledOut).toContain("<dim>│</dim>  <thinkingText>```ts</thinkingText>");
+  expect(styledOut).not.toContain("<mdCode>```ts</mdCode>");
+  expect(styledOut).toContain("<syntaxFunction>read</syntaxFunction>");
+  expect(styledOut).toContain("<error>1 failed</error>");
+  expect(styledOut).toContain("<syntaxVariable>a.ts</syntaxVariable><syntaxNumber>:1-10</syntaxNumber>");
+  expect(styledOut).toContain("<warning> 6.0s</warning>");
+  expect(styledOut).toContain("script shortened; see child session");
+  expect(styledOut).toContain("<muted>Read-only</muted>");
+  expect(styledOut).toContain("<accent>fixture/oracle-model</accent>");
+  expect(styledOut).toContain("<thinkingXhigh>Thinking xhigh</thinkingXhigh>");
+
+  // Narrow width wraps Thought lines while keeping continuous vertical gutter on every visual line
+  const narrowThought = renderResult(
+    {
+      content: [],
+      details: {
+        ...styledDetails,
+        calls: [{ id: "t2", kind: "thinking", name: "Thinking", args: "alpha beta gamma delta epsilon zeta eta", status: "ok", startedAt: 0, durationMs: 100 }],
+      },
+    },
+    { expanded: true, isPartial: false },
+    theme,
+    { isError: false } as any,
+  ).render(24);
+  const thoughtRows = narrowThought.filter((line) => line.includes("alpha") || line.includes("delta") || line.includes("zeta"));
+  expect(thoughtRows.length).toBeGreaterThanOrEqual(2);
+  for (const row of thoughtRows) {
+    expect(row.startsWith("  │  ")).toBe(true);
+  }
 });

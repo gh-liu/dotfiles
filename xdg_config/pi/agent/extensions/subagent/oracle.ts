@@ -124,7 +124,7 @@ export async function runOracle(
       tools: ORACLE_TOOLS,
       excludeTools: ORACLE_EXCLUDED_TOOLS,
       systemPrompt: ORACLE_INSTRUCTIONS,
-      extensionFactories: [createCodemodeExtension(), createMcpExtension()],
+      extensionFactories: [createCodemodeExtension(), createMcpExtension({ startupWaitMs: 0 })],
       bindExtensions: true,
       sessionDir: join(agentDir, "sessions", "oracle"),
       sessionNamePrefix: "Oracle",

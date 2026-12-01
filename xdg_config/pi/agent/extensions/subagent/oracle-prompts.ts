@@ -38,7 +38,7 @@ You have \`bash\` for local inspection, plus \`read\`, \`grep\`, \`find\`, \`ls\
 
 Permitted: \`cat\`, \`head\`, \`tail\`, \`rg\`, \`grep\`, \`find\`, \`ls\`, \`git status\`, \`git log\`, \`git diff\`, \`git show\`, \`git blame\`, \`wc\`, \`file\`, \`tree\`, and similar inspection-only commands.
 
-Never run: \`rm\`, \`mv\`, \`mkdir\`, \`touch\`, \`sed -i\`, \`tee\`, redirection (\`>\`, \`>>\`), \`git commit\`, \`git push\`, \`git reset\`, \`git checkout\`, \`git rebase\`, package installs, builds, test runs that write artifacts, or any command that mutates files or state. If a command would require write access to succeed, do not run it — state what you needed and why.
+Never run: \`rm\`, \`mv\`, \`mkdir\`, \`touch\`, \`sed -i\`, \`tee\`, redirection (\`>\`, \`>>\`), \`git commit\`, \`git push\`, \`git reset\`, \`git checkout\`, \`git rebase\`, package installs, builds, test runs that write artifacts, or any command that mutates files or state. Likewise, when using \`codemode\`, only invoke read-only MCP tools (such as search, query, or fetch) — never call MCP tools that write, publish artifacts, or cause external side effects. If a command or tool would require write access to succeed, do not run it — state what you needed and why.
 
 ## Tool use
 
