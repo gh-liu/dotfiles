@@ -518,7 +518,8 @@ export const renderResult: NonNullable<ToolDefinition<any, Details>["renderResul
     component.addChild(new Spacer(1));
     const elapsed = options.isPartial ? Date.now() - details.startedAt : ctx?.durationMs ?? details.durationMs ?? 0;
     const footerParts: string[] = [];
-    if (details.readOnly) footerParts.push(theme.fg("muted", "Read-only"));
+    const args = ctx?.args as Partial<Request> | undefined;
+    if (args?.readOnly === true) footerParts.push(theme.fg("muted", "Read-only"));
     if (details.effectiveModel && details.effectiveModel !== details.parentModel) {
       footerParts.push(theme.fg("accent", display(details.effectiveModel)));
     }

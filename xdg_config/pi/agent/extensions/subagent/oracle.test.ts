@@ -413,7 +413,8 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
   expect(collapsed).toContain("✓ codemode (read ×2, grep) 39ms");
   expect(collapsed).not.toContain("foo.ts");
   expect(collapsed).toContain("✓ codemode Score options 1m 0s");
-  expect(collapsed).toContain("Read-only · Thinking xhigh · 6 tools · ↑1.5k ↓320 · 2.4k cached · $0.04 · Took 2m 22s");
+  expect(collapsed).not.toContain("Read-only");
+  expect(collapsed).toContain("Thinking xhigh · 6 tools · ↑1.5k ↓320 · 2.4k cached · $0.04 · Took 2m 22s");
   expect(collapsed).not.toContain("Child session:");
 
   // Expanded view shows indented nested calls, script body, Markdown output, and still hides Child session on success
@@ -585,7 +586,7 @@ test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThin
   expect(styledOut).toContain("<syntaxVariable>a.ts</syntaxVariable><syntaxNumber>:1-10</syntaxNumber>");
   expect(styledOut).toContain("<warning> 6.0s</warning>");
   expect(styledOut).toContain("script shortened; see child session");
-  expect(styledOut).toContain("<muted>Read-only</muted>");
+  expect(styledOut).not.toContain("Read-only");
   expect(styledOut).toContain("<accent>fixture/oracle-model</accent>");
   expect(styledOut).toContain("<thinkingXhigh>Thinking xhigh</thinkingXhigh>");
 

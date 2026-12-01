@@ -562,7 +562,7 @@ test("readOnly mode restricts child tools to read/grep/find/ls/codemode and rend
   expect(JSON.stringify(requests[0])).toContain("write/edit/bash tools");
   initTheme("dark", false);
   const theme = { fg: (_color: string, text: string) => text } as any;
-  const rendered = renderResult(result, { expanded: false, isPartial: false }, theme, {} as any).render(80).join("\n");
+  const rendered = renderResult(result, { expanded: false, isPartial: false }, theme, { args: { readOnly: true } } as any).render(80).join("\n");
   expect(rendered).toContain("Read-only · Thinking off");
   expect(rendered).not.toContain("Cwd:");
 });

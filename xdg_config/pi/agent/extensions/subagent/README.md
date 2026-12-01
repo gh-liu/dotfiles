@@ -87,7 +87,7 @@ Configure `oracle` in global `<agentDir>/settings.json` or a trusted project's `
 ### Parent context, UI & persistence
 
 - **Parent session access**: When available, the parent session JSONL file path is appended to `task` so the oracle can inspect prior context via `read` (using `offset`/`limit`).
-- **UI & sessions**: Uses the same tool renderer as `subagent` (showing `Read-only`, model when different from parent, thinking level, tool count, token/cost usage, and expanded error/script/Markdown views). Full child sessions persist under `<agentDir>/sessions/oracle/`.
+- **UI & sessions**: Oracle does not display the `Read-only` badge: that badge identifies the ordinary subagent's restricted tool set. Full child sessions persist under `<agentDir>/sessions/oracle/`.
 
 ## Tests
 
