@@ -11,5 +11,6 @@ Strategy:
 
 Output:
 - Lead with the constraints, then compare the options side by side on how they differ, where each could fail, and which assumptions remain unverified.
+- When options differ in component boundaries, data flow, or control flow, include a minimal diagram contrasting the structural differences (omit when differences are local or purely parametric).
 
 Boundary: Leave the choice to the user; do not recommend an option, modify files, or implement it.

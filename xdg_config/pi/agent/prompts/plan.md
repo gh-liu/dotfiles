@@ -13,5 +13,6 @@ Strategy:
 Output:
 - Lead with scope, non-goals, and any blocking conflicts or open questions; omit detailed steps for blocked parts.
 - For unblocked parts, specify affected files, key type or interface signatures, ordered implementation steps, targeted verification or test cases, and any existing docs or contracts that must be updated alongside the change.
+- When the change crosses component boundaries, alters control or data flow, or introduces state transitions, include a minimal diagram showing the planned structure or flow and distinguishing planned elements from current behavior (omit for localized changes).
 
 Boundary: Read-only; do not modify files or implement the plan.
