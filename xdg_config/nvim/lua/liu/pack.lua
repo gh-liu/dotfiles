@@ -504,14 +504,21 @@ augroup liu.fug
   autocmd VimLeavePre * if get(b:, 'fugitive_type', '') ==# 'index' | execute 'bwipe!' bufnr() | endif
 augroup END
 
+" Uppercase second letters are aliases throughout the U mappings (UV, US, etc.).
+" Uv: choose a revision for this file and open a vertical diff with focus here.
+" An empty revision compares a worktree file with the index.
 nnoremap Uv :<C-U>Gvdiffsplit! :%<Left><Left>
 nmap UV Uv
+" Us: enter a revision range or diff flags to list changed files in quickfix.
+" With no arguments, list unstaged changes.
 nnoremap Us :<C-U>G difftool --name-status<Space>
 nmap US Us
 augroup liu.fug.diff
   autocmd!
+  " Uv: compare a historical file with its commit's first parent, or an index file with HEAD.
   autocmd User FugitiveBlob                nnoremap <buffer> Uv :<C-U>Gvdiffsplit! !~:%<Left><Left>
   autocmd User FugitiveStageBlob           nnoremap <buffer> Uv :<C-U>Gvdiffsplit! @:%<Left><Left>
+  " Us: list the owning commit's changes relative to its first parent.
   autocmd User FugitiveCommit,FugitiveBlob nnoremap <buffer> Us :<C-U>G difftool --name-status !~..!
 augroup END
 ]])
@@ -519,6 +526,7 @@ augroup END
 vim.cmd([[
 augroup liu.ug
   autocmd!
+  " Free the U prefix in the status buffer, where Uc uses the latest repo commit subject.
   autocmd FileType fugitive unmap <buffer> U
 	\| nnoremap <expr>  Uc  '@_:G commit '..(v:count ? '--no-verify' : '')..' --edit -m '..shellescape(FugitiveExecute(['log', '-1', '--format=%s']).stdout[0])..'<cr>'
   autocmd FileType fugitive,fugitiveblame nmap <silent><buffer><nowait> q gq
@@ -526,36 +534,50 @@ augroup liu.ug
   "  - do/dp should not auto-fold
   autocmd VimEnter * if &diff | exe 'windo set foldmethod=manual' | endif
 augroup END
+" Uw: write the current file to the worktree and stage it. In the status buffer, start a commit.
 nnoremap <silent> Uw <cmd>Gwrite<cr>
 nmap UW Uw
 
+" Ue: open the index version from the worktree, or the worktree from a Git file.
 nnoremap <silent> Ue  :Gedit<cr>
 nmap UE Ue
+" Uu: open the Git object or path under the cursor (Vim's WORD).
 nnoremap <silent> Uu  :Gedit <C-R><C-A><cr>
 nmap UU Uu
 
+" Ur: replace buffer contents without saving. From the worktree, read the index;
+" a count reads the file from that many first-parent steps before HEAD.
 nnoremap <expr>   Ur  '@_<cmd>Gread'.(v:count?(' @'.repeat('^',v:count).':%'):'').'<cr>'
 nmap UR Ur
 
+" Ud: refresh an open diff. From the worktree, save and diff against the index
+" if there are unstaged changes. A count selects a first-parent ancestor of HEAD.
 nnoremap <expr>   Ud  &diff ? ':diffupdate<cr>'
                   \   : '<Cmd>update<bar>if !'..v:count..' && [""] == FugitiveExecute(["diff", "--", FugitivePath()]).stdout<bar>echo "no changes"'
                   \     ..'<bar>else<bar>Gvdiffsplit '..(v:count ? ' HEAD'.repeat('^', v:count) : '')..'<bar>endif<cr>'
 nmap UD Ud
 
+" Uc: edit a new commit message seeded with the latest subject for this path.
+" A count adds --no-verify, including in the status buffer.
 nnoremap <expr>   Uc  '@_:G commit '..(v:count ? '--no-verify' : '')..' --edit -m '..shellescape(FugitiveExecute(['log', '-1', '--format=%s', '--', FugitivePath()]).stdout[0])..'<cr>'
 nmap UC Uc
+" Uf: commit the staged changes as a fixup for the latest commit touching this path.
 nnoremap          Uf  :G commit --fixup=<c-r>=FugitiveExecute(['log', '-1', '--format=%h', '--', FugitivePath()]).stdout[0]<cr>
 nmap UF Uf
 
+" Um: prefill a function history query (-L) using the word under the cursor.
 nnoremap          Um  :G log --pretty="%h%d %s  %aN (%cr)" --date=relative -L :<C-r><C-w>:<C-r>%
 nmap UM Um
 
+" Ul: follow the current file's history across renames. A count shows repo history.
 nnoremap <expr>   Ul  '@_<cmd>G log --pretty="%h%d %s  %aN (%cr)" --date=relative'.(v:count?'':' --follow -- %').'<cr>'
 nmap UL Ul
+" Visual Ul: put the selected lines' history in quickfix.
 xnoremap          Ul  :Gclog!<cr>
 xmap UL Ul
 
-" Blame:
+" Ub: blame the file, or the selected lines in Visual mode. Other counts clear
+" the configured ignore-revs files. 1Ub jumps straight to the current line's commit.
 nnoremap <expr>   Ub  '@_<cmd>G blame '..(v:count?'--ignore-revs-file ""':'')..'<cr>'
 nnoremap <silent> 1Ub :.,G blame<bar>call feedkeys("\<lt>cr>")<cr>
 xnoremap          Ub  :G blame<cr>
