@@ -504,12 +504,16 @@ augroup liu.fug
   autocmd VimLeavePre * if get(b:, 'fugitive_type', '') ==# 'index' | execute 'bwipe!' bufnr() | endif
 augroup END
 
-cabbrev Gd  Git difftool
-cabbrev Gdf Git difftool --name-only
-
-nnoremap Uv :<C-U>Gvdiffsplit :%<left><left>
-nnoremap Us :<C-U>G difftool --name-status<space>
+nnoremap Uv :<C-U>Gvdiffsplit :%<Left><Left>
+nmap UV Uv
+nnoremap Us :<C-U>G difftool --name-status<Space>
 nmap US Us
+augroup liu.fug.diff
+  autocmd!
+  autocmd User FugitiveBlob                nnoremap <buffer> Uv :<C-U>Gvdiffsplit !~:%<Left><Left>
+  autocmd User FugitiveStageBlob           nnoremap <buffer> Uv :<C-U>Gvdiffsplit @:%<Left><Left>
+  autocmd User FugitiveCommit,FugitiveBlob nnoremap <buffer> Us :<C-U>G difftool --name-status !~..!
+augroup END
 ]])
 -- from https://github.com/justinmk/vim-ug/blob/main/plugin/ug.vim
 vim.cmd([[
