@@ -1,0 +1,8 @@
+#!name=Bilibili Splash
+#!desc=Block the Bilibili splash ad endpoint
+
+[URL Rewrite]
+^https:\/\/app\.bilibili\.com\/x\/v2\/splash\/show(?:[/?]|$) - reject-200
+
+[MITM]
+hostname = %APPEND% app.bilibili.com
