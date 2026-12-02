@@ -1,0 +1,106 @@
+import { fileURLToPath } from "node:url";
+import { Type } from "typebox";
+import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { runQuestionPrompt } from "./prompt.ts";
+import { renderQuestionCall, renderQuestionResult } from "./render.ts";
+import { normalizeQuestions } from "./state.ts";
+import type { AskQuestionDetails, AskQuestionParams } from "./types.ts";
+
+const readmePath = fileURLToPath(new URL("./README.md", import.meta.url));
+
+const QuestionItemSchema = Type.Object({
+  question: Type.String({
+    minLength: 1,
+    description: "Question text without numbering or 'select all that apply' hints.",
+  }),
+  options: Type.Array(Type.String({ minLength: 1 }), {
+    minItems: 2,
+    description:
+      "Unnumbered choices without an 'Other' option; the UI adds numbering and 'Write-in...'. Put a recommended choice first prefixed with '(Recommended) '.",
+  }),
+  multiSelect: Type.Optional(
+    Type.Boolean({
+      description: "Allow selecting multiple options (default false).",
+    }),
+  ),
+});
+
+const AskQuestionParamsSchema = Type.Object({
+  questions: Type.Array(QuestionItemSchema, {
+    minItems: 1,
+    maxItems: 5,
+    description: "1-5 questions to ask the user in sequence.",
+  }),
+});
+
+export function formatAnswersForModel(details: AskQuestionDetails): string {
+  if (details.cancelled) {
+    return "User cancelled the question prompt. Do not assume answers; wait for further instruction.";
+  }
+
+  return details.answers
+    .map((item, idx) => {
+      const header = `Q${idx + 1}: ${item.question}`;
+      if (item.status === "skipped") {
+        return `${header}\nAnswer: (skipped)`;
+      }
+      if (item.selected.length > 0 && item.customText) {
+        return `${header}\nAnswer: ${item.selected.join("; ")}\nWrite-in: ${item.customText}`;
+      }
+      if (item.customText) {
+        return `${header}\nAnswer (write-in): ${item.customText}`;
+      }
+      return `${header}\nAnswer: ${item.selected.join("; ")}`;
+    })
+    .join("\n\n");
+}
+
+export const askQuestion = defineTool({
+  name: "ask_question",
+  label: "Ask Question",
+  exposure: "model-only",
+  executionMode: "sequential",
+  renderShell: "self",
+  promptSnippet: "Ask the user 1-5 structured multiple-choice questions to clarify requirements or decisions",
+  promptGuidelines: [
+    "Before calling ask_question on non-trivial trade-offs where the best option is not obvious, score candidate options with an available classifier (decision) model via codemode to rank choices and mark `(Recommended) `; skip classifier scoring for pure personal preferences or when no classifier is available.",
+  ],
+  description: `Ask the user 1-5 structured multiple-choice questions in Pi's inline TUI when clarifying requirements, scope, or trade-offs instead of asking a long plain-text questionnaire; ask trivial yes/no questions in plain text. Read ${readmePath} before first use for option formatting and return semantics.`,
+  parameters: AskQuestionParamsSchema,
+
+  async execute(_toolCallId, params: AskQuestionParams, signal, _onUpdate, ctx) {
+    if (ctx.mode !== "tui") {
+      const error = "ask_question requires interactive TUI mode.";
+      const details: AskQuestionDetails = { cancelled: false, error, answers: [] };
+      return {
+        content: [{ type: "text", text: `Error: ${error}` }],
+        details,
+      };
+    }
+
+    let questions;
+    try {
+      questions = normalizeQuestions(params.questions);
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      const details: AskQuestionDetails = { cancelled: false, error, answers: [] };
+      return {
+        content: [{ type: "text", text: `Error: ${error}` }],
+        details,
+      };
+    }
+
+    const details = await runQuestionPrompt(questions, ctx, signal);
+    return {
+      content: [{ type: "text", text: formatAnswersForModel(details) }],
+      details,
+    };
+  },
+
+  renderCall: renderQuestionCall,
+  renderResult: renderQuestionResult,
+});
+
+export default function ask(pi: ExtensionAPI) {
+  pi.registerTool(askQuestion);
+}

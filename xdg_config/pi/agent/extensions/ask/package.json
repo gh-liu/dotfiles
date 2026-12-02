@@ -1,0 +1,23 @@
+{
+  "name": "pi-ask",
+  "private": true,
+  "type": "module",
+  "description": "Ask the user 1-5 structured multiple-choice questions through an inline Pi TUI prompt.",
+  "scripts": {
+    "test": "npm run typecheck && vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@earendil-works/pi-tui": "1.7.0",
+    "@types/node": "22.20.5",
+    "typebox": "1.3.27",
+    "typescript": "5.9.3",
+    "vitest": "4.1.11"
+  }
+}
