@@ -1,0 +1,10 @@
+#!name=Safari Google Search
+#!desc=Redirect Google China and Hong Kong searches to www.google.com.
+
+[URL Rewrite]
+^https?://(?:www\.)?g\.cn(?:[/?].*)?$ https://www.google.com 302
+^https?://(?:www\.)?google\.cn([/?].*)?$ https://www.google.com$1 302
+^https?://(?:www\.)?google\.com\.hk([/?].*)?$ https://www.google.com$1 302
+
+[MITM]
+hostname = %APPEND% google.cn, www.google.cn, google.com.hk, www.google.com.hk
