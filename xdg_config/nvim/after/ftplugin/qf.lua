@@ -37,6 +37,10 @@ if vim.b.qf_is_quickfix then
 	vim.cmd("wincmd J")
 end
 
+if info.quickfix == 1 and info.loclist ~= 1 and vim.fn.exists("&winpinned") == 1 then
+	vim.opt_local.winpinned = true
+end
+
 local older = vim.cmd.colder
 local newer = vim.cmd.cnewer
 -- NOTE: a location list window reports both loclist=1 and quickfix=1 in
