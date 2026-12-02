@@ -5,9 +5,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { initTheme, ModelRuntime, SessionManager, type ExtensionFactory, type ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { Container, stripTerminalSequences } from "@earendil-works/pi-tui";
-import { oracle, resolveOracleConfig } from "./oracle.ts";
-import { createRenderCall, renderResult } from "./renderer.ts";
-import { ARGS_TRUNCATED_SUFFIX, runSubagent, type Details } from "./runner.ts";
+import { oracle, resolveOracleConfig } from "./tools/oracle.ts";
+import { buildSubagentSpec } from "./tools/subagent.ts";
+import { createRenderCall, renderResult } from "./ui/renderer.ts";
+import { ARGS_TRUNCATED_SUFFIX } from "./core/bounds.ts";
+import { runChildSession } from "./core/session-runner.ts";
+import type { Details } from "./types.ts";
 import {
   answer, createFixtureServer, startFixtureServer, stopFixtureServer, tool, type FixtureResponder,
 } from "./test-helpers.ts";
@@ -79,7 +82,8 @@ test("inherits parent model and thinkingLevel when oracle config is empty, injec
   expect(result.content[0]).toEqual({ type: "text", text: "Oracle advice: invariant holds." });
   expect(result.details.effectiveModel).toBe("fixture/parent-model");
   expect(result.details.requestedThinking).toBe("low");
-  expect(result.details.readOnly).toBe(true);
+  expect(result.details.writeBoundary).toBe("advisory-readonly");
+  expect(result.details.uiBadge).toBeUndefined();
   expect(result.details.sessionFile).toContain(join("sessions", "oracle"));
 
   expect(requests).toHaveLength(1);
@@ -209,7 +213,7 @@ test("oracle.execute returns structured error Result on invalid config or empty 
   const badConfig = await oracle.execute("call-bad-cfg", { task: "Review diff" }, undefined, undefined, ctx);
   expect(badConfig.isError).toBe(true);
   expect(badConfig.details.status).toBe("error");
-  expect(badConfig.details.readOnly).toBe(true);
+  expect(badConfig.details.writeBoundary).toBe("advisory-readonly");
   expect(badConfig.content[0]).toEqual({
     type: "text",
     text: expect.stringMatching(/^Oracle failed: Unknown oracle setting key\(s\) in global settings\.json: thinking/),
@@ -274,12 +278,18 @@ test("cancels cleanly with AbortSignal when MCP is enabled and bounds session_sh
     return res;
   });
   try {
-    const skipped = await runSubagent(
-      { description: "abort-before-bind", task: "noop", readOnly: true },
+    const skipped = await runChildSession(
+      {
+        ...buildSubagentSpec({ description: "abort-before-bind", task: "noop", readOnly: true }, agentDir),
+        label: "Oracle",
+        extensionFactories: [hangingExt],
+        bindExtensions: true,
+        extensionShutdownTimeoutMs: 50,
+      },
+      { description: "abort-before-bind", task: "noop" },
       midInitAbort.signal,
       undefined,
       ctx,
-      { extensionFactories: [hangingExt], bindExtensions: true, extensionShutdownTimeoutMs: 50, errorLabel: "Oracle" },
     );
     expect(appendSpy).toHaveBeenCalledTimes(1);
     expect(skipped.details.status).toBe("cancelled");
@@ -290,12 +300,18 @@ test("cancels cleanly with AbortSignal when MCP is enabled and bounds session_sh
 
   respond = (_body, response) => answer(response, { content: "Done." });
   const started = Date.now();
-  const boundedShutdown = await runSubagent(
-    { description: "bounded-shutdown", task: "say done", readOnly: true },
+  const boundedShutdown = await runChildSession(
+    {
+      ...buildSubagentSpec({ description: "bounded-shutdown", task: "say done", readOnly: true }, agentDir),
+      label: "Oracle",
+      extensionFactories: [hangingExt],
+      bindExtensions: true,
+      extensionShutdownTimeoutMs: 50,
+    },
+    { description: "bounded-shutdown", task: "say done" },
     undefined,
     undefined,
     ctx,
-    { extensionFactories: [hangingExt], bindExtensions: true, extensionShutdownTimeoutMs: 50, errorLabel: "Oracle" },
   );
   expect(boundedShutdown.isError).toBe(false);
   expect(shutdownCount).toBe(1);
@@ -332,9 +348,9 @@ test("falls back safely from Markdown and syntax highlighting when global theme 
     activity: "Complete",
     omitted: 0,
     running: 0,
-    calls: [
-      { id: "b1", name: "bash", args: JSON.stringify({ command: "git status" }), status: "ok", startedAt: 0, durationMs: 10 },
-      { id: "c1", name: "codemode", args: JSON.stringify({ code: "const x = 1;" }), status: "ok", startedAt: 0, durationMs: 12 },
+    entries: [
+      { kind: "tool", id: "b1", name: "bash", argsJson: JSON.stringify({ command: "git status" }), status: "ok", startedAt: 0, durationMs: 10 },
+      { kind: "tool", id: "c1", name: "codemode", argsJson: JSON.stringify({ code: "const x = 1;" }), status: "ok", startedAt: 0, durationMs: 12 },
     ],
   };
   const rendered = renderResult(
@@ -368,7 +384,7 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
     omitted: 0,
     running: 0,
     toolCount: 6,
-    readOnly: true,
+    writeBoundary: "advisory-readonly",
     sessionFile: "/tmp/oracle-session.jsonl",
     effectiveCwd: `${home}/tools`,
     effectiveThinking: "xhigh",
@@ -381,17 +397,17 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
       totalTokens: 4220,
       cost: { input: 0.02, output: 0.02, cacheRead: 0, cacheWrite: 0, total: 0.04 },
     },
-    calls: [
-      { id: "c1", name: "bash", args: JSON.stringify({ command: "git diff --cached" }), status: "ok", startedAt: 0, durationMs: 142 },
-      { id: "c2", name: "read", args: JSON.stringify({ path: `${home}/tools/..env`, offset: 10, limit: 20 }), status: "ok", startedAt: 0, durationMs: 12 },
-      { id: "c3", name: "ls", args: JSON.stringify({}), status: "ok", startedAt: 0, durationMs: 3 },
-      { id: "c4", name: "grep", args: JSON.stringify({ pattern: "drainErrors", path: "  " }), status: "ok", startedAt: 0, durationMs: 4 },
-      { id: "c5", name: "read", args: JSON.stringify({ path: home, offset: 10, limit: 0 }), status: "ok", startedAt: 0, durationMs: 2 },
-      { id: "cm1", name: "codemode", args: JSON.stringify({ code: `await tools.read({});\nawait tools.grep({});${ARGS_TRUNCATED_SUFFIX}` }), argsTruncated: true, status: "ok", startedAt: 0, durationMs: 39 },
-      { id: "cm1/1", parentId: "cm1", name: "read", args: JSON.stringify({ path: `${home}/tools/foo.ts` }), status: "ok", startedAt: 0, durationMs: 4 },
-      { id: "cm1/2", parentId: "cm1", name: "read", args: JSON.stringify({ path: `${home}/tools/bar.ts` }), status: "ok", startedAt: 0, durationMs: 3 },
-      { id: "cm1/3", parentId: "cm1", name: "grep", args: JSON.stringify({ pattern: "x", path: `${home}/other/src` }), status: "ok", startedAt: 0, durationMs: 5 },
-      { id: "cm2", name: "codemode", args: JSON.stringify({ code: "// @options: {\"timeout_ms\": 1000}\n// Score options\nreturn 1;" }), codeLines: 3, status: "ok", startedAt: 0, durationMs: 59_950 },
+    entries: [
+      { kind: "tool", id: "c1", name: "bash", argsJson: JSON.stringify({ command: "git diff --cached" }), status: "ok", startedAt: 0, durationMs: 142 },
+      { kind: "tool", id: "c2", name: "read", argsJson: JSON.stringify({ path: `${home}/tools/..env`, offset: 10, limit: 20 }), status: "ok", startedAt: 0, durationMs: 12 },
+      { kind: "tool", id: "c3", name: "ls", argsJson: JSON.stringify({}), status: "ok", startedAt: 0, durationMs: 3 },
+      { kind: "tool", id: "c4", name: "grep", argsJson: JSON.stringify({ pattern: "drainErrors", path: "  " }), status: "ok", startedAt: 0, durationMs: 4 },
+      { kind: "tool", id: "c5", name: "read", argsJson: JSON.stringify({ path: home, offset: 10, limit: 0 }), status: "ok", startedAt: 0, durationMs: 2 },
+      { kind: "tool", id: "cm1", name: "codemode", argsJson: JSON.stringify({ code: `await tools.read({});\nawait tools.grep({});${ARGS_TRUNCATED_SUFFIX}` }), argsTruncated: true, status: "ok", startedAt: 0, durationMs: 39 },
+      { kind: "tool", id: "cm1/1", parentId: "cm1", name: "read", argsJson: JSON.stringify({ path: `${home}/tools/foo.ts` }), status: "ok", startedAt: 0, durationMs: 4 },
+      { kind: "tool", id: "cm1/2", parentId: "cm1", name: "read", argsJson: JSON.stringify({ path: `${home}/tools/bar.ts` }), status: "ok", startedAt: 0, durationMs: 3 },
+      { kind: "tool", id: "cm1/3", parentId: "cm1", name: "grep", argsJson: JSON.stringify({ pattern: "x", path: `${home}/other/src` }), status: "ok", startedAt: 0, durationMs: 5 },
+      { kind: "tool", id: "cm2", name: "codemode", argsJson: JSON.stringify({ code: "// @options: {\"timeout_ms\": 1000}\n// Score options\nreturn 1;" }), codeLines: 3, status: "ok", startedAt: 0, durationMs: 59_950 },
     ],
   };
 
@@ -477,10 +493,12 @@ test("streams details.usage during tool execution and preserves valid JSON for m
   expect(result.isError).toBe(false);
   expect(seenDuringTool.some((d) => (d.usage?.input ?? 0) > 0)).toBe(true);
   for (const name of ["bash", "codemode"]) {
-    const call = result.details.calls.find((c) => c.name === name);
-    expect(call?.argsTruncated).toBe(true);
-    expect(call!.args.length).toBeLessThanOrEqual(2048);
-    expect(() => JSON.parse(call!.args)).not.toThrow();
+    const call = result.details.entries.find((e) => e.kind === "tool" && e.name === name);
+    expect(call?.kind).toBe("tool");
+    if (call?.kind !== "tool") throw new Error("Expected tool entry");
+    expect(call.argsTruncated).toBe(true);
+    expect(call.argsJson.length).toBeLessThanOrEqual(2048);
+    expect(() => JSON.parse(call.argsJson)).not.toThrow();
   }
 });
 
@@ -499,14 +517,15 @@ test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThin
     omitted: 0,
     running: 7,
     effectiveThinking: "high",
-    calls: [
-      { id: "b1", name: "bash", args: JSON.stringify({ command: ansiAtBoundary }), status: "ok", startedAt: 0, durationMs: 5 },
-      { id: "cm", name: "codemode", args: JSON.stringify({ code: "await Promise.all([]);" }), status: "running", startedAt: 0 },
+    entries: [
+      { kind: "tool", id: "b1", name: "bash", argsJson: JSON.stringify({ command: ansiAtBoundary }), status: "ok", startedAt: 0, durationMs: 5 },
+      { kind: "tool", id: "cm", name: "codemode", argsJson: JSON.stringify({ code: "await Promise.all([]);" }), status: "running", startedAt: 0 },
       ...Array.from({ length: 6 }, (_, i) => ({
+        kind: "tool" as const,
         id: `cm/${i}`,
         parentId: "cm",
         name: "read",
-        args: JSON.stringify({ path: `f${i}.ts` }),
+        argsJson: JSON.stringify({ path: `f${i}.ts` }),
         status: "running" as const,
         startedAt: 0,
       })),
@@ -544,18 +563,18 @@ test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThin
     activity: "Complete",
     omitted: 0,
     running: 0,
-    readOnly: true,
+    writeBoundary: "advisory-readonly",
     parentModel: "fixture/parent-model",
     effectiveModel: "fixture/oracle-model",
     effectiveThinking: "xhigh",
     requestedThinking: "xhigh",
-    calls: [
-      { id: "t1", kind: "thinking", name: "Thinking", args: "Inspect `fitJsonString`, ``a `b` c``, and\n```ts\nconst x = 1;\n```", status: "ok", startedAt: 0, durationMs: 35_000 },
-      { id: "cm", name: "codemode", args: JSON.stringify({}), argsTruncated: true, status: "ok", startedAt: 0, durationMs: 6_000 },
-      { id: "cm/1", parentId: "cm", name: "read", args: JSON.stringify({ path: "a.ts", offset: 1, limit: 10 }), status: "error", startedAt: 0, durationMs: 10 },
-      { id: "cm2", name: "codemode", args: JSON.stringify({}), codeLines: 14, argsTruncated: true, status: "ok", startedAt: 0, durationMs: 5 },
-      { id: "cm3", name: "codemode", args: JSON.stringify({ code: ARGS_TRUNCATED_SUFFIX }), argsTruncated: true, status: "ok", startedAt: 0, durationMs: 4 },
-      { id: "b2", name: "bash", args: JSON.stringify({ command: `echo hi${ARGS_TRUNCATED_SUFFIX}` }), argsTruncated: true, status: "ok", startedAt: 0, durationMs: 8 },
+    entries: [
+      { id: "t1", kind: "thinking", text: "Inspect `fitJsonString`, ``a `b` c``, and\n```ts\nconst x = 1;\n```", status: "ok", startedAt: 0, durationMs: 35_000 },
+      { kind: "tool", id: "cm", name: "codemode", argsJson: JSON.stringify({}), argsTruncated: true, status: "ok", startedAt: 0, durationMs: 6_000 },
+      { kind: "tool", id: "cm/1", parentId: "cm", name: "read", argsJson: JSON.stringify({ path: "a.ts", offset: 1, limit: 10 }), status: "error", startedAt: 0, durationMs: 10 },
+      { kind: "tool", id: "cm2", name: "codemode", argsJson: JSON.stringify({}), codeLines: 14, argsTruncated: true, status: "ok", startedAt: 0, durationMs: 5 },
+      { kind: "tool", id: "cm3", name: "codemode", argsJson: JSON.stringify({ code: ARGS_TRUNCATED_SUFFIX }), argsTruncated: true, status: "ok", startedAt: 0, durationMs: 4 },
+      { kind: "tool", id: "b2", name: "bash", argsJson: JSON.stringify({ command: `echo hi${ARGS_TRUNCATED_SUFFIX}` }), argsTruncated: true, status: "ok", startedAt: 0, durationMs: 8 },
     ],
   };
   const styledCollapsed = renderResult(
@@ -597,7 +616,7 @@ test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThin
       content: [],
       details: {
         ...styledDetails,
-        calls: [{ id: "t2", kind: "thinking", name: "Thinking", args: "alpha beta gamma delta epsilon zeta eta", status: "ok", startedAt: 0, durationMs: 100 }],
+        entries: [{ id: "t2", kind: "thinking", text: "alpha beta gamma delta epsilon zeta eta", status: "ok", startedAt: 0, durationMs: 100 }],
       },
     },
     { expanded: true, isPartial: false },
@@ -627,10 +646,12 @@ test("captures bounded Activity.error on failed child tool and renders it indent
   const result = await oracle.execute("call-tool-error", { task: "Try reading missing file" }, undefined, undefined, ctx);
 
   expect(result.isError).toBe(false);
-  const failedCall = result.details.calls.find((c) => c.name === "read");
-  expect(failedCall?.status).toBe("error");
-  expect(failedCall?.error).toBeTruthy();
-  expect(failedCall!.error!.length).toBeLessThanOrEqual(241);
+  const failedCall = result.details.entries.find((e) => e.kind === "tool" && e.name === "read");
+  expect(failedCall?.kind).toBe("tool");
+  if (failedCall?.kind !== "tool") throw new Error("Expected tool entry");
+  expect(failedCall.status).toBe("error");
+  expect(failedCall.errorSummary).toBeTruthy();
+  expect(failedCall.errorSummary!.length).toBeLessThanOrEqual(241);
 
   const colorSpy = {
     fg: (color: string, text: string) => `<${color}>${text}</${color}>`,
@@ -643,10 +664,10 @@ test("captures bounded Activity.error on failed child tool and renders it indent
     activity: "Complete",
     omitted: 0,
     running: 0,
-    calls: [
-      { id: "b1", name: "bash", args: JSON.stringify({ command: "false" }), status: "error", error: "\x1b[31mcommand failed\x1b[0m\nexit code 1", startedAt: 0, durationMs: 15 },
-      { id: "cm", name: "codemode", args: JSON.stringify({ code: "await tools.read({});" }), status: "ok", startedAt: 0, durationMs: 25 },
-      { id: "cm/1", parentId: "cm", name: "read", args: JSON.stringify({ path: "missing.ts" }), status: "error", error: "ENOENT: no such file", startedAt: 0, durationMs: 5 },
+    entries: [
+      { kind: "tool", id: "b1", name: "bash", argsJson: JSON.stringify({ command: "false" }), status: "error", errorSummary: "\x1b[31mcommand failed\x1b[0m\nexit code 1", startedAt: 0, durationMs: 15 },
+      { kind: "tool", id: "cm", name: "codemode", argsJson: JSON.stringify({ code: "await tools.read({});" }), status: "ok", startedAt: 0, durationMs: 25 },
+      { kind: "tool", id: "cm/1", parentId: "cm", name: "read", argsJson: JSON.stringify({ path: "missing.ts" }), status: "error", errorSummary: "ENOENT: no such file", startedAt: 0, durationMs: 5 },
     ],
   };
 
@@ -669,4 +690,56 @@ test("captures bounded Activity.error on failed child tool and renders it indent
   expect(expanded).toContain("  <error>╭─</error> <error>command failed</error>");
   expect(expanded).toContain("  <error>╰─</error> <error>exit code 1</error>");
   expect(expanded).toContain("    <error>╰─</error> <error>ENOENT: no such file</error>");
+});
+
+test("renderer replays legacy persisted Details.calls and keeps evicted-parent nested calls indented", () => {
+  initTheme("dark", false);
+  const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text } as any;
+
+  // Legacy persisted shape (no entries/writeBoundary/uiBadge; uses calls + ctx.args.readOnly)
+  const legacyDetails = {
+    status: "ok",
+    startedAt: 0,
+    durationMs: 42,
+    activity: "Complete",
+    omitted: 0,
+    running: 0,
+    readOnly: true,
+    calls: [
+      { id: "t1", kind: "thinking", name: "Thinking", args: "Legacy thought", status: "ok", startedAt: 0, durationMs: 10 },
+      { id: "r1", name: "read", args: JSON.stringify({ path: "legacy.ts" }), status: "error", error: "ENOENT", startedAt: 0, durationMs: 5 },
+    ],
+  } as unknown as Details;
+
+  const legacyRendered = renderResult(
+    { content: [{ type: "text", text: "Legacy handoff" }], details: legacyDetails },
+    { expanded: true, isPartial: false },
+    theme,
+    { args: { readOnly: true }, isError: false } as any,
+  ).render(100).join("\n");
+  expect(legacyRendered).toContain("Legacy thought");
+  expect(legacyRendered).toContain("✗ read legacy.ts 5ms");
+  expect(legacyRendered).toContain("ENOENT");
+  expect(legacyRendered).toContain("Read-only");
+
+  // Evicted parent keeps nested children indented under an explicit notice instead of promoting to top-level
+  const orphanDetails: Details = {
+    status: "running",
+    startedAt: Date.now() - 500,
+    activity: "Running 1 tool…",
+    omitted: 1,
+    running: 1,
+    entries: [
+      { kind: "tool", id: "cm/1", parentId: "evicted-cm", parentEvicted: true, name: "read", argsJson: JSON.stringify({ path: "nested.ts" }), status: "running", startedAt: 0 },
+    ],
+  };
+  const orphanRendered = renderResult(
+    { content: [], details: orphanDetails },
+    { expanded: false, isPartial: true },
+    theme,
+    { isError: false } as any,
+  ).render(100).join("\n");
+  expect(orphanRendered).toContain("nested calls from earlier evicted parent");
+  expect(orphanRendered).toContain("  … read nested.ts");
+  expect(orphanRendered).not.toContain("more tools running");
 });

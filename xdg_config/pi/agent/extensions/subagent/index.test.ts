@@ -9,8 +9,10 @@ import {
   type ExtensionToolContext,
 } from "@earendil-works/pi-coding-agent";
 import { subagent } from "./index.ts";
-import { renderResult } from "./renderer.ts";
-import { bounded, sessionUsage, type Details, type Result } from "./runner.ts";
+import { renderResult } from "./ui/renderer.ts";
+import { bounded, formatBoundedError } from "./core/bounds.ts";
+import { sessionUsage } from "./core/telemetry.ts";
+import type { Details, Result } from "./types.ts";
 import {
   answer, createFixtureServer, startFixtureServer, stopFixtureServer, tool, type FixtureResponder,
 } from "./test-helpers.ts";
@@ -125,7 +127,7 @@ test("real parent/child sessions isolate tool output, preserve guidance and retu
     expect(result.details.status).toBe("ok");
     expect(result.usage).toMatchObject({ input: 150, output: 30, totalTokens: 180 });
     expect(session.getSessionStats().tokens).toMatchObject({ input: 150, output: 30, total: 180 });
-    expect(result.details.calls).toContainEqual(expect.objectContaining({ name: "codemode", status: "ok" }));
+    expect(result.details.entries).toContainEqual(expect.objectContaining({ kind: "tool", name: "codemode", status: "ok" }));
     const childRecord = await readFile(result.details.sessionFile, "utf8");
     expect(childRecord).toContain("CHILD_TOOL_OUTPUT_SENTINEL");
     expect(childRecord).not.toContain("PARENT_PRIVATE_SENTINEL");
@@ -146,11 +148,11 @@ test("cancelling a running bash child waits for termination and prevents later f
   const updates: unknown[] = [];
   const result = await subagent.execute("cancel-test", { description: "Cancel", task: "Wait" }, controller.signal, (update) => {
     updates.push(update);
-    if (update.details.calls.some((call) => call.status === "running")) controller.abort();
+    if (update.details.entries.some((entry) => entry.status === "running")) controller.abort();
   }, await context());
   expect(result.isError).toBe(true);
   expect(result.details.status).toBe("cancelled");
-  expect(result.details.calls[0]).toMatchObject({ name: "bash", status: "cancelled" });
+  expect(result.details.entries[0]).toMatchObject({ kind: "tool", name: "bash", status: "cancelled" });
   expect(result.content[0]).toMatchObject({ text: expect.stringContaining("no rollback") });
   // A detached command could return early yet still write after its original sleep.
   await new Promise((resolve) => setTimeout(resolve, 2100));
@@ -211,12 +213,13 @@ test("long child activity and large arguments stay bounded without losing the in
   };
   const result = await subagent.execute("activity", { description: "Bounded activity", task: "Read and write fixtures" }, undefined, undefined, await context());
   expect(result.isError).toBe(false);
-  expect(result.details.calls).toHaveLength(64);
+  expect(result.details.entries).toHaveLength(64);
   expect(result.details.omitted).toBe(3);
-  expect(result.details.calls.every((call) => call.status === "ok")).toBe(true);
+  expect(result.details.entries.every((entry) => entry.status === "ok")).toBe(true);
   expect(JSON.stringify(result.details).length).toBeLessThan(20_000);
-  expect(result.details.calls.at(-1)?.args).toContain("arguments shortened; see child session");
-  expect(result.details.calls.every((call) => call.args.length <= 2048)).toBe(true);
+  const lastEntry = result.details.entries.at(-1);
+  expect(lastEntry?.kind === "tool" && lastEntry.argsJson).toContain("arguments shortened; see child session");
+  expect(result.details.entries.every((entry) => entry.kind === "tool" && entry.argsJson.length <= 2048)).toBe(true);
   expect(await readFile(join(root, "output.txt"), "utf8")).toBe(large);
   expect(await readFile(result.details.sessionFile!, "utf8")).toContain(large);
 }, 10000);
@@ -306,9 +309,9 @@ test("parallel tool progress stays running after the first completion", async ()
   const result = await subagent.execute("parallel", { description: "Parallel activity", task: "Run independent commands" }, undefined,
     (update) => updates.push(update.details), await context());
   expect(result.isError).toBe(false);
-  const intermediate = updates.find((update) => update.calls.some((call: any) => call.status === "ok") && update.running === 1);
+  const intermediate = updates.find((update) => update.entries.some((entry: any) => entry.status === "ok") && update.running === 1);
   expect(intermediate?.activity).toBe("Running 1 tool…");
-  expect(result.details.calls.map((call) => call.status)).toEqual(["ok", "ok"]);
+  expect(result.details.entries.map((entry) => entry.status)).toEqual(["ok", "ok"]);
   expect(result.details.running).toBe(0);
 });
 
@@ -346,19 +349,22 @@ test.each([
   };
   const result = await subagent.execute("stream", { description: "Stream", task: "Investigate" }, controller.signal, (update) => {
     updates.push(update as Result);
-    if (cancel && update.details.calls.filter((call) => call.kind === "thinking").length === 2) controller.abort();
+    if (cancel && update.details.entries.filter((entry) => entry.kind === "thinking").length === 2) controller.abort();
   }, await context());
-  expect(result.details.calls.map((call) => call.kind ?? call.name)).toEqual(["thinking", "bash", "thinking"]);
-  const [old, , current] = result.details.calls;
-  expect(old.args).toBe(retained);
-  expect(Buffer.byteLength(old.args, "utf8")).toBeLessThanOrEqual(4096);
-  expect(Boolean(old.thinkingTruncated)).toBe(truncated);
+  expect(result.details.entries.map((entry) => entry.kind === "thinking" ? "thinking" : entry.name)).toEqual(["thinking", "bash", "thinking"]);
+  const [old, , current] = result.details.entries;
+  expect(old.kind).toBe("thinking");
+  expect(current.kind).toBe("thinking");
+  if (old.kind !== "thinking" || current.kind !== "thinking") throw new Error("Expected thinking entries");
+  expect(old.text).toBe(retained);
+  expect(Buffer.byteLength(old.text, "utf8")).toBeLessThanOrEqual(4096);
+  expect(Boolean(old.truncated)).toBe(truncated);
   expect(old.status).toBe("ok");
   expect(old.durationMs).toBeLessThan(400); // Excludes the subsequent bash sleep.
-  expect(current.args).toBe("NEW_THINKING");
-  expect(current.thinkingTruncated).toBeUndefined();
-  expect(JSON.parse(JSON.stringify(result.details)).calls[0].args).toBe(retained);
-  expect(updates.some((update) => update.details.calls.at(-1)?.status === "running" && update.details.calls.at(-1)?.kind === "thinking")).toBe(true);
+  expect(current.text).toBe("NEW_THINKING");
+  expect(current.truncated).toBeUndefined();
+  expect(JSON.parse(JSON.stringify(result.details)).entries[0].text).toBe(retained);
+  expect(updates.some((update) => update.details.entries.at(-1)?.status === "running" && update.details.entries.at(-1)?.kind === "thinking")).toBe(true);
   expect(JSON.stringify(updates)).not.toContain("INTERMEDIATE_TEXT");
   expect(JSON.stringify(result.content)).not.toContain("NEW_THINKING");
   expect(updates.every((update) => update.content.length === 0)).toBe(true);
@@ -379,10 +385,10 @@ test("thinking text is visible only when expanded, including live and restored a
   initTheme("dark", false);
   const theme = { fg: (_color: string, text: string) => text } as any;
   const details: Details = { status: "running", startedAt: Date.now(), activity: "Thinking", omitted: 0, running: 0,
-    calls: [
-      { id: "first", kind: "thinking", name: "Thinking", args: "OLD_THINKING\x1b[2J", thinkingTruncated: true, status: "ok", startedAt: 0, durationMs: 1234 },
-      { id: "tool", name: "read", args: "fixture.txt", status: "ok", startedAt: 0, durationMs: 20 },
-      { id: "second", kind: "thinking", name: "Thinking", args: "NEW_THINKING", status: "running", startedAt: Date.now() },
+    entries: [
+      { id: "first", kind: "thinking", text: "OLD_THINKING\x1b[2J", truncated: true, status: "ok", startedAt: 0, durationMs: 1234 },
+      { id: "tool", kind: "tool", name: "read", argsJson: "fixture.txt", status: "ok", startedAt: 0, durationMs: 20 },
+      { id: "second", kind: "thinking", text: "NEW_THINKING", status: "running", startedAt: Date.now() },
     ] };
   const render = (expanded: boolean, isPartial = true) => renderResult({ content: [{ type: "text", text: "FINAL_OUTPUT" }], details },
     { expanded, isPartial }, theme, { isError: details.status === "cancelled" } as any).render(80).join("\n");
@@ -400,15 +406,17 @@ test("thinking text is visible only when expanded, including live and restored a
   expect(render(true)).toContain("thinking shortened to 4 KiB; see child session");
   expect(render(false)).not.toContain("thinking shortened");
   details.status = "cancelled";
-  details.calls[2].status = "cancelled";
+  details.entries[2].status = "cancelled";
   expect(render(false, false)).toContain("⊘ Thinking interrupted");
   expect(render(false, false)).toContain("FINAL_OUTPUT");
   details.status = "ok";
-  details.calls[2].status = "ok";
+  details.entries[2].status = "ok";
   expect(render(true, false)).toContain("NEW_THINKING");
   expect(render(true, false)).toContain("FINAL_OUTPUT");
-  details.calls[0].args = ""; // Older status-only records remain renderable.
-  delete details.calls[0].thinkingTruncated;
+  if (details.entries[0].kind === "thinking") {
+    details.entries[0].text = ""; // Older status-only records remain renderable.
+    delete details.entries[0].truncated;
+  }
   expect(render(true, false)).not.toContain("OLD_THINKING");
 });
 
@@ -439,7 +447,11 @@ test("bounded truncates multi-byte UTF-8 text without splitting code points or s
     expect(Buffer.from(out, "utf8").toString("utf8")).toBe(out);
     expect(out).toContain("shortened");
   }
-  expect(() => bounded("hello world", 10)).not.toThrow();
+  expect(bounded("hello world", 10)).toBeTruthy();
+  const tail = "\nChild session: /tmp/very-important-session.jsonl";
+  const withTail = formatBoundedError("E".repeat(30_000), tail, 24_000);
+  expect(Buffer.byteLength(withTail, "utf8")).toBeLessThanOrEqual(24_000);
+  expect(withTail.endsWith(tail)).toBe(true);
 });
 
 test.each([
@@ -556,13 +568,15 @@ test("readOnly mode restricts child tools to read/grep/find/ls/codemode and rend
   };
   const result = await subagent.execute("readonly", { description: "Inspect", task: "Read fixture.txt", readOnly: true }, undefined, undefined, await context());
   expect(result.isError).toBe(false);
-  expect(result.details.readOnly).toBe(true);
+  expect(result.details.writeBoundary).toBe("strict-readonly");
+  expect(result.details.uiBadge).toBe("Read-only");
   expect(result.content).toEqual([{ type: "text", text: "Read-only inspection complete." }]);
   expect(requests[0].tools.map((entry: any) => entry.function.name).sort()).toEqual(["codemode", "find", "grep", "ls", "read"]);
   expect(JSON.stringify(requests[0])).toContain("write/edit/bash tools");
   initTheme("dark", false);
   const theme = { fg: (_color: string, text: string) => text } as any;
-  const rendered = renderResult(result, { expanded: false, isPartial: false }, theme, { args: { readOnly: true } } as any).render(80).join("\n");
+  // Self-contained: Read-only renders from details.uiBadge even without ctx.args.
+  const rendered = renderResult(result, { expanded: false, isPartial: false }, theme, {} as any).render(80).join("\n");
   expect(rendered).toContain("Read-only");
   expect(rendered).not.toContain("Cwd:");
 });

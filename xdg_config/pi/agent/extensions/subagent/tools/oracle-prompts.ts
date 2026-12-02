@@ -1,4 +1,4 @@
-import { MAX_HANDOFF_BYTES } from "./runner.ts";
+import { MAX_HANDOFF_BYTES } from "../core/bounds.ts";
 
 export const ORACLE_INSTRUCTIONS = `You are the Oracle — an expert engineering advisor called when the main agent needs deeper reasoning than it can provide itself. You give high-quality technical guidance, code reviews, architectural advice, and strategic planning for software engineering tasks.
 

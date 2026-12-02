@@ -1,15 +1,20 @@
 import { join } from "node:path";
 import { Type } from "typebox";
 import {
-  createCodemodeExtension, createMcpExtension, defineTool, getAgentDir, SettingsManager,
+  createCodemodeExtension,
+  createMcpExtension,
+  defineTool,
+  getAgentDir,
+  SettingsManager,
   type ExtensionToolContext,
 } from "@earendil-works/pi-coding-agent";
-import {
-  bounded, failureResult, parseModelId, READ_ONLY_TOOLS, runSubagent, THINKING_LEVELS,
-  type Result, type Thinking,
-} from "./runner.ts";
-import { createRenderCall, renderResult } from "./renderer.ts";
+import { bounded, MAX_ERROR_BODY_BYTES } from "../core/bounds.ts";
+import { parseModelId } from "../core/environment.ts";
+import { failureResult, runChildSession } from "../core/session-runner.ts";
+import { THINKING_LEVELS, type ChildAgentSpec, type Result, type Thinking } from "../types.ts";
+import { createRenderCall, renderResult } from "../ui/renderer.ts";
 import { ORACLE_INSTRUCTIONS, ORACLE_TOOL_DESCRIPTION } from "./oracle-prompts.ts";
+import { READ_ONLY_TOOLS } from "./subagent.ts";
 
 const THINKING_LEVEL_SET = new Set<Thinking>(THINKING_LEVELS);
 const ALLOWED_ORACLE_KEYS = new Set(["model", "thinkingLevel"]);
@@ -37,7 +42,9 @@ function parseOracleSection(raw: unknown, source: string): OracleSettings {
   const parsed: OracleSettings = {};
   if (obj.model !== undefined) {
     if (typeof obj.model !== "string" || !parseModelId(obj.model.trim())) {
-      throw new Error(`Invalid oracle.model in ${source} settings.json: expected a non-empty "provider/model-id" string.`);
+      throw new Error(
+        `Invalid oracle.model in ${source} settings.json: expected a non-empty "provider/model-id" string.`,
+      );
     }
     parsed.model = obj.model.trim();
   }
@@ -62,7 +69,9 @@ export function resolveOracleConfig(
     (err) => err.scope === "global" || (projectTrusted && err.scope === "project"),
   );
   if (relevantError) {
-    const location = relevantError.path ? `${relevantError.scope} settings.json (${relevantError.path})` : `${relevantError.scope} settings.json`;
+    const location = relevantError.path
+      ? `${relevantError.scope} settings.json (${relevantError.path})`
+      : `${relevantError.scope} settings.json`;
     throw new Error(`Failed to load ${location}: ${relevantError.error.message}`);
   }
   const globalRaw = (settings.getGlobalSettings() as Record<string, unknown>).oracle;
@@ -80,6 +89,21 @@ function summarizeTask(task: string): string {
   return firstLine.length > 120 ? `${firstLine.slice(0, 117)}…` : firstLine;
 }
 
+function buildOracleSpec(promptText: string, agentDir: string): ChildAgentSpec {
+  return {
+    label: "Oracle",
+    writeBoundary: "advisory-readonly",
+    tools: ORACLE_TOOLS,
+    excludeTools: ORACLE_EXCLUDED_TOOLS,
+    systemPrompt: ORACLE_INSTRUCTIONS,
+    extensionFactories: [createCodemodeExtension(), createMcpExtension({ startupWaitMs: 0 })],
+    bindExtensions: true,
+    sessionDir: join(agentDir, "sessions", "oracle"),
+    sessionNamePrefix: "Oracle",
+    promptText,
+  };
+}
+
 export async function runOracle(
   params: { task: string },
   signal: AbortSignal | undefined,
@@ -88,48 +112,44 @@ export async function runOracle(
 ): Promise<Result> {
   const startedAt = Date.now();
   if (signal?.aborted) {
-    return failureResult("cancelled", "Oracle cancelled.", ctx, { startedAt, readOnly: true });
+    return failureResult("cancelled", "Oracle cancelled.", ctx, {
+      startedAt,
+      writeBoundary: "advisory-readonly",
+    });
   }
+
   let task: string;
   let agentDir: string;
   let config: OracleSettings;
   try {
     task = typeof params.task === "string" ? params.task.trim() : "";
-    if (!task) {
-      throw new Error("Missing oracle task.");
-    }
+    if (!task) throw new Error("Missing oracle task.");
     agentDir = getAgentDir();
     config = resolveOracleConfig(ctx.cwd, agentDir, ctx.isProjectTrusted());
   } catch (error) {
-    const message = bounded(error instanceof Error ? error.message : String(error), 16_000);
-    return failureResult("error", `Oracle failed: ${message}`, ctx, { startedAt, readOnly: true });
+    const message = bounded(error instanceof Error ? error.message : String(error), MAX_ERROR_BODY_BYTES);
+    return failureResult("error", `Oracle failed: ${message}`, ctx, {
+      startedAt,
+      writeBoundary: "advisory-readonly",
+    });
   }
+
   const parentSessionFile = ctx.sessionManager?.getSessionFile();
-  const fullTask = parentSessionFile
+  const promptText = parentSessionFile
     ? `${task}\n\nParent session file: ${parentSessionFile}\nYou can use the \`read\` tool (with offset/limit) on this JSONL file if you need more context from the conversation that invoked you.`
     : task;
 
-  return runSubagent(
+  return runChildSession(
+    buildOracleSpec(promptText, agentDir),
     {
       description: summarizeTask(task),
-      task: fullTask,
+      task,
       model: config.model,
       thinking: config.thinkingLevel,
-      readOnly: true,
     },
     signal,
     onUpdate,
     ctx,
-    {
-      tools: ORACLE_TOOLS,
-      excludeTools: ORACLE_EXCLUDED_TOOLS,
-      systemPrompt: ORACLE_INSTRUCTIONS,
-      extensionFactories: [createCodemodeExtension(), createMcpExtension({ startupWaitMs: 0 })],
-      bindExtensions: true,
-      sessionDir: join(agentDir, "sessions", "oracle"),
-      sessionNamePrefix: "Oracle",
-      errorLabel: "Oracle",
-    },
   );
 }
 

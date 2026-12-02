@@ -1,0 +1,112 @@
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Type } from "typebox";
+import { StringEnum } from "@earendil-works/pi-ai";
+import { createCodemodeExtension, defineTool, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { MAX_HANDOFF_BYTES } from "../core/bounds.ts";
+import { runChildSession } from "../core/session-runner.ts";
+import {
+  THINKING_LEVELS,
+  type ChildAgentSpec,
+  type Result,
+  type RunnerContext,
+  type SubagentParams,
+  type Thinking,
+} from "../types.ts";
+import { renderCall, renderResult } from "../ui/renderer.ts";
+
+export const WRITE_TOOLS = ["read", "write", "edit", "bash", "codemode"];
+export const READ_ONLY_TOOLS = ["read", "grep", "find", "ls", "codemode"];
+const EXCLUDED_TOOLS = ["subagent", "oracle"];
+
+const readmePath = fileURLToPath(new URL("../README.md", import.meta.url));
+
+export function handoffPrompt(readOnly: boolean): string {
+  const intro = readOnly
+    ? "You are a fresh, one-shot read-only child agent. Complete only the assigned task in the working directory without modifying files or running shell commands. You cannot see the parent conversation. Follow applicable project guidance and skills, but do not delegate or launch other agents."
+    : "You are a fresh, one-shot child agent. Complete only the assigned task in the working directory. You cannot see the parent conversation. Follow applicable project guidance and skills, but do not delegate or launch other agents. This is context isolation, not a sandbox. Do not make unrelated changes or revert other people's work.";
+  const tools = readOnly
+    ? "You have only read, grep, find, ls, and codemode tools. Prefer a single codemode script when batching multiple reads or searches. Parent extensions, MCP tools, write/edit/bash tools, and extension-registered dynamic providers (such as classifier or image models not in static config) are unavailable even if mentioned in inherited guidance or skills."
+    : "You have only read, write, edit, bash, and codemode tools. Prefer a single codemode script when batching multiple reads, searches, or tool calls. Parent extensions, MCP tools, and extension-registered dynamic providers (such as classifier or image models not in static config) are unavailable even if mentioned in inherited guidance or skills.";
+  return `${intro}
+
+${tools}
+
+Follow the deliverable and output format specified in the task. If it requests strict output such as JSON, return only that output: no Markdown fences, preamble, extra sections or trailing commentary. Do not impose a compact/continuation template unless requested.
+
+When no output format is specified, return a concise, outcome-first handoff: give the direct answer or achieved outcome, then only the evidence, validation results, uncertainties, blockers and genuine remaining work needed by the parent. Use headings only when helpful; omit empty sections and do not repeat the task. Preserve relevant exact file paths, symbols and important errors. Distinguish verified facts from inference and unverified claims.
+
+Always keep the final response under ${MAX_HANDOFF_BYTES} UTF-8 bytes, ideally under 1200 words or 6000 characters. Do not return raw thinking, transcripts or long command output. Do not report runtime thinking-level adjustments; the tool records them separately.`;
+}
+
+export function buildSubagentSpec(params: SubagentParams, agentDir = getAgentDir()): ChildAgentSpec {
+  const readOnly = params.readOnly === true;
+  return {
+    label: "Subagent",
+    writeBoundary: readOnly ? "strict-readonly" : "writable",
+    ...(readOnly ? { uiBadge: "Read-only" } : {}),
+    tools: readOnly ? READ_ONLY_TOOLS : WRITE_TOOLS,
+    excludeTools: EXCLUDED_TOOLS,
+    systemPrompt: handoffPrompt(readOnly),
+    extensionFactories: [createCodemodeExtension()],
+    bindExtensions: false,
+    sessionDir: join(agentDir, "sessions", "subagents"),
+    sessionNamePrefix: "Subagent",
+    promptText: params.task,
+  };
+}
+
+export function runSubagent(
+  params: SubagentParams,
+  signal: AbortSignal | undefined,
+  onUpdate: ((result: Result) => void) | undefined,
+  ctx: RunnerContext,
+): Promise<Result> {
+  return runChildSession(buildSubagentSpec(params), params, signal, onUpdate, ctx);
+}
+
+export const subagent = defineTool({
+  name: "subagent",
+  label: "Subagent",
+  description: `Delegate one bounded task to a fresh isolated agent when context isolation outweighs handoff overhead, or when requested; otherwise work directly or use codemode. The child sees no prior conversation and must never bypass user approvals. Use readOnly for inspection/planning without write/edit/bash, and cwd for another directory/worktree (writable changes persist on cancellation). Read ${readmePath} before delegating for tools, trust, model/thinking, and handoff limits.`,
+  promptSnippet: "Delegate a bounded task to an isolated agent context (optional read-only mode or custom cwd).",
+  exposure: "model-only",
+  executionMode: "parallel",
+  parameters: Type.Object({
+    description: Type.String({ minLength: 1, maxLength: 160, description: "Short task title for the UI." }),
+    task: Type.String({
+      minLength: 1,
+      description:
+        "Self-contained brief: goal, references (file paths/lines over pasted blocks), scope/non-goals, write boundaries, user constraints/approvals, acceptance checks and deliverable format.",
+    }),
+    model: Type.Optional(
+      Type.String({
+        minLength: 3,
+        description: "Inherits parent model. Override with a configured provider/model-id; unknown models fail without fallback.",
+      }),
+    ),
+    thinking: Type.Optional(
+      Type.Unsafe<Thinking>(
+        StringEnum(THINKING_LEVELS, {
+          description:
+            "Inherits parent thinking. Override for a clear task-specific benefit; user instructions win. Unsupported levels may be clamped.",
+        }),
+      ),
+    ),
+    readOnly: Type.Optional(
+      Type.Boolean({
+        description: "Restrict child to read, grep, find, ls, and codemode (no write, edit, or bash). Defaults to false.",
+      }),
+    ),
+    cwd: Type.Optional(
+      Type.String({
+        minLength: 1,
+        description:
+          "Working directory for the child (absolute or relative to parent cwd), e.g. a git worktree. Defaults to parent cwd.",
+      }),
+    ),
+  }),
+  execute: (_id, params, signal, onUpdate, ctx) => runSubagent(params, signal, onUpdate, ctx),
+  renderCall,
+  renderResult,
+});
