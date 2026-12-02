@@ -1,0 +1,8 @@
+#!name=Amap Splash
+#!desc=Block the Amap splash ad endpoint
+
+[URL Rewrite]
+^https:\/\/m5\.amap\.com\/ws\/aos\/alimama\/splash_screen(?:\?|$) - reject-200
+
+[MITM]
+hostname = %APPEND% m5.amap.com
