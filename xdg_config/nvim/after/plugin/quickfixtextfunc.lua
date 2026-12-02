@@ -1,5 +1,27 @@
 local fn = vim.fn
 
+---@param module string
+---@param bufname string
+---@return string? label
+local function format_fugitive_module(module, bufname)
+	-- Difftool range labels can disagree with the resolved buffer name.
+	local target, target_path = bufname:match("^fugitive://.*//(%x+)/(.+)$")
+	if target and (#target == 40 or #target == 64) then
+		return target:sub(1, 7) .. ":" .. target_path
+	end
+
+	local hash, ancestry, path = module:match("^(%x+)([~^%d]*):(.*)$")
+	if hash then
+		return hash:sub(1, 7) .. ancestry .. ":" .. path
+	end
+end
+
+-- The first formatter to return a label wins. Return nil to use the next formatter.
+---@type (fun(module: string, bufname: string): string?)[]
+local module_formatters = {
+	format_fugitive_module,
+}
+
 ---@class qftf_info
 ---@field id integer
 ---@field start_idx integer
@@ -70,19 +92,22 @@ function quickfixTextFunc(info)
 			col_max_len = col_str_len
 		end
 
-		-- local moduls = ""
-		local fname = ""
 		if item.valid == 1 then
+			local fname = item.bufnr > 0 and fn.bufname(item.bufnr) or ""
 			if #item.module > 0 then
-				if #item.module > module_max_len then
-					module_max_len = #item.module
+				local module = item.module
+				for _, format_module in ipairs(module_formatters) do
+					local label = format_module(item.module, fname)
+					if label ~= nil then
+						module = label
+						break
+					end
 				end
-				modules[i] = item.module
+				module_max_len = math.max(module_max_len, #module)
+				modules[i] = module
 			end
 
-			fnames[i] = fname
 			if item.bufnr > 0 then
-				fname = fn.bufname(item.bufnr)
 				if fname == "" then
 					fname = "[No Name]"
 				else
@@ -91,8 +116,8 @@ function quickfixTextFunc(info)
 				if #fname > fname_max_len then
 					fname_max_len = #fname
 				end
-				fnames[i] = fname
 			end
+			fnames[i] = fname
 		end
 	end
 
@@ -118,12 +143,6 @@ function quickfixTextFunc(info)
 			if show_module then
 				prefix_max_len = module_max_len
 				prefix_raw = modules[idx]
-
-				-- NOTE: for fugitive object
-				local hash, file = string.match(prefix_raw or "", "^(%x+):(.*)$")
-				if hash and file then
-					prefix_raw = string.sub(hash, 1, 7) .. ":" .. file
-				end
 			else
 				prefix_max_len = fname_max_len
 				prefix_raw = fnames[idx]
