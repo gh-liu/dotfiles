@@ -450,7 +450,7 @@ end)
 --====== git
 -- NOTE for fugitive
 -- 1. >REV = current file within version REV
--- 2. `:Gvdiffsplit!` always split leftabove
+-- 2. `:Gvdiffsplit! {object}` keeps focus in the current window
 -- 3. `:Git blame %` and `~` could use `CTRL-o``CTRL-i` jump back
 -- NOTE for review workflow
 -- 1. checkout the PR branch
@@ -504,14 +504,14 @@ augroup liu.fug
   autocmd VimLeavePre * if get(b:, 'fugitive_type', '') ==# 'index' | execute 'bwipe!' bufnr() | endif
 augroup END
 
-nnoremap Uv :<C-U>Gvdiffsplit :%<Left><Left>
+nnoremap Uv :<C-U>Gvdiffsplit! :%<Left><Left>
 nmap UV Uv
 nnoremap Us :<C-U>G difftool --name-status<Space>
 nmap US Us
 augroup liu.fug.diff
   autocmd!
-  autocmd User FugitiveBlob                nnoremap <buffer> Uv :<C-U>Gvdiffsplit !~:%<Left><Left>
-  autocmd User FugitiveStageBlob           nnoremap <buffer> Uv :<C-U>Gvdiffsplit @:%<Left><Left>
+  autocmd User FugitiveBlob                nnoremap <buffer> Uv :<C-U>Gvdiffsplit! !~:%<Left><Left>
+  autocmd User FugitiveStageBlob           nnoremap <buffer> Uv :<C-U>Gvdiffsplit! @:%<Left><Left>
   autocmd User FugitiveCommit,FugitiveBlob nnoremap <buffer> Us :<C-U>G difftool --name-status !~..!
 augroup END
 ]])
