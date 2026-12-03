@@ -488,6 +488,7 @@ describe("transcript playback renderer and tool execution", () => {
       nonTuiCtx,
     );
     expect(nonTuiCustom).not.toHaveBeenCalled();
+    expect(nonTuiResult.isError).toBe(true);
     expect(nonTuiResult.details.cancelled).toBe(false);
     expect(nonTuiResult.details.error).toContain("interactive TUI mode");
     expect(nonTuiResult.content[0]).toEqual({
@@ -511,6 +512,7 @@ describe("transcript playback renderer and tool execution", () => {
       undefined,
       { mode: "tui", ui: { custom: nonTuiCustom } } as unknown as ExtensionToolContext,
     );
+    expect(invalidResult.isError).toBe(true);
     expect(invalidResult.details.cancelled).toBe(false);
     expect(invalidResult.details.error).toContain("at least two non-empty options");
 
@@ -539,6 +541,7 @@ describe("transcript playback renderer and tool execution", () => {
       undefined,
       tuiCtx,
     );
+    expect(okResult.isError).not.toBe(true);
     expect(okResult.details.cancelled).toBe(false);
     expect(okResult.content[0]).toEqual({
       type: "text",

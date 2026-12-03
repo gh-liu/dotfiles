@@ -39,7 +39,7 @@
 
 - Each question resolves to `status: "answered"` (with `selected` options and/or `customText`) or `status: "skipped"`.
 - If the user cancels (`ctrl+c` or `AbortSignal`), `details.cancelled` is `true` and the text result instructs the model not to guess.
-- In non-TUI modes (`print`, `json`, `rpc`) or on invalid inputs, the tool returns an error message with `details.error` set (`details.cancelled = false`) without blocking.
+- In non-TUI modes (`print`, `json`, `rpc`) or on invalid inputs, the tool returns `isError: true` with the error message in `content` and `details.error` (`details.cancelled = false`) without blocking.
 
 ## Transcript display
 

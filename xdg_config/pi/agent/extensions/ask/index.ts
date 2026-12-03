@@ -73,6 +73,7 @@ export const askQuestion = defineTool({
       const error = "ask_question requires interactive TUI mode.";
       const details: AskQuestionDetails = { cancelled: false, error, answers: [] };
       return {
+        isError: true,
         content: [{ type: "text", text: `Error: ${error}` }],
         details,
       };
@@ -85,6 +86,7 @@ export const askQuestion = defineTool({
       const error = err instanceof Error ? err.message : String(err);
       const details: AskQuestionDetails = { cancelled: false, error, answers: [] };
       return {
+        isError: true,
         content: [{ type: "text", text: `Error: ${error}` }],
         details,
       };
