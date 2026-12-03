@@ -3,7 +3,7 @@
 "    so peers survive :Cfilter, exposing FugitiveQfDiffTarget() for Ud.
 " 2. Maps Us in quickfix (Normal/Visual) and commit/blob buffers to prefill
 "    :G difftool --name-status for the selected commit or commit range.
-" 3. Shows the revisions of a two-commit diff in the Flagship statusline.
+" 3. Shows commit, index, and worktree sides of a two-way Fugitive diff.
 
 if exists('g:loaded_fudiff') || !exists('*FugitiveGitDir')
   finish
@@ -162,19 +162,32 @@ function! s:DiffFlag() abort
 
   let current = winnr()
   let bufs = tabpagebuflist()
-  let commits = []
+  let labels = []
+  let revision_dir = ''
+  let worktree_dir = ''
   for i in range(len(bufs))
     if !getwinvar(i + 1, '&diff')
       continue
     endif
-    let commit = matchstr(bufname(bufs[i]), '^fugitive://.*//\zs\%(\x\{40}\|\x\{64}\)\ze/')
-    if empty(commit)
+    let name = bufname(bufs[i])
+    let rev = matchstr(name, '^fugitive://.*//\zs\%(\x\{40}\|\x\{64}\|0\)\ze/')
+    let dir = getbufvar(bufs[i], 'git_dir', '')
+    if !empty(rev)
+      let label = rev ==# '0' ? 'INDEX' : rev[:6]
+      let revision_dir = dir
+    elseif !empty(name) && name !~# '://' && !empty(dir) && empty(getbufvar(bufs[i], '&buftype'))
+      let label = 'WORKTREE'
+      let worktree_dir = dir
+    else
       return ''
     endif
-    let short = commit[:6]
-    call add(commits, i + 1 == current ? '%#Title#' . short . '%*' : short)
+    call add(labels, i + 1 == current ? '%#Title#' . label . '%*' : label)
   endfor
-  return len(commits) == 2 ? '[' . join(commits, '->') . ']' : ''
+  " A plain file is a worktree side only when paired with a revision from its repo.
+  if len(labels) != 2 || (!empty(worktree_dir) && (empty(revision_dir) || resolve(worktree_dir) !=# resolve(revision_dir)))
+    return ''
+  endif
+  return '[' . join(labels, '->') . ']'
 endfunction
 
 augroup Fudiff
