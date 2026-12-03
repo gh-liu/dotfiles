@@ -323,13 +323,12 @@ require("mini.diff").setup({
 -- 3. `:Gvdiffsplit! {rev}` auto-appends current file path (e.g. `origin/master`, `origin/master...HEAD` for merge-base)
 -- 4. `:Git blame %` and `~` could use `CTRL-o``CTRL-i` jump back
 -- NOTE for review workflow
--- 1. checkout the PR branch
--- 2. `:Gclog origin/master..HEAD` list commits in PR (2 dots for log)
--- 3. `:G difftool --name-status !~..!` (`Us`) list files changed by current commit
--- 4. `:G difftool --name-status origin/master...HEAD` list files changed by whole PR (3 dots for merge-base diff)
--- 5. single-commit loop: `Us` -> `Ud<CR>` -> `Uq` (close diff before `]q`) -> `]q` -> `@:`
--- 6. whole-PR diff: `Ud` + `origin/master...HEAD` (merge-base) or `origin/master`
--- 7. renamed (`R`) files: `:Gvdiffsplit!` won't follow old path; inspect patch in commit buffer or use `:G difftool -y`
+-- 1. PR per-commit (no checkout): `:Gclog origin/master..origin/feat` (2 dots) -> `Us` on a commit -> `<` in qf to return to commits
+-- 2. PR whole-diff (no checkout): `Us origin/master...origin/feat` (3 dots = merge-base)
+-- 3. PR re-review: `Us <last_sha>..origin/feat` (new commits) or `:G range-diff origin/master...<old> origin/master...<new>` (rebased)
+-- 4. self-review: `Us` (unstaged), `Us --cached` (staged), `Us HEAD` (working vs HEAD)
+-- 5. diff loop: `Us` -> (`cf`/`cF`) -> `Ud<CR>` -> `Uq` (close diff before `]q`) -> `]q` -> `@:` (use `Ud<CR>` after `R` renames)
+-- 6. `after/plugin/fudiff.vim` persists difftool peers across `:Cfilter` so `Ud` auto-prefills base rev and old path for `R` renames
 -- NOTE In-place blame:
 -- 1. `:Gedit <commit>:%` open current file at <commit>
 -- 2. `:Git blame` blame that version
@@ -341,7 +340,6 @@ require("mini.diff").setup({
 -- 2. `<CR>` open introducing commit
 -- 3. move to the corresponding `-` line in the patch
 -- 4. `<CR><CR>` reblame that old line
-local aug_fug = vim.api.nvim_create_augroup("liu.fugitive", { clear = true })
 vim.pack.add({
 	"https://github.com/tpope/vim-fugitive",
 	"https://github.com/tpope/vim-rhubarb",
@@ -376,10 +374,10 @@ augroup END
 
 " Uppercase second letters are aliases throughout the U mappings (UD, UQ, US, etc.).
 " Ud: refresh alignment when in diff mode (no count); otherwise open
-" :Gvdiffsplit! cmdline, prefilling @~count when given a count.
+" :Gvdiffsplit! cmdline, prefilling @~count or the current difftool peer.
 nnoremap <expr> Ud !v:count && &diff
       \ ? '<Cmd>diffupdate<Bar>echo "diff updated"<CR>'
-      \ : ':<C-U>Gvdiffsplit! '..(v:count ? '@~'..v:count : '')
+      \ : ':<C-U>Gvdiffsplit! ' . (v:count ? '@~' . v:count : exists('*FugitiveQfDiffTarget') ? FugitiveQfDiffTarget() : '')
 nmap UD Ud
 " Uq: close other diff windows in the current tab and turn diff mode off without touching `:`.
 nnoremap <silent> Uq <cmd>call fugitive#DiffClose()<cr>
