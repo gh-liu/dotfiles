@@ -189,4 +189,8 @@ cnoremap <expr> <A-Space> getcmdtype() =~ '[/?]' ? '\_s\+' : ' '
 cnoremap <expr> / (getcmdtype() =~ '[/?]' && getcmdline() == '') ? "\<C-c>\<Esc>/\\%V" : '/'
 " }}}
 
+" Command-line history: match the typed prefix like the arrow keys.
+cnoremap <C-k> <Up>
+cnoremap <C-j> <Down>
+
 " vim: set foldmethod=marker:
