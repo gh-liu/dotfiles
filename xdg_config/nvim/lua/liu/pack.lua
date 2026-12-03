@@ -323,14 +323,14 @@ require("mini.diff").setup({
 -- 3. `:Gvdiffsplit! {rev}` auto-appends current file path (e.g. `origin/master`, `origin/master...HEAD` for merge-base)
 -- 4. `:Git blame %` and `~` could use `CTRL-o``CTRL-i` jump back
 -- NOTE for review workflow
--- Core loop: `Us<CR>` -> (qf `cf`/`cF`) -> `Ud<CR>` -> `Uq` (before `]q`) -> `]q` -> `@:` (use `Ud<CR>` after `R` renames)
+-- Core loop: `Us<CR>` -> (qf `cf`/`cF`) -> `Ud` -> `]c`/`[c` -> `Uq` -> `]q` -> `Ud`
 -- 1. single commit: in commit/blob `Us<CR>` (or `za` patch in commit buffer) -> core loop
 -- 2. PR whole-diff (no checkout): `:G fetch` -> `Us origin/master...origin/feat<CR>` (3 dots = merge-base) -> core loop
 -- 3. PR per-commit / range (no checkout): `1Ul` + `origin/master..origin/feat<CR>` (2 dots, `--reverse`) -> qf Normal/Visual `Us<CR>` -> `<` in qf to return
 -- 4. PR re-review: `Us <last_sha>..origin/feat<CR>` (new commits) or `:G range-diff origin/master...<old> origin/master...origin/feat` (rebased)
 -- 5. self-review: `Us<CR>` (unstaged), `Us --cached<CR>` (staged), `Us HEAD<CR>` (working vs HEAD)
 -- 6. history / graph / conflict / stash: `Ul` (`:0Gclog`), Visual `Ul` (`:Gclog!`), `1Ul` + `-S`/`-G`, `Ug` (`--graph`), conflict `Ud<CR>` (3-way), `czl` stash -> `Us`
--- Note: `after/plugin/fudiff.vim` persists difftool/log peers across `:Cfilter` so `Ud` auto-prefills base rev and old path for `R` renames
+-- `Ud` uses the selected quickfix peer, including renames and filtered entries; without a peer, enter a target or press <CR> for Fugitive's default.
 -- NOTE In-place blame:
 -- 1. `:Gedit <commit>:%` open current file at <commit>
 -- 2. `:Git blame` blame that version
@@ -377,11 +377,10 @@ augroup END
 let g:fugitive_summary_format = '%as %<(10,trunc)%an %s%d'
 
 " Uppercase second letters are aliases throughout the U mappings (UD, UQ, US, UL, UG, etc.).
-" Ud: refresh alignment when in diff mode (no count); otherwise open
-" :Gvdiffsplit! cmdline, prefilling @~count or the current difftool peer.
 nnoremap <expr> Ud !v:count && &diff
       \ ? '<Cmd>diffupdate<Bar>echo "diff updated"<CR>'
-      \ : ':<C-U>Gvdiffsplit! ' . (v:count ? '@~' . v:count : exists('*FugitiveQfDiffTarget') ? FugitiveQfDiffTarget() : '')
+      \ : v:count ? ':<C-U>Gvdiffsplit! @~' . v:count
+      \ : '<Cmd>call call({t -> empty(t) ? feedkeys(":Gvdiffsplit! ", "ni") : execute("Gvdiffsplit! " . t, "")}, [exists("*FugitiveQfDiffTarget") ? FugitiveQfDiffTarget() : ""])<CR>'
 nmap UD Ud
 " Uq: close other diff windows in the current tab and turn diff mode off without touching `:`.
 nnoremap <silent> Uq <cmd>call fugitive#DiffClose()<cr>
@@ -402,11 +401,6 @@ xmap UL Ul
 " Ug: open :G log --graph cmdline (default 200 commits, or [count]).
 nnoremap <expr> Ug ':<C-U>G log --graph --pretty="%h%d %s  %aN (%cr)" --date=relative -n ' . (v:count ? v:count : 200) . ' '
 nmap UG Ug
-augroup liu.fug.diff
-  autocmd!
-  " Us: list the owning commit's changes relative to its first parent.
-  autocmd User FugitiveCommit,FugitiveBlob nnoremap <buffer> Us :<C-U>G difftool --name-status !~..!
-augroup END
 ]])
 -- from https://github.com/justinmk/vim-ug/blob/main/plugin/ug.vim
 vim.cmd([[

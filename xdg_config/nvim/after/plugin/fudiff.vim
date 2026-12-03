@@ -1,65 +1,150 @@
 " fudiff.vim - Difftool/log quickfix helpers for vim-fugitive
 " 1. Copies Fugitive's list-level context.items[].diff into per-item user_data
 "    so peers survive :Cfilter, exposing FugitiveQfDiffTarget() for Ud.
-" 2. Maps Us in quickfix (Normal/Visual) to prefill :G difftool --name-status
-"    for the commit or commit range under the cursor/selection.
+" 2. Maps Us in quickfix (Normal/Visual) and commit/blob buffers to prefill
+"    :G difftool --name-status for the selected commit or commit range.
 
 if exists('g:loaded_fudiff') || !exists('*FugitiveGitDir')
   finish
 endif
 let g:loaded_fudiff = 1
 
+function! s:PeerGitDir(peer) abort
+  if type(a:peer) != v:t_string || a:peer =~# '[\r\n]'
+    return ''
+  endif
+  if a:peer =~# '^fugitive://'
+    let [object, dir] = fugitive#Parse(a:peer)
+    return object =~# '^\%(\x\{40}\|\x\{64}\|:[0-3]\):.' ? dir : ''
+  endif
+  return a:peer =~# '^\%(/\|\a:[/\\]\)' && !isdirectory(a:peer)
+        \ ? FugitiveExtractGitDir(a:peer) : ''
+endfunction
+
 function! s:PersistDifftoolPeers() abort
-  let qf = getqflist({'id': 0, 'context': 1, 'items': 1})
+  let qf = getqflist({'id': 0, 'idx': 0, 'context': 1, 'items': 1})
+  let contexts = type(qf.context) == v:t_dict ? get(qf.context, 'items', v:null) : v:null
+  if type(contexts) != v:t_list || len(contexts) != len(qf.items)
+    return
+  endif
+  let changed = 0
   for i in range(len(qf.items))
-    let diff = get(qf.context.items[i], 'diff', [])
-    if !empty(diff)
-      let qf.items[i].user_data = {'fugitive_peer': diff[0].filename}
+    let diff = type(contexts[i]) == v:t_dict ? get(contexts[i], 'diff', []) : []
+    if type(diff) != v:t_list || len(diff) != 1 || type(diff[0]) != v:t_dict
+      continue
     endif
+    let peer = get(diff[0], 'filename', '')
+    if empty(s:PeerGitDir(peer))
+      continue
+    endif
+    let data = get(qf.items[i], 'user_data', v:null)
+    if data is v:null
+      let data = {}
+    elseif type(data) != v:t_dict || get(data, 'fugitive_peer', '') is# peer
+      continue
+    endif
+    let qf.items[i].user_data = extend(copy(data), {'fugitive_peer': peer})
+    let changed = 1
   endfor
-  call setqflist([], 'r', {'id': qf.id, 'items': qf.items})
+  if changed
+    call setqflist([], 'r', {'id': qf.id, 'idx': qf.idx, 'items': qf.items})
+  endif
 endfunction
 
 function! FugitiveQfDiffTarget() abort
   let qf = getqflist({'idx': 0, 'items': 1})
-  if qf.idx <= 0 || qf.items[qf.idx - 1].bufnr != bufnr('')
+  if qf.idx < 1 || qf.idx > len(qf.items)
     return ''
   endif
-  let ud = get(qf.items[qf.idx - 1], 'user_data', {})
-  let peer = type(ud) == v:t_dict ? get(ud, 'fugitive_peer', '') : ''
-  let m = matchlist(peer, '^fugitive://.*//\(\x\{40,64\}\)/\(.\+\)$')
-  if empty(m)
+  let item = qf.items[qf.idx - 1]
+  if !item.valid || item.bufnr != bufnr('')
     return ''
   endif
-  return FugitiveReal(peer) !=# FugitiveReal(bufname(''))
-        \ ? m[1][:7] . ':' . fnameescape(m[2])
-        \ : m[1][:7]
+  let data = get(item, 'user_data', {})
+  let peer = type(data) == v:t_dict ? get(data, 'fugitive_peer', '') : ''
+  let peer_dir = s:PeerGitDir(peer)
+  if empty(peer_dir)
+    return ''
+  endif
+  let item_dir = FugitiveExtractGitDir(bufname(item.bufnr))
+  if empty(item_dir) || resolve(item_dir) !=# resolve(peer_dir)
+    return ''
+  endif
+  return fnameescape(peer)
 endfunction
 
-function! s:QfCommitHash(lnum) abort
-  let items = getwininfo(win_getid())[0].loclist ? getloclist(0) : getqflist()
-  let item = get(items, a:lnum - 1, {})
-  let m = matchlist(bufname(get(item, 'bufnr', -1)), '^fugitive://.*//\(\x\{40,64\}\)\(/\|$\)')
-  return empty(m) ? '' : m[1][:7]
+function! s:QfCommitHash(items, lnum, dir) abort
+  let name = bufname(get(get(a:items, a:lnum - 1, {}), 'bufnr', -1))
+  if name !~# '^fugitive://'
+    return ''
+  endif
+  let [object, dir] = fugitive#Parse(name)
+  return !empty(dir) && resolve(dir) ==# a:dir
+        \ ? matchstr(object, '^\%(\x\{40}\|\x\{64}\)\ze\%(:\|$\)') : ''
+endfunction
+
+function! s:ReviewBase(commit, ...) abort
+  let prefix = a:0 && !empty(a:1) ? [{'git_dir': a:1}] : []
+  let object = fugitive#Execute(prefix + ['cat-file', 'commit', a:commit])
+  if object.exit_status != 0
+    return ''
+  endif
+  for line in object.stdout
+    if line =~# '^parent '
+      return line[7:]
+    elseif empty(line)
+      break
+    endif
+  endfor
+  let tree = fugitive#Execute(prefix + ['hash-object', '-t', 'tree', '--stdin'])
+  return tree.exit_status == 0 ? get(tree.stdout, 0, '') : ''
+endfunction
+
+function! s:CommitUsCmd() abort
+  let cmd = ":\<C-U>G difftool --name-status "
+  let [object, dir] = fugitive#Parse(@%)
+  let commit = matchstr(object, '^\%(\x\{40}\|\x\{64}\)\ze\%(:\|$\)')
+  if empty(commit) || empty(dir)
+    return cmd
+  endif
+  let base = s:ReviewBase(commit, dir)
+  return empty(base) ? s:RangeError('could not resolve the comparison base') : cmd . base . '..' . commit
+endfunction
+
+function! s:RangeError(message) abort
+  echohl WarningMsg
+  echomsg 'Us: ' . a:message
+  echohl None
+  return ''
 endfunction
 
 function! s:QfUsCmd(visual) abort
-  if a:visual
-    let l1 = line('v')
-    let l2 = line('.')
-    let top = s:QfCommitHash(min([l1, l2]))
-    let bot = s:QfCommitHash(max([l1, l2]))
-    if !empty(top) && !empty(bot) && top !=# bot
-      let older_first = fugitive#Execute(['merge-base', '--is-ancestor', top, bot]).exit_status == 0
-      return ":\<C-U>G difftool --name-status " . (older_first ? top . '..' . bot : bot . '..' . top)
-    endif
-    let hash = !empty(top) ? top : bot
-  else
-    let hash = s:QfCommitHash(line('.'))
+  let cmd = ":\<C-U>G difftool --name-status "
+  let items = getwininfo(win_getid())[0].loclist ? getloclist(0) : getqflist()
+  let dir = resolve(FugitiveGitDir())
+  let first = s:QfCommitHash(items, a:visual ? line('v') : line('.'), dir)
+  let last = a:visual ? s:QfCommitHash(items, line('.'), dir) : first
+  if empty(first) || empty(last)
+    return a:visual ? s:RangeError('select commits at both ends of the range') : cmd
   endif
-  return empty(hash)
-        \ ? ":\<C-U>G difftool --name-status "
-        \ : ":\<C-U>G difftool --name-status " . hash . '~..' . hash
+  if first !=# last
+    let forward = fugitive#Execute(['merge-base', '--is-ancestor', first, last]).exit_status
+    if forward == 1
+      let reverse = fugitive#Execute(['merge-base', '--is-ancestor', last, first]).exit_status
+      if reverse == 0
+        let [first, last] = [last, first]
+      elseif reverse == 1
+        " Diverged histories: compare the selected endpoints in selection order.
+        return cmd . first . '..' . last
+      else
+        return s:RangeError('could not determine commit ancestry')
+      endif
+    elseif forward != 0
+      return s:RangeError('could not determine commit ancestry')
+    endif
+  endif
+  let base = s:ReviewBase(first)
+  return empty(base) ? s:RangeError('could not resolve the comparison base') : cmd . base . '..' . last
 endfunction
 
 function! s:SetupQfBuffer() abort
@@ -73,4 +158,5 @@ augroup Fudiff
   autocmd!
   autocmd QuickFixCmdPost cfugitive-difftool,cfugitive-log call <SID>PersistDifftoolPeers()
   autocmd FileType qf call <SID>SetupQfBuffer()
+  autocmd User FugitiveCommit,FugitiveBlob nnoremap <buffer><expr> Us <SID>CommitUsCmd()
 augroup END
