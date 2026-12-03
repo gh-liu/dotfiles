@@ -18,9 +18,6 @@
     "model": "openai-codex/gpt-6.2-astra",
     "thinkingLevel": "xhigh"
   },
-  "skills": [
-    "../../agents/skills"
-  ],
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-6.2-sol",
   "defaultThinkingLevel": "medium",

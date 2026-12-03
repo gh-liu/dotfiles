@@ -54,14 +54,13 @@ xdg_config/
     └── agent/
         ├── AGENTS.md -> <dotfiles>/xdg_config/agents/AGENTS.md
         ├── APPEND_SYSTEM.md       # L0 pi 专属补充（codemode、classifier）
-        ├── settings.json          # 引用 ../../agents/skills
+        ├── settings.json          # Pi 运行配置
         ├── keybindings.json       # pi 快捷键
         ├── mcp.json               # L1 MCP 服务配置
         ├── extensions/            # L1 pi 扩展工具（subagent、sessions 等）
         └── prompts/               # L3 任务入口模板
 
-~/.agents/skills/                  # L2 外部安装或本地项目链接的工具型 Skills
-                                   # （如 agent-browser、typesafe-ai、worktrunk、devops-cli）
+~/.agents/skills/                  # L2 全局加载目录（Pi、Amp、Antigravity CLI 共用）
 ```
 
 `AGENTS.md` 的跨 harness symlink（`pi`、`amp`、`codex`、`gemini` 等）通过 [zsh/.zshrc](../zsh/.zshrc) 中的 `mdagent` 函数创建，使用绝对路径，仓库位置变化后重新执行即可。
@@ -71,7 +70,7 @@ xdg_config/
 ### 归口原则
 
 - **`xdg_config/agents/`**：工具无关的个人资产（协作协议、自建方法论 Skills）。
-- **`~/.agents/skills/`**：第三方或特定业务项目提供的工具手册型 Skills，与个人通用方法论分离。
+- **`~/.agents/skills/`**：存放自建 Skills 的安装副本、第三方 Skills 和本地业务项目链接。修改自建 Skills 时只编辑仓库源码。
 - **`xdg_config/<harness>/`**：依赖特定运行时的配置、扩展、MCP 与快捷键。
   - `prompts/` 的任务语义工具无关，但语法依赖 pi：frontmatter 的 `argument-hint` 与正文的 `${@:-...}` 参数展开是 pi 模板语法，`score.md` 还依赖 harness 提供 decision 模型（pi 中为通过 codemode 调用的 classifier）。迁移到其他 harness 时需改写这些部分，因此暂留在 `xdg_config/pi/agent/prompts/`。
 
@@ -79,8 +78,8 @@ xdg_config/
 
 Skills 通过 [`skillsu`](../bin/skillsu) 安装，用法为 `skillsu [agent]`（默认 `pi`）：
 
-- **pi**：自建 Skills 由 `settings.json` 直接引用 `../../agents/skills`，不复制；脚本另将 `~/.pi/agent/skills` 链接到 `$PI_CODING_AGENT_DIR/skills`。
-- **其他 harness**（如 amp）：脚本用 `skills add` 将 `xdg_config/agents/skills` 安装到该 harness 的全局 skills 目录。修改自建 Skill 后需重新运行 `skillsu <agent>` 同步。
+- **Pi、Amp、Antigravity CLI**：自动读取 `~/.agents/skills/`。首次安装或修改自建 Skills 后，运行 `skillsu antigravity-cli` 同步到共享目录（`make agy` 也会执行这一步）。Pi 不再单独引用仓库源码，以免重复加载。
+- **其他 harness**：运行 `skillsu <agent>`，由 `skills add` 安装自建 Skills 到目标 harness 可见的位置。`skillsu pi` 不同步自建 Skills；它仍会在设置了 `PI_CODING_AGENT_DIR` 时将 `~/.pi/agent/skills` 链接到 `$PI_CODING_AGENT_DIR/skills`。
 - **第三方 Skills**：所有 harness 都由脚本通过 `skills add -g` 安装（当前为 agent-browser、typesafe-ai、worktrunk）；`devops-cli` 是指向业务项目的手动 symlink。
 
 ## 4. 自建 Skills 与维护习惯
