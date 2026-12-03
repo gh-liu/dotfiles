@@ -52,6 +52,20 @@ local function toggle_sidebar(kind)
 	sidebars[kind].toggle()
 end
 
+local function resolve_dap_expr(opts)
+	if opts.args ~= "" then
+		return opts.args
+	end
+	if opts.range > 0 then
+		local region = vim.fn.getregion(vim.fn.getpos("'<"), vim.fn.getpos("'>"), { type = vim.fn.visualmode() })
+		local expr = table.concat(region, "\n")
+		if expr ~= "" then
+			return expr
+		end
+	end
+	return nil
+end
+
 -- Supplement nvim-dap's built-in :Dap* commands (:h dap.txt)
 local dap_cmds = {
 	DapRunLast = {
@@ -71,22 +85,47 @@ local dap_cmds = {
 		end,
 		opts = { nargs = 0 },
 	},
-	DapRunToCursor = { fn = dap.run_to_cursor, opts = { nargs = 0 } },
-	DapStepBack = { fn = dap.step_back, opts = { nargs = 0 } },
-	DapDown = { fn = dap.down, opts = { nargs = 0 } },
-	DapUp = { fn = dap.up, opts = { nargs = 0 } },
-	DapFocusFrame = { fn = dap.focus_frame, opts = { nargs = 0 } },
+	DapRunToCursor = {
+		fn = function()
+			dap.run_to_cursor()
+		end,
+		opts = { nargs = 0 },
+	},
+	DapStepBack = {
+		fn = function()
+			dap.step_back()
+		end,
+		opts = { nargs = 0 },
+	},
+	DapDown = {
+		fn = function()
+			dap.down()
+		end,
+		opts = { nargs = 0 },
+	},
+	DapUp = {
+		fn = function()
+			dap.up()
+		end,
+		opts = { nargs = 0 },
+	},
+	DapFocusFrame = {
+		fn = function()
+			dap.focus_frame()
+		end,
+		opts = { nargs = 0 },
+	},
 	DapHover = {
 		fn = function(opts)
-			require("dap.ui.widgets").hover(opts.args ~= "" and opts.args or nil)
+			require("dap.ui.widgets").hover(resolve_dap_expr(opts))
 		end,
-		opts = { nargs = "?" },
+		opts = { nargs = "?", range = true },
 	},
 	DapPreview = {
 		fn = function(opts)
-			require("dap.ui.widgets").preview(opts.args ~= "" and opts.args or nil, { listener = { "event_stopped" } })
+			require("dap.ui.widgets").preview(resolve_dap_expr(opts), { listener = { "event_stopped" } })
 		end,
-		opts = { nargs = "?" },
+		opts = { nargs = "?", range = true },
 	},
 	DapScopes = {
 		fn = function()
