@@ -323,12 +323,14 @@ require("mini.diff").setup({
 -- 3. `:Gvdiffsplit! {rev}` auto-appends current file path (e.g. `origin/master`, `origin/master...HEAD` for merge-base)
 -- 4. `:Git blame %` and `~` could use `CTRL-o``CTRL-i` jump back
 -- NOTE for review workflow
--- 1. PR per-commit (no checkout): `:Gclog origin/master..origin/feat` (2 dots) -> `Us` on a commit -> `<` in qf to return to commits
--- 2. PR whole-diff (no checkout): `Us origin/master...origin/feat` (3 dots = merge-base)
--- 3. PR re-review: `Us <last_sha>..origin/feat` (new commits) or `:G range-diff origin/master...<old> origin/master...<new>` (rebased)
--- 4. self-review: `Us` (unstaged), `Us --cached` (staged), `Us HEAD` (working vs HEAD)
--- 5. diff loop: `Us` -> (`cf`/`cF`) -> `Ud<CR>` -> `Uq` (close diff before `]q`) -> `]q` -> `@:` (use `Ud<CR>` after `R` renames)
--- 6. `after/plugin/fudiff.vim` persists difftool peers across `:Cfilter` so `Ud` auto-prefills base rev and old path for `R` renames
+-- Core loop: `Us<CR>` -> (qf `cf`/`cF`) -> `Ud<CR>` -> `Uq` (before `]q`) -> `]q` -> `@:` (use `Ud<CR>` after `R` renames)
+-- 1. single commit: in commit/blob `Us<CR>` (or `za` patch in commit buffer) -> core loop
+-- 2. PR whole-diff (no checkout): `:G fetch` -> `Us origin/master...origin/feat<CR>` (3 dots = merge-base) -> core loop
+-- 3. PR per-commit / range (no checkout): `1Ul` + `origin/master..origin/feat<CR>` (2 dots, `--reverse`) -> qf Normal/Visual `Us<CR>` -> `<` in qf to return
+-- 4. PR re-review: `Us <last_sha>..origin/feat<CR>` (new commits) or `:G range-diff origin/master...<old> origin/master...origin/feat` (rebased)
+-- 5. self-review: `Us<CR>` (unstaged), `Us --cached<CR>` (staged), `Us HEAD<CR>` (working vs HEAD)
+-- 6. history / graph / conflict / stash: `Ul` (`:0Gclog`), Visual `Ul` (`:Gclog!`), `1Ul` + `-S`/`-G`, `Ug` (`--graph`), conflict `Ud<CR>` (3-way), `czl` stash -> `Us`
+-- Note: `after/plugin/fudiff.vim` persists difftool/log peers across `:Cfilter` so `Ud` auto-prefills base rev and old path for `R` renames
 -- NOTE In-place blame:
 -- 1. `:Gedit <commit>:%` open current file at <commit>
 -- 2. `:Git blame` blame that version
@@ -372,7 +374,9 @@ augroup liu.fug
   autocmd VimLeavePre * if get(b:, 'fugitive_type', '') ==# 'index' | execute 'bwipe!' bufnr() | endif
 augroup END
 
-" Uppercase second letters are aliases throughout the U mappings (UD, UQ, US, etc.).
+let g:fugitive_summary_format = '%as %<(10,trunc)%an %s%d'
+
+" Uppercase second letters are aliases throughout the U mappings (UD, UQ, US, UL, UG, etc.).
 " Ud: refresh alignment when in diff mode (no count); otherwise open
 " :Gvdiffsplit! cmdline, prefilling @~count or the current difftool peer.
 nnoremap <expr> Ud !v:count && &diff
@@ -386,6 +390,18 @@ nmap UQ Uq
 " With no arguments, list unstaged changes.
 nnoremap Us :<C-U>G difftool --name-status<Space>
 nmap US Us
+" Ul: open :Gclog cmdline (current file via :0Gclog -n 100; with [count], repo log with --reverse).
+" Note: omit --reverse on :0Gclog because git log --follow --reverse drops renamed/single-commit files.
+nnoremap <expr> Ul v:count
+      \ ? ':<C-U>Gclog --reverse ' . (v:count > 1 ? '-n ' . v:count . ' ' : '')
+      \ : ':<C-U>0Gclog -n 100'
+nmap UL Ul
+" Visual Ul: put the selected lines' history in quickfix.
+xnoremap          Ul  :Gclog!<cr>
+xmap UL Ul
+" Ug: open :G log --graph cmdline (default 200 commits, or [count]).
+nnoremap <expr> Ug ':<C-U>G log --graph --pretty="%h%d %s  %aN (%cr)" --date=relative -n ' . (v:count ? v:count : 200) . ' '
+nmap UG Ug
 augroup liu.fug.diff
   autocmd!
   " Us: list the owning commit's changes relative to its first parent.
@@ -432,13 +448,6 @@ nmap UF Uf
 nnoremap          Um  :G log --pretty="%h%d %s  %aN (%cr)" --date=relative -L :<C-r><C-w>:<C-r>%
 nmap UM Um
 
-" Ul: follow the current file's history across renames. A count shows repo history.
-nnoremap <expr>   Ul  '@_<cmd>G log --pretty="%h%d %s  %aN (%cr)" --date=relative'.(v:count?'':' --follow -- %').'<cr>'
-nmap UL Ul
-" Visual Ul: put the selected lines' history in quickfix.
-xnoremap          Ul  :Gclog!<cr>
-xmap UL Ul
-
 " Ub: blame the file, or the selected lines in Visual mode. Other counts clear
 " the configured ignore-revs files. 1Ub jumps straight to the current line's commit.
 nnoremap <expr>   Ub  '@_<cmd>G blame '..(v:count?'--ignore-revs-file ""':'')..'<cr>'
@@ -447,25 +456,6 @@ xnoremap          Ub  :G blame<cr>
 nmap UB Ub
 nmap 1UB 1Ub
 xmap UB Ub
-]])
-
--- local aug_flog = vim.api.nvim_create_augroup("liu.flog", { clear = true })
-vim.pack.add({ "https://github.com/rbong/vim-flog" })
-vim.g.flog_enable_dynamic_branch_hl = 0
-vim.g.flog_use_internal_lua = 1
-vim.g.flog_default_opts = { max_count = 2000 }
-vim.g.flog_permanent_default_opts = { date = "format:%Y-%m-%d %H:%M" }
-vim.keymap.set("ca", "F", function()
-	return vim.fn.getcmdtype() == ":" and vim.fn.getcmdline() == "F" and "Flogsplit" or "F"
-end, { expr = true })
-vim.cmd([[
-augroup liu.flog
-  autocmd!
-  autocmd FileType floggraph
-    \  nmap <silent><buffer><nowait> gq :<C-U>if winnr('$') == 1<Bar>bdelete<Bar>else<Bar>quit<Bar>endif<CR>
-    \| nmap <silent><buffer><nowait> crt <Cmd>exec flog#Format('Floggit reset %h')<CR>
-    \| nmap <silent><buffer><nowait> crT <Cmd>exec flog#Format('Floggit reset --hard %h')<CR>
-augroup END
 ]])
 
 --====== ui
