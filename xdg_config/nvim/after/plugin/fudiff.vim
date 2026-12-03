@@ -3,6 +3,7 @@
 "    so peers survive :Cfilter, exposing FugitiveQfDiffTarget() for Ud.
 " 2. Maps Us in quickfix (Normal/Visual) and commit/blob buffers to prefill
 "    :G difftool --name-status for the selected commit or commit range.
+" 3. Shows the revisions of a two-commit diff in the Flagship statusline.
 
 if exists('g:loaded_fudiff') || !exists('*FugitiveGitDir')
   finish
@@ -154,9 +155,32 @@ function! s:SetupQfBuffer() abort
   xmap <buffer> US Us
 endfunction
 
+function! s:DiffFlag() abort
+  if !&diff
+    return ''
+  endif
+
+  let current = winnr()
+  let bufs = tabpagebuflist()
+  let commits = []
+  for i in range(len(bufs))
+    if !getwinvar(i + 1, '&diff')
+      continue
+    endif
+    let commit = matchstr(bufname(bufs[i]), '^fugitive://.*//\zs\%(\x\{40}\|\x\{64}\)\ze/')
+    if empty(commit)
+      return ''
+    endif
+    let short = commit[:6]
+    call add(commits, i + 1 == current ? '%#Title#' . short . '%*' : short)
+  endfor
+  return len(commits) == 2 ? '[' . join(commits, '->') . ']' : ''
+endfunction
+
 augroup Fudiff
   autocmd!
   autocmd QuickFixCmdPost cfugitive-difftool,cfugitive-log call <SID>PersistDifftoolPeers()
   autocmd FileType qf call <SID>SetupQfBuffer()
   autocmd User FugitiveCommit,FugitiveBlob nnoremap <buffer><expr> Us <SID>CommitUsCmd()
+  autocmd User Flags call Hoist('window', '%{%' . expand('<SID>') . 'DiffFlag()%}')
 augroup END
