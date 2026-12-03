@@ -30,11 +30,12 @@ rex: ## Link Rex config
 	@ln -sfn $(XDG_CONFIG_DIR)/rex ~/.config/rex
 	@rex config reload
 
-agy: ## Link Antigravity CLI config and sync Pi prompts
+agy: ## Link Antigravity CLI config, sync Pi prompts, and install skills
 	@mkdir -p ~/.gemini/antigravity-cli
 	@ln -svf $(XDG_CONFIG_DIR)/antigravity-cli/settings.json ~/.gemini/antigravity-cli/settings.json
 	@ln -svf $(XDG_CONFIG_DIR)/antigravity-cli/keybindings.json ~/.gemini/antigravity-cli/keybindings.json
 	@$(XDG_CONFIG_DIR)/bin/agyprompts
+	@$(XDG_CONFIG_DIR)/bin/skillsu antigravity-cli
 
 brew: ## Install packages from Brewfile
 	@brew bundle install --file=$(BREWFILE)
