@@ -319,16 +319,17 @@ require("mini.diff").setup({
 --====== git
 -- NOTE for fugitive
 -- 1. >REV = current file within version REV
--- 2. `:Gvdiffsplit! {object}` keeps focus in the current window
--- 3. `:Git blame %` and `~` could use `CTRL-o``CTRL-i` jump back
+-- 2. `:Gvdiffsplit!` keeps focus and auto-picks target (commit->parent(s), stage->HEAD, worktree->index, conflict->3-way)
+-- 3. `:Gvdiffsplit! {rev}` auto-appends current file path (e.g. `origin/master`, `origin/master...HEAD` for merge-base)
+-- 4. `:Git blame %` and `~` could use `CTRL-o``CTRL-i` jump back
 -- NOTE for review workflow
 -- 1. checkout the PR branch
--- 2. `:Gclog origin/master..HEAD` list commits in PR
--- 3. `:G difftool --name-status !~..!` list files changed by current commit
--- 4. `:G difftool --name-status origin/master..HEAD` list files changed by whole PR
--- 5. `:Gvdiffsplit !~:%` diff current file in selected commit
--- 5. `:Gvdiffsplit origin/master:%` diff current file against origin/master
--- 5. `:Gvdiffsplit origin/master...HEAD:%` diff current file against merge-base of origin/master and HEAD
+-- 2. `:Gclog origin/master..HEAD` list commits in PR (2 dots for log)
+-- 3. `:G difftool --name-status !~..!` (`Us`) list files changed by current commit
+-- 4. `:G difftool --name-status origin/master...HEAD` list files changed by whole PR (3 dots for merge-base diff)
+-- 5. single-commit loop: `Us` -> `Ud<CR>` -> `Uq` (close diff before `]q`) -> `]q` -> `@:`
+-- 6. whole-PR diff: `Ud` + `origin/master...HEAD` (merge-base) or `origin/master`
+-- 7. renamed (`R`) files: `:Gvdiffsplit!` won't follow old path; inspect patch in commit buffer or use `:G difftool -y`
 -- NOTE In-place blame:
 -- 1. `:Gedit <commit>:%` open current file at <commit>
 -- 2. `:Git blame` blame that version
@@ -373,20 +374,22 @@ augroup liu.fug
   autocmd VimLeavePre * if get(b:, 'fugitive_type', '') ==# 'index' | execute 'bwipe!' bufnr() | endif
 augroup END
 
-" Uppercase second letters are aliases throughout the U mappings (UV, US, etc.).
-" Uv: choose a revision for this file and open a vertical diff with focus here.
-" An empty revision compares a worktree file with the index.
-nnoremap Uv :<C-U>Gvdiffsplit! :%<Left><Left>
-nmap UV Uv
+" Uppercase second letters are aliases throughout the U mappings (UD, UQ, US, etc.).
+" Ud: refresh alignment when in diff mode (no count); otherwise open
+" :Gvdiffsplit! cmdline, prefilling @~count when given a count.
+nnoremap <expr> Ud !v:count && &diff
+      \ ? '<Cmd>diffupdate<Bar>echo "diff updated"<CR>'
+      \ : ':<C-U>Gvdiffsplit! '..(v:count ? '@~'..v:count : '')
+nmap UD Ud
+" Uq: close other diff windows in the current tab and turn diff mode off without touching `:`.
+nnoremap <silent> Uq <cmd>call fugitive#DiffClose()<cr>
+nmap UQ Uq
 " Us: enter a revision range or diff flags to list changed files in quickfix.
 " With no arguments, list unstaged changes.
 nnoremap Us :<C-U>G difftool --name-status<Space>
 nmap US Us
 augroup liu.fug.diff
   autocmd!
-  " Uv: compare a historical file with its commit's first parent, or an index file with HEAD.
-  autocmd User FugitiveBlob                nnoremap <buffer> Uv :<C-U>Gvdiffsplit! !~:%<Left><Left>
-  autocmd User FugitiveStageBlob           nnoremap <buffer> Uv :<C-U>Gvdiffsplit! @:%<Left><Left>
   " Us: list the owning commit's changes relative to its first parent.
   autocmd User FugitiveCommit,FugitiveBlob nnoremap <buffer> Us :<C-U>G difftool --name-status !~..!
 augroup END
@@ -418,13 +421,6 @@ nmap UU Uu
 " a count reads the file from that many first-parent steps before HEAD.
 nnoremap <expr>   Ur  '@_<cmd>Gread'.(v:count?(' @'.repeat('^',v:count).':%'):'').'<cr>'
 nmap UR Ur
-
-" Ud: refresh an open diff. From the worktree, save and diff against the index
-" if there are unstaged changes. A count selects a first-parent ancestor of HEAD.
-nnoremap <expr>   Ud  &diff ? ':diffupdate<cr>'
-                  \   : '<Cmd>update<bar>if !'..v:count..' && [""] == FugitiveExecute(["diff", "--", FugitivePath()]).stdout<bar>echo "no changes"'
-                  \     ..'<bar>else<bar>Gvdiffsplit '..(v:count ? ' HEAD'.repeat('^', v:count) : '')..'<bar>endif<cr>'
-nmap UD Ud
 
 " Uc: edit a new commit message seeded with the latest subject for this path.
 " A count adds --no-verify, including in the status buffer.
