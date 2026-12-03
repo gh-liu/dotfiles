@@ -1,15 +1,15 @@
 ---
 name: code-review
-description: Review code diffs, commits, or pull requests for correctness, contract safety, necessity, and test adequacy without modifying files. Use when auditing proposed or existing changes for defects or simpler alternatives, rather than when explaining how code works, diagnosing an unknown runtime failure, or writing tests.
+description: Review current code or configuration, diffs, commits, or pull requests for correctness, contract safety, necessity, and test adequacy without modifying files. Use when auditing an implementation or proposed changes for defects or simpler alternatives, rather than when explaining how code works, diagnosing an unknown runtime failure, or writing tests.
 ---
 
 # Code review
 
-Audit changes against their stated requirement, surrounding contracts, and available verification evidence to catch defects, unnecessary complexity, and regression risks before merge or acceptance. Skip exhaustive review of generated code or mechanical formatting changes once tool checks confirm they match configuration.
+Audit the requested target against its stated requirement, surrounding contracts, and available verification evidence to catch defects, unnecessary complexity, and regression risks before merge or acceptance. Skip exhaustive review of generated code or mechanical formatting changes once tool checks confirm they match configuration.
 
 ## Ground the review in actual state
 
-- Inspect the actual diff and the surrounding callers, types, schemas, and contracts before forming judgments; if there are no changes to review, report that and stop.
+- For current-state reviews, inspect the target as it exists. For change reviews, inspect the selected diff and stop if it is empty. Trace relevant callers, types, schemas, and contracts before forming judgments.
 - Check available build, typecheck, lint, and test results before treating a change as ready, noting missing, failing, or stale checks as review risks rather than assuming they passed.
 
 ## Evaluate correctness, necessity, and testability

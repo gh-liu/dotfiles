@@ -1,12 +1,12 @@
 ---
-description: Review changes for correctness, necessity, simpler alternatives, and test gaps
+description: Review changes or current code and configuration for correctness, necessity, simpler alternatives, and test gaps
 argument-hint: "[changes, git ref, or path]"
 ---
 
 Review: ${@:-the latest code changes in the current session or current working tree}
 
 Strategy:
-- Inspect the actual diff and changed files first against the latest effective requirement or contract in the current session; if there are no changes to review, report that and stop.
+- Use the latest effective requirement or contract in the current session as the review baseline. For a path or current-state target, inspect its contents even in a clean working tree. For changes, a commit, or a diff (including changes scoped to a path), inspect the selected diff. If that diff is empty, report that and stop.
 - Check available verification results (build, typecheck, lint, tests) before treating the change as ready.
 - Evaluate correctness, contract and edge-case safety, hidden coupling, necessity/simpler alternatives, and whether tests would catch regressions.
 
