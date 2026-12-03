@@ -1,11 +1,13 @@
 ---
 description: Score and compare candidate options with a decision model
-argument-hint: "[options, or extra weights/criteria]"
+argument-hint: "[options]"
 ---
 
-Score and compare: ${@:-the candidate options under discussion}
+Score and compare: ${@:-the candidate options under discussion for the latest requirement or problem in the current session}
 
 Strategy:
+- Ground the evaluation in the latest effective requirement or problem, hard constraints, and non-goals in the current session.
+- If no candidate options exist, refuse and stop instead of inventing any.
 - Drop options that violate hard constraints or non-goals; if fewer than two remain, report that and stop.
 - Fix independent, single-factor criteria and weights before scoring; describe every option in the same neutral format.
 - Score each option with a decision model.

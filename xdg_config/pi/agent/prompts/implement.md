@@ -3,9 +3,10 @@ description: Implement the agreed change minimally with targeted verification
 argument-hint: "[chosen option or change]"
 ---
 
-Implement: ${@:-the agreed plan, fix, or revision items from the current session}
+Implement: ${@:-the latest agreed plan, fix, or revision items in the current session}
 
 Strategy:
+- If no direction, plan, or change has been agreed on yet, refuse and stop instead of choosing one or editing files.
 - If something found during implementation conflicts with existing code or contracts and invalidates the agreed approach, stop and keep partial edits instead of improvising a redesign.
 - Run the relevant build, typecheck, lint, and test checks, separating pre-existing failures from regressions.
 

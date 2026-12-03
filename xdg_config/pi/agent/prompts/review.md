@@ -3,9 +3,10 @@ description: Review changes for correctness, necessity, simpler alternatives, an
 argument-hint: "[changes, git ref, or path]"
 ---
 
-Review: ${@:-the code changes made in the current session}
+Review: ${@:-the latest code changes in the current session or current working tree}
 
 Strategy:
+- Inspect the actual diff and changed files first against the latest effective requirement or contract in the current session; if there are no changes to review, report that and stop.
 - Inspect available verification results (build, typecheck, lint, tests) to judge whether the change has been checked before treating it as ready.
 - Reason from first principles: identify the underlying contract, invariants, and constraints before accepting assumptions or implementation details.
 - Check correctness, contract and edge-case safety, hidden coupling, and whether tests would catch regressions.

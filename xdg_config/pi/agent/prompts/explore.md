@@ -3,10 +3,11 @@ description: Explore candidate options and compare trade-offs without modifying 
 argument-hint: "[problem or requirement]"
 ---
 
-Explore candidate options for: ${@:-the problem or requirement under discussion}
+Explore candidate options for: ${@:-the latest problem or requirement in the current session}
 
 Strategy:
-- Derive the constraints supported by the code, its contracts, and external references when relevant.
+- If no concrete problem or requirement is provided or under discussion, ask for one and stop instead of guessing.
+- Combine the latest effective user constraints and non-goals in the current session with constraints supported by the code, its contracts, and external references when relevant.
 - Identify viable options that meet those constraints, including the smallest change that works. If only one option fits, explain why instead of inventing a second.
 
 Output:

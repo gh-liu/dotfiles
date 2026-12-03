@@ -3,9 +3,10 @@ description: Diagram architecture, data flow, control flow, or state transitions
 argument-hint: "[system, flow, diff, or design]"
 ---
 
-Diagram: ${@:-the architecture, control flow, or state transitions under discussion}
+Diagram: ${@:-the latest architecture, data flow, control flow, or state transitions in the current session}
 
 Strategy:
+- If no concrete system, flow, diff, or design is specified or under discussion, ask for one and stop instead of guessing.
 - Inspect the relevant code, configuration, or contracts before drawing so every current node, edge, and branch is grounded in observed behavior rather than guessed.
 - Choose the diagram type and abstraction level that best answers the question (component boundaries, call sequence, control flow, data flow, or state transitions); omit elements that do not affect the answer, and split into separate views instead of mixing abstraction levels.
 - If a call target, dispatch path, or runtime branch cannot be verified statically, mark it as unverified instead of inferring it.

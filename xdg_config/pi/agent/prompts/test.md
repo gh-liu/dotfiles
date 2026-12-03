@@ -3,9 +3,10 @@ description: Verify behavior through existing or new tests, or direct entry-poin
 argument-hint: "[capability, behavior, or path]"
 ---
 
-Test: ${@:-the capability or behavior implemented in the current session}
+Test: ${@:-the latest capability or behavior implemented in the current session}
 
 Strategy:
+- Ground expected behavior in the latest effective requirement or contract in the current session; if no target behavior or change is specified or present in the session, refuse and stop instead of guessing.
 - Check whether existing tests already exercise the observable behavior (both expected success and failure paths) through a realistic entry point; if so, run them instead of adding new ones.
 - For uncovered behavior, cover expected failure paths and key boundary conditions alongside the happy path—asserting observable error outcomes and that failures leave no unintended side effects.
 - Prefer end-to-end or integration tests over isolated unit tests when the existing test setup can run them fast and deterministically; use narrower tests for pure logic, dense edge-case matrices, or when higher layers cannot run deterministically.

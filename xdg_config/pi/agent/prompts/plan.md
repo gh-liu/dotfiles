@@ -3,9 +3,10 @@ description: Plan the implementation of an agreed direction or spec without modi
 argument-hint: "[goal, chosen option, or spec]"
 ---
 
-Plan: ${@:-the agreed direction, option, or spec in the current session}
+Plan: ${@:-the latest agreed direction, option, or spec in the current session}
 
 Strategy:
+- Ground the plan in the latest effective requirement, hard constraints, and non-goals in the current session; if no direction, option, or spec has been agreed on yet, refuse and stop instead of picking one.
 - Inspect the relevant code, types, and contracts first so the plan is grounded in the codebase rather than assumptions.
 - Break the change into minimal, ordered, verifiable steps within the agreed scope.
 - If existing code or contracts conflict with the direction, or a key design decision is still open, stop detailing the blocked part instead of guessing.

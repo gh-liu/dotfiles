@@ -3,9 +3,10 @@ description: Isolate the root cause of a bug or failure without modifying code
 argument-hint: "[bug, error, or target]"
 ---
 
-Diagnose: ${@:-the bug, failing check, or unexpected behavior in the current session}
+Diagnose: ${@:-the latest bug, failing check, or unexpected behavior in the current session}
 
 Strategy:
+- Anchor the diagnosis in the latest observed symptom or failure; if none is provided or present in the session, ask for one and stop instead of guessing.
 - Use the smallest read-only check that distinguishes the remaining explanations.
 
 Output:
