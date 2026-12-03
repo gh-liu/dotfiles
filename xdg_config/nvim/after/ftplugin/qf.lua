@@ -33,12 +33,11 @@ local info = vim.fn.getwininfo(vim.fn.win_getid())[1] or {}
 vim.b.qf_is_loclist = info.loclist or 0
 vim.b.qf_is_quickfix = info.quickfix or 0
 
-if vim.b.qf_is_quickfix then
+if info.quickfix == 1 and info.loclist ~= 1 then
 	vim.cmd("wincmd J")
-end
-
-if info.quickfix == 1 and info.loclist ~= 1 and vim.fn.exists("&winpinned") == 1 then
-	vim.opt_local.winpinned = true
+	if vim.fn.exists("&winpinned") == 1 then
+		vim.opt_local.winpinned = true
+	end
 end
 
 local older = vim.cmd.colder
