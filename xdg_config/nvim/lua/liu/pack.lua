@@ -111,8 +111,8 @@ nvim_on("VimEnter", aug_mini, function()
 		multiply = { prefix = "" },
 		sort = { prefix = "" },
 	})
-	vim.keymap.set({ "n", "x" }, "dR", "<cmd>normal dr$<cr>")
-	vim.keymap.set({ "n", "x" }, "cX", "<cmd>normal cx$<cr>")
+	vim.keymap.set("n", "dR", "dr$", { remap = true })
+	vim.keymap.set("n", "cX", "cx$", { remap = true })
 end)
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.move" })
 nvim_on("VimEnter", aug_mini, function()
@@ -301,7 +301,7 @@ nvim_on("VimEnter", aug_mini, function()
 				local path = MiniFiles.get_fs_entry().path
 				local dir = vim.fs.dirname(path)
 				MiniFiles.close()
-				vim.cmd("bo new | " .. "lcd " .. dir .. " | terminal")
+				vim.cmd("bo new | lcd " .. vim.fn.fnameescape(dir) .. " | terminal")
 			end, { buffer = buf, desc = "Open terminal in current dir" })
 
 			vim.keymap.set("n", "<CR>", function()
@@ -366,7 +366,9 @@ nvim_on("VimEnter", aug_mini, function()
 			end
 		end
 	end)
-	vim.api.nvim_create_user_command("DirOpen", "lua MiniFiles.open(<f-args>)", { complete = "dir", nargs = 1 })
+	vim.api.nvim_create_user_command("DirOpen", function(opts)
+		MiniFiles.open(opts.args)
+	end, { complete = "dir", nargs = 1 })
 end)
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.bufremove" })
 nvim_on("VimEnter", aug_mini, function()
@@ -528,7 +530,7 @@ augroup liu.ug
   autocmd!
   " Free the U prefix in the status buffer, where Uc uses the latest repo commit subject.
   autocmd FileType fugitive unmap <buffer> U
-	\| nnoremap <expr>  Uc  '@_:G commit '..(v:count ? '--no-verify' : '')..' --edit -m '..shellescape(FugitiveExecute(['log', '-1', '--format=%s']).stdout[0])..'<cr>'
+	\| nnoremap <buffer><expr>  Uc  '@_:G commit '..(v:count ? '--no-verify' : '')..' --edit -m '..shellescape(FugitiveExecute(['log', '-1', '--format=%s']).stdout[0])..'<cr>'
   autocmd FileType fugitive,fugitiveblame nmap <silent><buffer><nowait> q gq
   "when Vim starts in diff-mode (vim -d, git mergetool):
   "  - do/dp should not auto-fold
@@ -592,7 +594,9 @@ vim.g.flog_enable_dynamic_branch_hl = 0
 vim.g.flog_use_internal_lua = 1
 vim.g.flog_default_opts = { max_count = 2000 }
 vim.g.flog_permanent_default_opts = { date = "format:%Y-%m-%d %H:%M" }
-vim.keymap.set("ca", "F", "Flogsplit", {})
+vim.keymap.set("ca", "F", function()
+	return vim.fn.getcmdtype() == ":" and vim.fn.getcmdline() == "F" and "Flogsplit" or "F"
+end, { expr = true })
 vim.cmd([[
 augroup liu.flog
   autocmd!
@@ -706,7 +710,7 @@ vim.api.nvim_create_autocmd("FileType", {
 		if not ts_cache_fts[filetype] then
 			local lang = vim.treesitter.language.get_lang(filetype)
 			if not lang then
-				return true
+				return
 			end
 
 			if not ts_available then
@@ -743,18 +747,18 @@ vim.api.nvim_create_autocmd("FileType", {
 
 		if ts_cache_fts[filetype].highlight then
 			-- vim.treesitter.start()
-			local ok, err = pcall(vim.treesitter.start)
+			local ok, err = pcall(vim.treesitter.start, event.buf)
 			if not ok then
 				-- print(err)
 				vim.api.nvim_echo({ { err } }, true, { err = true })
 			end
 		end
-		if ts_cache_fts[filetype].fold then
+		if ts_cache_fts[filetype].fold and event.buf == vim.api.nvim_get_current_buf() then
 			vim.wo[0][0].foldmethod = "expr"
 			vim.wo[0][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
 		end
 		if ts_cache_fts[filetype].indent then
-			vim.bo.indentexpr = "v:lua.require('nvim-treesitter').indentexpr()"
+			vim.bo[event.buf].indentexpr = "v:lua.require('nvim-treesitter').indentexpr()"
 		end
 	end,
 })
@@ -843,7 +847,7 @@ vim.api.nvim_create_autocmd("InsertEnter", {
 		vim.cmd.packadd("blink.cmp")
 		require("blink.cmp").setup({
 			enabled = function()
-				return not (vim.bo.buftype == "prompt" or vim.b.completion)
+				return vim.bo.buftype ~= "prompt" and vim.b.completion ~= false
 			end,
 			keymap = {
 				-- preset = "default",
@@ -1280,7 +1284,7 @@ vim.g.projectionist_heuristics = {
 		["Package.swift"] = { type = "dep" },
 		["Sources/*.swift"] = {
 			type = "source",
-			alternate = "Sources/{}.swift",
+			alternate = "Tests/{}.swift",
 		},
 		["Sources/main.swift"] = {
 			type = "main",
