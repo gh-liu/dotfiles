@@ -14,6 +14,5 @@ Output:
 - Hard constraints and existing contracts that must hold.
 - Completed work, remaining work, and agreed decisions.
 - Unresolved questions affecting scope or direction (omit if none).
-- Keep it concise.
 
 Boundary: Summarize only; do not modify files or investigate beyond cited references.
