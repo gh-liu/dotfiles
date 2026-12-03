@@ -5,7 +5,7 @@ description: Distinguish competing causes of a failure using observable evidence
 
 # Failure diagnosis
 
-Pin down why observed behavior diverges from expected behavior before proposing or implementing a fix. If primary evidence already confirms the cause, skip further diagnosis and report it. Move directly to fixing and verifying when the task includes changing code.
+Pin down why observed behavior diverges from expected behavior before proposing or implementing a fix. If primary evidence already confirms the cause, skip further diagnosis—report the cause, or move directly to fixing and verifying when the task includes changing code.
 
 ## Pin down the failure
 

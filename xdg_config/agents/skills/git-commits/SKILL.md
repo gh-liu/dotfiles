@@ -35,7 +35,7 @@ Keep git history atomic, reviewable, and consistent with repository conventions 
 
 Match recent subject formats (`scope: subject` or `type(scope): subject`). For Conventional Commits, pick a type (`fix`, `feat`, etc.) and a scope for the affected component. Write imperative subjects (*"If applied, this commit will `<subject>`"*), around 50 characters, no trailing period, with a blank line before the body.
 
-A subject alone suffices for a simple change. When no body template exists and motivation needs explaining, state *what* and *why* instead of restating the diff (prose for one point, bullets for multiple):
+A subject alone suffices for a simple change. When no body template exists and motivation needs explaining, state *what* and *why* instead of restating the diff. Format `Problem` and `Solution` independently: use prose for a single point, and bullets whenever a section covers multiple distinct points instead of packing them into one paragraph:
 
 - **Problem:** What happens, under which conditions, and who it affects (or what users could not do); verify it still makes sense under a different solution.
 - **Solution:** How the change resolves it, checking scope claims against the diff and performance claims against measurements.

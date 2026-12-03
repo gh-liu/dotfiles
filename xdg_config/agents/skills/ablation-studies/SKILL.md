@@ -9,15 +9,14 @@ Isolate an individual factor's causal effect by comparing the full system as a b
 
 ## Design the comparison
 
-Predict which outcome should change, on which inputs, and what observation would weaken the explanation. Choose a primary metric that distinguishes the competing explanations; when testing multiple factors or metrics, separate pre-specified checks from exploratory findings. For a numerical metric, set the smallest difference that would change the decision.
-
-Keep the rest of the implementation, inputs, initial state, and evaluation identical—never bundle unrelated preprocessing, heuristics, or ad-hoc tuning tweaks with the factor under test. Choose the intervention that answers the question:
-
-- **Required component:** If removal breaks the system, substitute a simpler mechanism with the same interface. The comparison measures the difference between mechanisms.
-- **Trained model:** To test reliance, disable the factor during evaluation. To test whether the model can learn without it, retrain without it using the same training budget. State which hyperparameters stay fixed. If comparing performance after tuning, give both variants comparable tuning budgets.
-- **Compensating factors:** To measure their combined effect, test four configurations: the full system, each factor removed separately, and both removed together.
-
-Decide how failures count before running. Score system failures by the task metric and report their rate (for example, a timeout counts as a missed deadline). If infrastructure invalidates a run, record the cause and rerun the pair by the agreed rule.
+- Predict which outcome should change, on which inputs, and what observation would weaken the explanation.
+- Choose a primary metric that distinguishes competing explanations, set the smallest numerical difference that would change the decision, and separate pre-specified checks from exploratory findings when testing multiple factors or metrics.
+- Keep the rest of the implementation, inputs, initial state, and evaluation identical—never bundle unrelated preprocessing, heuristics, or tuning tweaks with the factor under test.
+- Decide how failures count before running: score system failures by the task metric and report their rate (for example, a timeout counts as a missed deadline), and define the rerun rule when infrastructure invalidates a pair.
+- Choose the intervention that answers the question:
+  - **Required component:** If removal breaks the system, substitute a simpler mechanism with the same interface; the comparison measures the difference between mechanisms.
+  - **Trained model:** Disable the factor during evaluation to test reliance, or retrain without it under the same training budget to test learning without it. State fixed hyperparameters and give both variants comparable tuning budgets if tuned.
+  - **Compensating factors:** Test four configurations—full system, each factor removed alone, and both removed together—to measure their combined effect.
 
 ## Run matched pairs
 

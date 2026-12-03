@@ -1,6 +1,6 @@
 ---
 name: code-reading
-description: Trace code from a concrete input to an observable result and explain how it behaves or what a change does at the right level. Use when giving code walkthroughs, answering system behavior questions, checking which callers a diff affects, or explaining diffs, commits, or fixes, rather than for single-definition lookups, implementing changes, or diagnosing an unknown runtime failure.
+description: Trace code from a concrete input to an observable result and explain how it behaves or what a change does at the right level. Use when giving code walkthroughs, answering behavior questions, tracing callers affected by a diff, or explaining diffs, commits, or fixes, rather than for single-definition lookups, auditing changes for defects, implementing changes, or diagnosing an unknown failure.
 ---
 
 # Code reading

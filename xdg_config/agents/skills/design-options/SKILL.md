@@ -17,7 +17,6 @@ Ground technical choices in verified system constraints before comparing candida
 - Include the smallest viable change that satisfies the constraints as a baseline whenever one exists.
 - Make additional candidates differ in mechanism, boundary placement, or trade-off rather than phrasing. Drop options that violate hard constraints instead of padding the list; if none satisfies every hard constraint, surface the conflict rather than silently relaxing one.
 - Apply the end-to-end argument when placing boundaries: enforce correctness guarantees at endpoints holding the full context, and treat lower-layer checks or caches strictly as performance optimizations rather than substitutes for end-to-end verification.
-- For a candidate that introduces an abstraction, identify the current problem it solves and weigh that benefit against the cost of maintaining the extra layer.
 
 ## Compare trade-offs and risks
 
@@ -27,7 +26,7 @@ Ground technical choices in verified system constraints before comparing candida
 
 ## Examples
 
-**Webhook deduplication.** Require at most one job per `delivery_id` across concurrent deliveries and retries within 24 hours, even across cache eviction or worker crashes. Drop a non-atomic Redis check or a Redis-only `SET ... NX` TTL lock because races, pre-commit crashes, or eviction violate that guarantee. Compare mechanisms that satisfy the full constraint: Option A inserts the job (or outbox row) atomically with `INSERT ... ON CONFLICT (delivery_id) DO NOTHING` in one Postgres transaction while retaining rows for at least 24 hours (minimal baseline), whereas Option B adds a post-commit Redis lookup in front of the same Postgres transaction to shed duplicate retry storms.
+**Webhook deduplication.** Require at most one job per `delivery_id` over 24 hours across races, retries, cache eviction, and worker crashes. Drop Redis-only checks or TTL locks that violate this guarantee. Compare viable options: Option A atomically inserts the job (or outbox row) via Postgres `INSERT ... ON CONFLICT (delivery_id) DO NOTHING` with 24-hour retention (minimal baseline); Option B adds a post-commit Redis lookup ahead of Postgres to shed duplicate retry storms.
 
 **Conflicting hard constraints.** When a service requires both zero-downtime schema migration and synchronous strict foreign-key validation on a 200M-row table, report the lock-duration conflict instead of silently dropping a constraint, and present phased backfill trade-offs for the user to decide.
 
