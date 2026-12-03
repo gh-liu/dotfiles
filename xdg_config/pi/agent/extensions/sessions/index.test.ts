@@ -8,6 +8,11 @@ import { listSessions } from "./index.ts";
 
 let root: string;
 
+function toolContext(cwd: string, sessionManager = SessionManager.create(cwd)): ExtensionToolContext {
+  const context: Pick<ExtensionToolContext, "cwd" | "sessionManager"> = { cwd, sessionManager };
+  return context as ExtensionToolContext;
+}
+
 afterEach(async () => {
   vi.unstubAllEnvs();
   if (root) await rm(root, { recursive: true, force: true });
@@ -16,7 +21,8 @@ afterEach(async () => {
 test("lists only session metadata across projects, with readable paths and direct exposure", async () => {
   root = await mkdtemp(join(tmpdir(), "pi-list-sessions-"));
   vi.stubEnv("PI_CODING_AGENT_DIR", join(root, "agent"));
-  const ctx = { cwd: join(root, "project-a") } as ExtensionToolContext;
+  const cwd = join(root, "project-a");
+  const ctx = toolContext(cwd);
   expect((await listSessions.execute("empty", {}, undefined, undefined, ctx)).structuredContent).toEqual([]);
 
   const named = SessionManager.create(join(root, "project-a"));
@@ -57,8 +63,37 @@ test("lists only session metadata across projects, with readable paths and direc
   expect(await list({ currentDirectoryOnly: true })).toEqual(namedResult);
   expect(await list({ query: "session", currentDirectoryOnly: true })).toEqual(namedResult);
   expect(await list({ query: "request", currentDirectoryOnly: true })).toEqual([]);
+  const parentCtx = toolContext(root);
   expect((await listSessions.execute("parent-directory", { currentDirectoryOnly: true },
-    undefined, undefined, { cwd: root } as ExtensionToolContext)).structuredContent).toEqual([]);
+    undefined, undefined, parentCtx)).structuredContent).toEqual([]);
+});
+
+test("uses the active custom session directory for both scopes without falling back to default storage", async () => {
+  root = await mkdtemp(join(tmpdir(), "pi-custom-session-dir-"));
+  vi.stubEnv("PI_CODING_AGENT_DIR", join(root, "agent"));
+  const cwd = join(root, "project-a");
+  const dir = join(root, "shared");
+  const makeSession = (sessionCwd: string, title: string, sessionDir?: string) => {
+    const manager = SessionManager.create(sessionCwd, sessionDir);
+    manager.appendMessage({ role: "user", content: title, timestamp: Date.now() });
+    return { id: manager.getSessionId(), title, path: manager.getSessionFile() };
+  };
+  makeSession(cwd, "Default project session");
+  const current = makeSession(cwd, "Custom current project session", dir);
+  const other = makeSession(join(root, "project-b"), "Custom other project session", dir);
+  const nested = makeSession(join(cwd, "nested"), "Custom nested project session", dir);
+  const list = async (sessionDir: string, currentDirectoryOnly?: boolean) => {
+    const ctx = toolContext(cwd, SessionManager.create(cwd, sessionDir));
+    return (await listSessions.execute("custom-dir", { currentDirectoryOnly }, undefined, undefined, ctx)).structuredContent;
+  };
+
+  expect(await list(dir)).toEqual([current]);
+  const all = await list(dir, false);
+  expect(all).toHaveLength(3);
+  expect(all).toEqual(expect.arrayContaining([current, other, nested]));
+  const emptyDir = join(root, "empty");
+  expect(await list(emptyDir)).toEqual([]);
+  expect(await list(emptyDir, false)).toEqual([]);
 });
 
 test("resolves parent IDs outside filtered results from headers, omitting unavailable parents", async () => {
@@ -70,7 +105,7 @@ test("resolves parent IDs outside filtered results from headers, omitting unavai
   await rename(parent.getSessionFile()!, parentPath);
   const child = SessionManager.create(join(root, "child-project"), undefined, { parentSession: parentPath });
   child.appendMessage({ role: "user", content: "Child task", timestamp: Date.now() });
-  const ctx = { cwd: join(root, "child-project") } as ExtensionToolContext;
+  const ctx = toolContext(child.getCwd(), child);
   const list = async () => (await listSessions.execute("ancestry", { query: "Child" }, undefined, undefined, ctx)).structuredContent;
   const metadata = { id: child.getSessionId(), title: "Child task", path: child.getSessionFile() };
   expect(await list()).toEqual([{ ...metadata, parentSessionId: parent.getSessionId() }]);

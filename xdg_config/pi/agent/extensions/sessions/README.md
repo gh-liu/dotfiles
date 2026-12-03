@@ -8,6 +8,9 @@ text(await tools.list_sessions({}));
 ```
 
 To find sessions across projects, set `currentDirectoryOnly` to `false`.
+When Pi is using a custom session directory, both scopes search only that
+storage directory, just like `/resume`. An empty custom directory returns no
+sessions instead of falling back to default storage.
 The optional `query` matches a case-insensitive title substring in either scope.
 An empty query or one containing only whitespace matches all titles.
 

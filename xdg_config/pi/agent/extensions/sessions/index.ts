@@ -32,7 +32,7 @@ export const listSessions = defineTool({
   description: `List saved Pi sessions (newest first) by directory and title. Use when finding or inspecting past Pi sessions instead of scanning session directories with bash; inspect a returned path with read. See ${readmePath} for field semantics and codemode usage.`,
   parameters: Type.Object({
     query: Type.Optional(Type.String({ description: "Case-insensitive title substring (trimmed; empty matches all)." })),
-    currentDirectoryOnly: Type.Optional(Type.Boolean({ description: "Restrict to current cwd, excluding subdirs (default true)." })),
+    currentDirectoryOnly: Type.Optional(Type.Boolean({ description: "Restrict to current cwd, excluding subdirs (default true). Uses the active session directory when configured." })),
   }),
   outputSchema: Type.Array(Type.Object({
     id: Type.String(),
@@ -41,9 +41,13 @@ export const listSessions = defineTool({
     parentSessionId: Type.Optional(Type.String()),
   })),
   async execute(_id, params, signal, _onUpdate, ctx) {
+    // Pi 1.8 exposes this at runtime, but omits it from ReadonlySessionManager.
+    const manager = ctx.sessionManager as typeof ctx.sessionManager &
+      Partial<Pick<SessionManager, "getCustomSessionDir">>;
+    const sessionDir = manager.getCustomSessionDir?.();
     const sessions = params.currentDirectoryOnly !== false
-      ? await SessionManager.list(ctx.cwd, undefined, undefined, signal)
-      : await SessionManager.listAll(undefined, signal);
+      ? await SessionManager.list(ctx.cwd, sessionDir, undefined, signal)
+      : await SessionManager.listAll(sessionDir, undefined, signal);
     const query = params.query?.trim().toLowerCase() ?? "";
     const parentIds = new Map(sessions.map((session) => [session.path, session.id]));
     const result = [];
