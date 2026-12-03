@@ -13,16 +13,9 @@ local plugin = vim.fn.globpath(original_stdpath("data") .. "/site/pack", "*/opt/
 assert(plugin, "Install mini.nvim before running this test")
 vim.opt.runtimepath:append(plugin)
 
-local source = table.concat(vim.fn.readfile("xdg_config/nvim/lua/liu/pack.lua"), "\n")
-local first = assert(source:find('nvim_on("VimEnter", aug_mini, function()\n\tlocal aug_mini_files', 1, true))
-local last = assert(source:find('-- vim.pack.add({ "https://github.com/nvim-mini/mini.bufremove" })', first, true))
-local env = setmetatable({
-	nvim_on = function(_, _, callback)
-		callback()
-	end,
-}, { __index = _G })
-setfenv(assert(loadstring(source:sub(first, last - 1))), env)()
 local MiniFiles = require("mini.files")
+MiniFiles.setup({ mappings = { mark_goto = "`" } })
+dofile("xdg_config/nvim/after/plugin/mini_files_bookmarks.lua")
 local a, b, shared = temporary .. "/alpha", temporary .. "/beta", temporary .. "/shared"
 for _, path in ipairs({ a, b, shared, a .. "/src", a .. "/test" }) do
 	vim.fn.mkdir(path, "p")
