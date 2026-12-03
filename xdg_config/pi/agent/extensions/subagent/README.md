@@ -57,6 +57,18 @@ Supply everything the child needs in one prompt, and let the child choose its me
 
 This extension also registers `oracle` (`exposure: "model-only"`, `executionMode: "parallel"`), a read-only expert advisor modeled after Amp's `@amp/oracle` for user-requested reviews and unresolved, high-impact architectural or debugging decisions.
 
+### When to consult & writing `task`
+
+- **User-requested**: Use directly for the requested task (including general or final code review), preserving the requested scope without substituting another reviewer or requiring an unresolved question first.
+- **Unsolicited**: Do your own review, planning, or debugging first. Consult only when a specific question remains whose answer would materially change a high-impact decision (unresolved tradeoff between plausible alternatives, concrete suspected invariant violation or failure sequence, or a stubborn cross-file failure). Do not call for routine reassurance, broad "find anything I missed" checks, routine searches (`grep`/`find`/`codemode`), or code edits.
+- **Writing `task`**:
+  - State the requested diff/scope and intended behavior (for reviews) or the unresolved question, what you already checked, and why the answer changes the decision (for unsolicited consultations).
+  - Include settled constraints, product choices, and what to ignore; name relevant files by workspace-relative path (and state explicitly if asking about current uncommitted changes so oracle inspects `git diff`). For follow-up reviews, name the prior finding and the exact change meant to resolve it.
+  - Include necessary context directly—the oracle has not seen this conversation (though it can inspect the appended parent session JSONL file with `read`).
+- **Examples**:
+  - *High-impact invariant*: `{"task":"I reviewed the current diff and verified normal launch and restart tests, but one high-impact ambiguity remains: can a drain between persisting pendingLaunch and receiving the provider ID cause two sandboxes after recovery? Relevant files: src/sandbox/manager.ts, src/db/sandboxes.ts, src/db/sandboxes.test.ts. Trace that exact interleaving and decide whether the durable state machine prevents duplication. Output the invariant, the failing sequence if one exists, and the smallest fix. Ignore unrelated review findings."}`
+  - *Type-boundary tradeoff*: `{"task":"I narrowed the executor-state API to two viable designs: a public discriminated union that changes the wire schema, or a compatible wire type converted to a strict internal union at ingress. Relevant files: src/sandbox/manager.ts, src/db/environment.ts, src/protocol.ts. Compare only these alternatives for illegal-state prevention, protocol compatibility, and migration risk. Recommend one and name the evidence that would reverse the decision."}`
+
 ### Configuration (`settings.json`)
 
 Configure `oracle` in global `<agentDir>/settings.json` or a trusted project's `.pi/settings.json`:

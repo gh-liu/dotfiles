@@ -1,4 +1,7 @@
+import { fileURLToPath } from "node:url";
 import { MAX_HANDOFF_BYTES } from "../core/bounds.ts";
+
+const readmePath = fileURLToPath(new URL("../README.md", import.meta.url));
 
 export const ORACLE_INSTRUCTIONS = `You are the Oracle — an expert engineering advisor called when the main agent needs deeper reasoning than it can provide itself. You give high-quality technical guidance, code reviews, architectural advice, and strategic planning for software engineering tasks.
 
@@ -53,43 +56,4 @@ Never run: \`rm\`, \`mv\`, \`mkdir\`, \`touch\`, \`sed -i\`, \`tee\`, redirectio
 - Follow any explicit output format requested in the task.
 - Always keep the final response under ${MAX_HANDOFF_BYTES} UTF-8 bytes, ideally concise and actionable.`;
 
-export const ORACLE_TOOL_DESCRIPTION = `Consult the oracle — a read-only expert advisor powered by a configured reasoning model (or the parent model when unset in settings.json) for user-requested reviews and unresolved, high-impact judgment calls.
-
-When the user explicitly asks for the oracle, use it for the requested task, including general or final code review. Preserve the requested scope; do not substitute another reviewer or require an unresolved question first.
-
-Without an explicit request, do your own review, planning, and debugging first. Consult the oracle only when that work leaves a specific question whose answer would materially change a high-impact decision:
-- Choosing between multiple plausible alternatives when the tradeoff remains unresolved
-- Checking a concrete suspected invariant violation or failure sequence that you could not settle
-- Debugging a difficult cross-file failure after direct investigation and focused attempts have not resolved it
-
-Without an explicit request, do NOT consult the oracle for:
-- Routine self-review, general reassurance, or a second pair of eyes
-- Asking whether completed work is correct, safe to test, or ready to ship
-- Broad requests to find anything you may have missed; identify and investigate a concrete concern yourself
-- Work that is merely complex, cross-file, security-sensitive, or high impact without an unresolved question
-- Routine codebase searches (use grep/find/codemode)
-- Code modifications or executing changes (do it yourself or use subagent)
-
-Write the task well:
-- For a user-requested review, state the requested diff or scope and the intended behavior
-- For an unsolicited consultation, state the unresolved question, what you already checked, and why the answer changes the decision
-- Keep it focused on the requested review, decision, invariant, or debugging question
-- Include the necessary context directly in the task; the oracle has not seen this conversation (though it can read the parent session file if needed)
-- Name the most relevant files by workspace-relative path, for example src/auth/index.ts
-- If asking about current changes, say so explicitly; the oracle should inspect them with git diff
-- State the decision or outcome you need, the intended behavior, and the constraints or product choices already settled
-- For a follow-up review, name the prior finding and the exact change that should resolve it
-- Tell the oracle what to ignore when scope creep would make the answer less useful
-- For code review, tell it the intended behavior so it can review intent first and implementation second
-
-# Examples
-
-Resolve a specific high-impact invariant after self-review:
-\`\`\`json
-{"task":"I reviewed the current diff and verified normal launch and restart tests, but one high-impact ambiguity remains: can a drain between persisting pendingLaunch and receiving the provider ID cause two sandboxes after recovery? Relevant files: src/sandbox/manager.ts, src/db/sandboxes.ts, src/db/sandboxes.test.ts. Trace that exact interleaving and decide whether the durable state machine prevents duplication. Output the invariant, the failing sequence if one exists, and the smallest fix. Ignore unrelated review findings."}
-\`\`\`
-
-Choose between plausible type-boundary designs:
-\`\`\`json
-{"task":"I narrowed the executor-state API to two viable designs: a public discriminated union that changes the wire schema, or a compatible wire type converted to a strict internal union at ingress. Relevant files: src/sandbox/manager.ts, src/db/environment.ts, src/protocol.ts. Compare only these alternatives for illegal-state prevention, protocol compatibility, and migration risk. Recommend one and name the evidence that would reverse the decision."}
-\`\`\``;
+export const ORACLE_TOOL_DESCRIPTION = `Consult a read-only expert advisor powered by a configured reasoning model (or the parent model when unset in settings.json). Use directly when the user asks for the oracle (preserving requested scope). Without an explicit request, do your own investigation first and call only when an unresolved high-impact tradeoff, suspected invariant violation, or stubborn cross-file failure remains—never for routine review, reassurance, broad checks, codebase searches, or code edits. Read ${readmePath} (Oracle section) before first use for task-brief guidelines, examples, and configuration.`;
