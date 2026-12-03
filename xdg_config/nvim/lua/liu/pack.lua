@@ -879,35 +879,26 @@ vim.pack.add({ "https://github.com/mfussenegger/nvim-lint" })
 -- https://github.com/mfussenegger/nvim-lint?tab=readme-ov-file#available-linters
 local linters_by_ft = {
 	go = { "golangcilint" },
-	proto = { "buf_lint" },
-	bash = { "shellcheck" },
 	-- python = { "pylint" },
 	-- sql = { "sqlfluff" },
 	javascript = { "oxlint" },
 	typescript = { "oxlint" },
-
-	-- Use the "*" filetype to run linters on all filetypes.
-	-- ['*'] = { 'global linter' },
-	-- Use the "_" filetype to run linters on filetypes that don't have other linters configured.
-	-- ['_'] = { 'fallback linter' },
-	-- ["*"] = { "typos" },
 }
-require("lint").linters_by_ft = linters_by_ft
-nvim_on("FileType", aug_lint, { pattern = vim.tbl_keys(linters_by_ft) }, function()
-	nvim_on(
-		{
-			"BufWritePost",
-			"BufReadPost",
-			"InsertLeave",
-			-- "TextChanged",
-		},
-		aug_lint,
-		function()
-			require("lint").try_lint()
+local lint_initialized = false
+vim.api.nvim_create_autocmd({ "BufReadPost", "BufWritePost" }, {
+	group = aug_lint,
+	callback = function(ev)
+		if not linters_by_ft[vim.bo[ev.buf].filetype] then
+			return
 		end
-	)
-	return true -- run this command only once
-end)
+		local lint = require("lint")
+		if not lint_initialized then
+			lint.linters_by_ft = linters_by_ft
+			lint_initialized = true
+		end
+		lint.try_lint()
+	end,
+})
 
 --====== format
 vim.pack.add({ "https://github.com/stevearc/conform.nvim" })
