@@ -4,14 +4,6 @@ augroup liu.core
   autocmd VimResized * wincmd =
 augroup END
 
-augroup liu.focus
-  autocmd!
-  autocmd FocusGained *  if &buftype=='' | checktime | endif
-  "automatically save all modified buffers without prompting for confirmation whenever focus is lost
-  autocmd FocusLost * let s:confirm = &confirm | setglobal noconfirm | silent! wall | let &confirm = s:confirm
-  autocmd FocusLost,BufHidden * if &buftype=='' && filereadable(expand('%:p')) | silent lockmarks update ++p | endif
-augroup END
-
 "augroup liu.mkview.folds
 "  autocmd!
 "  " Use numbered view 9 dedicated to fold info only, so it never conflicts
@@ -41,6 +33,39 @@ local augroup = api.nvim_create_augroup
 local liu_augroup = function(group_name)
 	return augroup("liu/" .. group_name, { clear = true })
 end
+
+local focus_group = liu_augroup("focus")
+autocmd("FocusGained", {
+	group = focus_group,
+	callback = function()
+		if vim.bo.buftype == "" then
+			vim.cmd.checktime()
+		end
+	end,
+})
+autocmd("FocusLost", {
+	desc = "Auto-save modified buffers without triggering autoformat",
+	group = focus_group,
+	callback = function()
+		local confirm = vim.go.confirm
+		vim.g._liu_autosave = true
+		vim.go.confirm = false
+		pcall(vim.cmd, "silent! wall")
+		vim.go.confirm = confirm
+		vim.g._liu_autosave = nil
+	end,
+})
+autocmd({ "FocusLost", "BufHidden" }, {
+	desc = "Auto-update readable buffers without triggering autoformat",
+	group = focus_group,
+	callback = function()
+		if vim.bo.buftype == "" and vim.fn.filereadable(vim.fn.expand("%:p")) == 1 then
+			vim.g._liu_autosave = true
+			pcall(vim.cmd, "silent lockmarks update ++p")
+			vim.g._liu_autosave = nil
+		end
+	end,
+})
 
 autocmd({ "CursorHold", "InsertEnter" }, {
 	desc = "Clear search highlighting without injecting keys into CmdAtom",

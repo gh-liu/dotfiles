@@ -920,7 +920,7 @@ local formatters_by_ft = {
 	python = { "ruff_format" },
 	javascript = { "oxfmt" },
 	typescript = { "oxfmt" },
-	-- markdown = { "injected" },
+	markdown = { "injected" },
 	json = { "jq" },
 	yaml = { "yamlfmt" },
 	toml = { "taplo" },
@@ -929,20 +929,30 @@ local formatters_by_ft = {
 	zsh = { "shfmt" },
 	just = { "just" },
 	query = { "format-queries" },
-	["*"] = { "injected", "trim_whitespace" },
 }
 require("conform").setup({
 	-- :help conform-formatters
 	formatters_by_ft = formatters_by_ft,
-	-- default_format_opts = { lsp_format = "fallback" },
+	default_format_opts = { lsp_format = "fallback" },
 	format_on_save = function(bufnr)
-		return {
-			lsp_format = "last",
-			timeout_ms = 500,
-		}
+		if vim.g._liu_autosave or vim.g.disable_autoformat or vim.b[bufnr].disable_autoformat then
+			return
+		end
+		return { timeout_ms = 500 }
 	end,
 })
-vim.keymap.set("n", "<leader>=", "<cmd>lua require('conform').format()<cr>", {})
+vim.api.nvim_create_user_command("FormatToggle", function(opts)
+	if opts.bang then
+		vim.g.disable_autoformat = not vim.g.disable_autoformat
+		vim.notify("Autoformat (global): " .. (vim.g.disable_autoformat and "off" or "on"))
+	else
+		vim.b.disable_autoformat = not vim.b.disable_autoformat
+		vim.notify("Autoformat (buffer): " .. (vim.b.disable_autoformat and "off" or "on"))
+	end
+end, { bang = true, desc = "Toggle autoformat-on-save (buffer, or global with !)" })
+vim.keymap.set("n", "<leader>=", function()
+	require("conform").format()
+end, {})
 
 --====== textobj, operator
 -- vim.pack.add({ "https://github.com/nvim-treesitter/nvim-treesitter-textobjects" })
