@@ -1,0 +1,35 @@
+---
+name: code-review
+description: Review code diffs, commits, or pull requests for correctness, contract safety, necessity, and test adequacy without modifying files. Use when auditing proposed or existing changes for defects or simpler alternatives, rather than when explaining how code works, diagnosing an unknown runtime failure, or writing tests.
+---
+
+# Code review
+
+Audit changes against their stated requirement, surrounding contracts, and available verification evidence to catch defects, unnecessary complexity, and regression risks before merge or acceptance. Skip exhaustive review of generated code or mechanical formatting changes once tool checks confirm they match configuration.
+
+## Ground the review in actual state
+
+- Inspect the actual diff and the surrounding callers, types, schemas, and contracts before forming judgments; if there are no changes to review, report that and stop.
+- Check available build, typecheck, lint, and test results before treating a change as ready, noting missing, failing, or stale checks as review risks rather than assuming they passed.
+
+## Evaluate correctness, necessity, and testability
+
+- Verify behavior on happy paths, boundary conditions, failure paths, concurrency, and rollback or partial-failure states against the system's invariants and external contracts.
+- Look for hidden coupling across modules, persisted formats, configuration keys, or implicit ordering assumptions that could break callers outside the diff.
+- Apply a necessity check to every substantive change: ask what breaks if a new abstraction, branch, flag, or file is removed or replaced with a simpler mechanism already in the codebase.
+- Check whether tests exercise the changed observable contract and would actually fail if the defect or regression returned; flag shallow mocks or happy-path-only coverage.
+- Ignore style preferences already enforced by linters or formatters unless they obscure meaning or hide a bug.
+
+## Deliver high-signal findings
+
+- Lead with the overall judgment—including any missing, failing, or stale verification—so the author knows immediately whether the change is ready or blocked.
+- Order actionable findings by severity (blocking defects and contract breaks first, then simplification opportunities and test gaps). Anchor each finding to `file:line`, state a concrete failure or maintenance scenario, and propose a minimal fix.
+- Flag any existing documentation, runbooks, or shared contracts that must be updated if the change or proposed fix alters an interface or invariant.
+
+## Examples
+
+**Concrete failure scenario over vague concern.** Instead of *"This cache lookup might race"*, write: *"In `src/cache.ts:42`, concurrent misses for the same key both trigger `fetchOrigin` and overwrite the entry without coalescing, doubling upstream load during expiry spikes. Share an in-flight promise per key."*
+
+**Necessity check.** When a diff adds a 40-line `StrategyRegistry` class with only two static implementations called in one switch site, flag that a direct map or branch removes the indirection without losing extensibility.
+
+References: Karl E. Wiegers, *Peer Reviews in Software*; Google Engineering Practices, *How to do a code review*; John Ousterhout, *A Philosophy of Software Design*.

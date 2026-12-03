@@ -22,7 +22,7 @@ Use a minimal, evidence-grounded diagram, table, diff, or screenshot when it exp
 
 ## Ground and adapt to the medium
 
-For current system behavior, verify relationships in the visual against code, configuration, logs, or test results, and cite the supporting observation. For proposed or unimplemented designs, label planned elements explicitly instead of presenting them as current behavior.
+For current system behavior, verify relationships in the visual against code, configuration, logs, or test results, and cite the supporting observation; mark call targets, dispatch paths, or runtime branches that cannot be verified statically as unverified instead of inferring them. For proposed or unimplemented designs, label planned elements explicitly instead of presenting them as current behavior.
 
 When the output medium does not render Mermaid (such as a plain terminal), prefer compact text trees, pseudocode, Markdown tables, or simple ASCII flows. When the real app is unavailable or out of scope for UI explanations, prefer a minimal HTML/SVG prototype where the medium can render or preview it, or a text wireframe in plain-text or read-only sessions, over a generated image. Reserve generated images for visual concepts, and mark what still needs verification in the real app. Keep commands, code, and other copyable content as plain text.
 

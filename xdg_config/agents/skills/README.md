@@ -15,7 +15,7 @@ description: <What the skill does.> Use when <triggers>, rather than <negative t
 ---
 ```
 
-- `name`: Match the parent directory name (`1–64` characters, lowercase `a-z`, `0-9`, and single hyphens). Use a 1–2 word noun or gerund phrase (at most one hyphen, e.g., `code-reading`, `change-verification`, `failure-diagnosis`, `git-commits`).
+- `name`: Match the parent directory name (`1–64` characters, lowercase `a-z`, `0-9`, and single hyphens). Use a 1–2 word noun or gerund phrase (at most one hyphen, e.g., `testing`, `code-reading`, `failure-diagnosis`, `git-commits`).
 - `description`: Write a single-line string (`≤ 1024` characters, target `200–400` characters). Avoid multi-line YAML block scalars (`>` or `|`) that introduce trailing newlines.
 - **Routing formula**: Start with an imperative sentence stating what the skill does, followed by a `Use when ..., rather than ...` sentence stating concrete triggers and negative boundaries so the model can distinguish it from adjacent skills.
 
