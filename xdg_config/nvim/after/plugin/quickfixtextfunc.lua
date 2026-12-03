@@ -121,8 +121,8 @@ function quickfixTextFunc(info)
 		end
 	end
 
-	local show_fname = #fnames > 0
-	local show_module = #modules > 0
+	local show_fname = next(fnames) ~= nil
+	local show_module = next(modules) ~= nil
 
 	local cols = vim.o.columns
 	local limit
