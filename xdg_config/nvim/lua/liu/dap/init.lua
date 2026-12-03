@@ -41,75 +41,76 @@ for name, opt in pairs(signs) do
 	vim.fn.sign_define(name, opt)
 end
 
--- NOTE: sync maps in plugin spec
-vim.g.dap_map_prefix = "dc"
-
 local api = vim.api
-vim.api.nvim_create_autocmd("User", {
-	pattern = "DAPInitialize",
-	group = vim.api.nvim_create_augroup("liu/dap_maps-cmds", { clear = true }),
-	callback = function(data)
-		local map_dap = function(lhs, rhs, desc, mode)
-			if desc then
-				desc = "[DAP] " .. desc
-			end
-			lhs = string.format("%s%s", vim.g.dap_map_prefix, lhs)
-			vim.keymap.set(mode or "n", lhs, rhs, { silent = true, desc = desc })
-		end
 
-		local set_cmds = function(cmds)
-			for key, cmd in pairs(cmds) do
-				vim.api.nvim_create_user_command(key, cmd, { bang = true, nargs = 0 })
-			end
-		end
-
-		map_dap(
-			"l",
-			[[:lua if vim.g.dap_last_config then require("dap").run(vim.g.dap_last_config) print(vim.g.dap_last_config.name) else require("dap").run_last() end<CR>]],
-			"run last"
-		)
-		-- map("c", [[:lua require("dap").continue()<CR>]], "Continue")
-		-- map("b", [[:lua require("dap").set_breakpoint()<CR>]], "Toggle Breakpoint")
-
-		map_dap(
-			"?",
-			[[:lua vim.api.nvim_echo({ { require("dap").status(), "Debug" } }, false, {})<CR>]],
-			"debug status"
-		)
-
-		-- map_dap("L", function()
-		-- 	local logpoint = vim.fn.input({ prompt = "Log point message: " })
-		-- 	if logpoint and logpoint ~= "" then
-		-- 		dap.toggle_breakpoint(nil, nil, logpoint, true)
-		-- 	end
-		-- end)
-		-- map_dap("B", function()
-		-- 	local condition = vim.fn.input({ prompt = "Breakpoint Condition: " })
-		-- 	if condition and condition ~= "" then
-		-- 		dap.toggle_breakpoint(condition, nil, nil, true)
-		-- 	end
-		-- end)
-
+local sidebars = {}
+local function toggle_sidebar(kind)
+	if not sidebars[kind] then
 		local widgets = require("dap.ui.widgets")
-		map_dap("K", function()
-			widgets.hover()
-		end, "hover", { "n", "v" })
-		map_dap("P", function()
-			widgets.preview(nil, { listener = { "event_stopped" } })
-		end, "hover", { "n", "v" })
+		sidebars[kind] = widgets.sidebar(widgets[kind], {}, "leftabove 30vnew")
+	end
+	sidebars[kind].toggle()
+end
 
-		local wincmd = "leftabove 30vnew"
-		local scopes = widgets.sidebar(widgets.scopes, {}, wincmd)
-		local frames = widgets.sidebar(widgets.frames, {}, wincmd)
-		local threads = widgets.sidebar(widgets.threads, {}, wincmd)
-		set_cmds({
-			DapScopes = scopes.toggle,
-			DapFrames = frames.toggle,
-			DapThreads = threads.toggle,
-		})
-	end,
-	once = true,
-})
+-- Supplement nvim-dap's built-in :Dap* commands (:h dap.txt)
+local dap_cmds = {
+	DapRunLast = {
+		fn = function()
+			if vim.g.dap_last_config then
+				dap.run(vim.g.dap_last_config)
+				print(vim.g.dap_last_config.name)
+			else
+				dap.run_last()
+			end
+		end,
+		opts = { nargs = 0 },
+	},
+	DapStatus = {
+		fn = function()
+			vim.api.nvim_echo({ { dap.status(), "Debug" } }, false, {})
+		end,
+		opts = { nargs = 0 },
+	},
+	DapRunToCursor = { fn = dap.run_to_cursor, opts = { nargs = 0 } },
+	DapStepBack = { fn = dap.step_back, opts = { nargs = 0 } },
+	DapDown = { fn = dap.down, opts = { nargs = 0 } },
+	DapUp = { fn = dap.up, opts = { nargs = 0 } },
+	DapFocusFrame = { fn = dap.focus_frame, opts = { nargs = 0 } },
+	DapHover = {
+		fn = function(opts)
+			require("dap.ui.widgets").hover(opts.args ~= "" and opts.args or nil)
+		end,
+		opts = { nargs = "?" },
+	},
+	DapPreview = {
+		fn = function(opts)
+			require("dap.ui.widgets").preview(opts.args ~= "" and opts.args or nil, { listener = { "event_stopped" } })
+		end,
+		opts = { nargs = "?" },
+	},
+	DapScopes = {
+		fn = function()
+			toggle_sidebar("scopes")
+		end,
+		opts = { nargs = 0 },
+	},
+	DapFrames = {
+		fn = function()
+			toggle_sidebar("frames")
+		end,
+		opts = { nargs = 0 },
+	},
+	DapThreads = {
+		fn = function()
+			toggle_sidebar("threads")
+		end,
+		opts = { nargs = 0 },
+	},
+}
+
+for name, spec in pairs(dap_cmds) do
+	api.nvim_create_user_command(name, spec.fn, spec.opts)
+end
 
 vim.api.nvim_create_autocmd({ "FileType" }, {
 	pattern = "dap-float",
