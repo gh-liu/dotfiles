@@ -10,7 +10,7 @@ Change only what the agreed goal and constraints require, keeping behavior predi
 ## Keep the diff minimal and local
 
 - Before editing, inspect surrounding implementations, callers, and error handling so new code follows established project patterns.
-- Solve the target problem without bundling unrelated cleanups, renames, or style churn. Preserve existing and parallel edits outside your scope; if they conflict with the change, report the conflict and narrow your footprint.
+- Solve the target problem without bundling unrelated cleanups, renames, or style churn. If existing or parallel edits outside your scope conflict with the change, report the conflict and narrow your footprint.
 - When refactoring, keep observable behavior unchanged and separate structural changes from behavior changes.
 - Extract a helper or module only when it simplifies a caller, shares logic across call sites, or owns a distinct responsibility; otherwise keep the code inline.
 - Decompose modules around design decisions likely to change (data representations, external formats, policies) rather than execution steps, favoring deep modules with simple interfaces that hide complexity over shallow pass-through wrappers.
@@ -18,8 +18,7 @@ Change only what the agreed goal and constraints require, keeping behavior predi
 ## Encode invariants in code
 
 - Enforce long-term constraints with types, schemas, state transitions, or runtime assertions rather than relying on comments or caller discipline alone.
-- Parse and validate untrusted or external data at system boundaries, then pass constrained types inward so internal functions do not repeat defensive checks.
-- Design operations so harmless edge cases need no special-case error handling where domain semantics allow, while failing explicitly when a required precondition or external operation fails instead of swallowing errors or silently substituting fallback values that mask broken state.
+- Design operations so harmless edge cases need no special-case error handling where domain semantics allow.
 - Reserve comments for non-obvious rationale and interface invariants that the code and types cannot express; never restate what the code already says.
 
 ## Advance in coherent steps
