@@ -15,10 +15,7 @@ end, {
 	end,
 })
 
-local nvim_on = require("vim._core.util").nvim_on
-
 --====== mini.nvim
-local aug_mini = vim.api.nvim_create_augroup("liu.mini", { clear = true })
 vim.pack.add({ "https://github.com/nvim-mini/mini.nvim" })
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.icons" })
 package.preload["nvim-web-devicons"] = function()
@@ -26,17 +23,13 @@ package.preload["nvim-web-devicons"] = function()
 	return package.loaded["nvim-web-devicons"]
 end
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.hipatterns" })
-nvim_on("VimEnter", aug_mini, function ()
-	require("mini.hipatterns").setup({})
-end)
+require("mini.hipatterns").setup({})
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.pairs" })
-nvim_on("VimEnter", aug_mini, function()
-	require("mini.pairs").setup({
-		modes = { insert = true, command = true, terminal = false },
-	})
-end)
+require("mini.pairs").setup({
+	modes = { insert = true, command = true, terminal = false },
+})
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.ai" })
-nvim_on("VimEnter", aug_mini, function()
+do
 	local mini_ai_gen = require("mini.ai").gen_spec
 	local mini_ai_ts_gen = mini_ai_gen.treesitter
 	require("mini.ai").setup({
@@ -69,9 +62,9 @@ nvim_on("VimEnter", aug_mini, function()
 			goto_right = "",
 		},
 	})
-end)
+end
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.surround" })
-nvim_on("VimEnter", aug_mini, function()
+do
 	local mini_surround_ts_input = require("mini.surround").gen_spec.input.treesitter
 	require("mini.surround").setup({
 		mappings = {
@@ -79,7 +72,7 @@ nvim_on("VimEnter", aug_mini, function()
 			delete = "ds", -- Delete surrounding
 			replace = "cs", -- Replace surrounding
 
-			find = "",  -- Find surrounding (to the right) - surround next
+			find = "", -- Find surrounding (to the right) - surround next
 			find_left = "", -- Find surrounding (to the left) - surround prev
 			highlight = "", -- Highlight surrounding - surround highlight
 			update_n_lines = "", -- Update `n_lines`
@@ -95,38 +88,32 @@ nvim_on("VimEnter", aug_mini, function()
 	})
 	vim.keymap.set("n", "yS", "ys$", { remap = true })
 	vim.keymap.set("n", "yss", "ys_", { remap = true })
-end)
+end
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.operators" })
-nvim_on("VimEnter", aug_mini, function()
-	require("mini.operators").setup({
-		replace = {
-			prefix = "dr",
-			reindent_linewise = true,
-		},
-		exchange = {
-			prefix = "cx",
-			reindent_linewise = true,
-		},
-		evaluate = { prefix = "g=" },
-		multiply = { prefix = "" },
-		sort = { prefix = "" },
-	})
-	vim.keymap.set("n", "dR", "dr$", { remap = true })
-	vim.keymap.set("n", "cX", "cx$", { remap = true })
-end)
+require("mini.operators").setup({
+	replace = {
+		prefix = "dr",
+		reindent_linewise = true,
+	},
+	exchange = {
+		prefix = "cx",
+		reindent_linewise = true,
+	},
+	evaluate = { prefix = "g=" },
+	multiply = { prefix = "" },
+	sort = { prefix = "" },
+})
+vim.keymap.set("n", "dR", "dr$", { remap = true })
+vim.keymap.set("n", "cX", "cx$", { remap = true })
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.move" })
-nvim_on("VimEnter", aug_mini, function()
-	require("mini.move").setup({})
-end)
+require("mini.move").setup({})
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.align" })
-nvim_on("VimEnter", aug_mini, function()
-	require("mini.align").setup({
-		mappings = {
-			start = "gl",
-			start_with_preview = "gL",
-		},
-	})
-end)
+require("mini.align").setup({
+	mappings = {
+		start = "gl",
+		start_with_preview = "gL",
+	},
+})
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.files" })
 local function realBufname(bufnr)
 	local bufname = vim.api.nvim_buf_get_name(bufnr)
@@ -147,7 +134,7 @@ local function realBufname(bufnr)
 	return bufname
 end
 
-nvim_on("VimEnter", aug_mini, function()
+do
 	local aug_mini_files = vim.api.nvim_create_augroup("liu.mini.files", { clear = true })
 	local MiniFiles = require("mini.files")
 	MiniFiles.setup({
@@ -162,7 +149,7 @@ nvim_on("VimEnter", aug_mini, function()
 		options = { use_as_default_explorer = false },
 		content = {
 			highlight = function(fs_entry)
-				if fs_entry.fs_type == "file" then
+				if fs_entry.fs_type == "file" and vim.fn.argc() > 0 then
 					local entry = vim.iter(vim.fn.argv())
 						:map(function(arg)
 							return vim.fs.abspath(arg)
@@ -261,9 +248,9 @@ nvim_on("VimEnter", aug_mini, function()
 	vim.api.nvim_create_user_command("DirOpen", function(opts)
 		MiniFiles.open(opts.args)
 	end, { complete = "dir", nargs = 1 })
-end)
+end
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.bufremove" })
-nvim_on("VimEnter", aug_mini, function()
+do
 	local aug_mini_bufremove = vim.api.nvim_create_augroup("liu.mini.bufremove", { clear = true })
 	require("mini.bufremove").setup({})
 	vim.api.nvim_create_autocmd("User", {
@@ -277,69 +264,57 @@ nvim_on("VimEnter", aug_mini, function()
 			end
 		end,
 	})
-end)
+end
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.keymap" })
-nvim_on("VimEnter", aug_mini, function()
+do
 	local map_combo = require("mini.keymap").map_combo
 	map_combo({ "i", "x", "s" }, "jk", "<BS><BS><Esc>")
 	local map_multistep = require("mini.keymap").map_multistep
-	map_multistep({ "i" }, "<Tab>", {
-		"vimsnippet_next",
-		"pmenu_next",
-		-- "blink_next",
-	})
-	map_multistep({ "i" }, "<S-Tab>", {
-		"vimsnippet_prev",
-		"pmenu_prev",
-		-- "blink_prev",
-	})
-	map_multistep({ "i", "s" }, "<C-l>", { "vimsnippet_next" })
-	map_multistep({ "i", "s" }, "<C-h>", { "vimsnippet_prev" })
-end)
+	map_multistep({ "i" }, "<Tab>", { "pmenu_next" })
+	map_multistep({ "i" }, "<S-Tab>", { "pmenu_prev" })
+end
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.diff" })
-nvim_on("VimEnter", aug_mini, function()
-	require("mini.diff").setup({
-		view = {
-			-- Visualization style. Possible values are 'sign' and 'number'.
-			style = "sign",
-			-- Signs used for hunks with 'sign' view
-			signs = { add = "▒", change = "▒", delete = "▒" },
-			-- Priority of used visualization extmarks
-			priority = vim.hl.priorities.user - 1,
-		},
-		-- Source for how reference text is computed/updated/etc
-		-- Uses content from Git index by default
-		source = nil,
-		-- Delays (in ms) defining asynchronous processes
-		delay = {
-			-- How much to wait before update following every text change
-			text_change = 200,
-		},
-		-- Module mappings. Use `''` (empty string) to disable one.
-		mappings = {
-			-- 	-- Apply hunks inside a visual/operator region
-			-- 	apply = "gh", -- WRITE TO DIFF SOURCE
-			-- 	-- Reset hunks inside a visual/operator region
-			-- 	reset = "gH", -- READ FROM DIFF SOURCE
-			-- 	-- Hunk range textobject to be used inside operator
-			textobject = "ah",
-			-- 	-- Go to hunk range in corresponding direction
-			-- 	goto_first = "[H",
-			-- 	goto_prev = "[h",
-			-- 	goto_next = "]h",
-			-- 	goto_last = "]H",
-		},
-		-- Various options
-		options = {
-			-- Diff algorithm. See `:h vim.diff()`.
-			algorithm = "histogram",
-			-- Whether to use "indent heuristic". See `:h vim.diff()`.
-			indent_heuristic = true,
-			-- The amount of second-stage diff to align lines (in Neovim>=0.9)
-			linematch = 60,
-		},
-	})
-end)
+require("mini.diff").setup({
+	view = {
+		-- Visualization style. Possible values are 'sign' and 'number'.
+		style = "sign",
+		-- Signs used for hunks with 'sign' view
+		signs = { add = "▒", change = "▒", delete = "▒" },
+		-- Priority of used visualization extmarks
+		priority = vim.hl.priorities.user - 1,
+	},
+	-- Source for how reference text is computed/updated/etc
+	-- Uses content from Git index by default
+	source = nil,
+	-- Delays (in ms) defining asynchronous processes
+	delay = {
+		-- How much to wait before update following every text change
+		text_change = 200,
+	},
+	-- Module mappings. Use `''` (empty string) to disable one.
+	mappings = {
+		-- 	-- Apply hunks inside a visual/operator region
+		-- 	apply = "gh", -- WRITE TO DIFF SOURCE
+		-- 	-- Reset hunks inside a visual/operator region
+		-- 	reset = "gH", -- READ FROM DIFF SOURCE
+		-- 	-- Hunk range textobject to be used inside operator
+		textobject = "ah",
+		-- 	-- Go to hunk range in corresponding direction
+		-- 	goto_first = "[H",
+		-- 	goto_prev = "[h",
+		-- 	goto_next = "]h",
+		-- 	goto_last = "]H",
+	},
+	-- Various options
+	options = {
+		-- Diff algorithm. See `:h vim.diff()`.
+		algorithm = "histogram",
+		-- Whether to use "indent heuristic". See `:h vim.diff()`.
+		indent_heuristic = true,
+		-- The amount of second-stage diff to align lines (in Neovim>=0.9)
+		linematch = 60,
+	},
+})
 
 --====== git
 -- NOTE for fugitive
@@ -535,7 +510,6 @@ do -- lsp, diagnostic
 		augroup END
 	]])
 end
-vim.pack.add({ "https://github.com/gh-liu/fold_line.nvim" }, { load = function() end })
 
 --====== lsp
 vim.pack.add({ "https://github.com/neovim/nvim-lspconfig" })
@@ -548,11 +522,8 @@ vim.api.nvim_create_autocmd("LspAttach", {
 })
 
 --====== dap
-local aug_dap = vim.api.nvim_create_augroup("liu.dap", { clear = true })
 vim.pack.add({ "https://github.com/mfussenegger/nvim-dap" })
-nvim_on("VimEnter", aug_dap, function()
-	require("liu.dap")
-end)
+require("liu.dap")
 
 -- vim.pack.add({ "https://github.com/igorlfs/nvim-dap-view" })
 
@@ -628,9 +599,11 @@ vim.api.nvim_create_autocmd("FileType", {
 				vim.api.nvim_echo({ { err } }, true, { err = true })
 			end
 		end
-		if ts_cache_fts[filetype].fold and event.buf == vim.api.nvim_get_current_buf() then
-			vim.wo[0][0].foldmethod = "expr"
-			vim.wo[0][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+		if ts_cache_fts[filetype].fold then
+			for _, win in ipairs(vim.fn.win_findbuf(event.buf)) do
+				vim.wo[win][0].foldmethod = "expr"
+				vim.wo[win][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+			end
 		end
 		if ts_cache_fts[filetype].indent then
 			vim.bo[event.buf].indentexpr = "v:lua.require('nvim-treesitter').indentexpr()"
@@ -709,17 +682,15 @@ local cmp_float_opts = {
 }
 vim.pack.add({ "https://github.com/rafamadriz/friendly-snippets" })
 local aug_blink_cmp = vim.api.nvim_create_augroup("liu.blink.cmp", { clear = true })
-vim.pack.add(
-	{ {
+vim.pack.add({
+	{
 		src = "https://github.com/saghen/blink.cmp",
 		version = vim.version.range("1.*"),
-	} },
-	{ load = function() end }
-)
+	},
+})
 vim.api.nvim_create_autocmd("InsertEnter", {
 	group = aug_blink_cmp,
 	callback = function()
-		vim.cmd.packadd("blink.cmp")
 		require("blink.cmp").setup({
 			enabled = function()
 				return vim.bo.buftype ~= "prompt" and vim.b.completion ~= false
@@ -739,8 +710,8 @@ vim.api.nvim_create_autocmd("InsertEnter", {
 				["<C-y>"] = { "accept", "fallback" },
 				["<CR>"] = { "select_and_accept", "fallback" },
 
-				["<Tab>"] = { "select_next", "fallback" },
-				["<S-Tab>"] = { "select_prev", "fallback" },
+				["<Tab>"] = { "select_next", "snippet_forward", "fallback" },
+				["<S-Tab>"] = { "select_prev", "snippet_backward", "fallback" },
 
 				["<C-p>"] = { "select_prev", "fallback" },
 				["<C-n>"] = { "select_next", "fallback" },
@@ -748,8 +719,8 @@ vim.api.nvim_create_autocmd("InsertEnter", {
 				["<C-l>"] = { "snippet_forward", "fallback" },
 				["<C-h>"] = { "snippet_backward", "fallback" },
 
-				["<C-b>"] = { "scroll_documentation_up", "fallback" },
-				["<C-f>"] = { "scroll_documentation_down", "fallback" },
+				["<PageUp>"] = { "scroll_documentation_up", "fallback" },
+				["<PageDown>"] = { "scroll_documentation_down", "fallback" },
 			},
 			appearance = {},
 			completion = {
@@ -949,13 +920,12 @@ end, {})
 -- vim.pack.add({ "https://github.com/nvim-treesitter/nvim-treesitter-textobjects" })
 vim.pack.add({ "https://github.com/gh-liu/nvim-treesitter-textobjects" })
 
-local aug_dial = vim.api.nvim_create_augroup("liu.dial", { clear = true })
 vim.pack.add({ "https://github.com/monaqa/dial.nvim" })
 vim.keymap.set({ "n", "v" }, "<C-a>", "<Plug>(dial-increment)", {})
 vim.keymap.set({ "n", "v" }, "<C-x>", "<Plug>(dial-decrement)", {})
 vim.keymap.set({ "n", "v" }, "g<C-a>", "<Plug>(dial-g-increment)", {})
 vim.keymap.set({ "n", "v" }, "g<C-x>", "<Plug>(dial-g-decrement)", {})
-nvim_on("VimEnter", aug_dial, function(ev)
+do
 	local augend = require("dial.augend")
 	require("dial.config").augends:register_group({
 		default = {
@@ -972,7 +942,7 @@ nvim_on("VimEnter", aug_dial, function(ev)
 			augend.constant.alias.Bool,
 		},
 	})
-end)
+end
 
 vim.pack.add({ "https://github.com/gh-liu/treesj" })
 require("treesj").setup({ use_default_keymaps = false, max_join_length = 300 })
@@ -999,7 +969,7 @@ local function set_sneak_hl()
 	vim.api.nvim_set_hl(0, "SneakScope", { link = "Visual" })
 end
 set_sneak_hl()
-nvim_on("ColorScheme", aug_sneak, set_sneak_hl)
+vim.api.nvim_create_autocmd("ColorScheme", { group = aug_sneak, callback = set_sneak_hl })
 
 vim.pack.add({ "https://github.com/tpope/vim-abolish" })
 vim.g.abolish_save_file = vim.fn.stdpath("config") .. "/after/plugin/abolish.vim"
@@ -1079,25 +1049,25 @@ vim.cmd([[
 	  \ endif
 	augroup END
 ]])
-nvim_on("VimEnter", nil, function()
-	local hasjustfile = vim.fs.root(0, ".justfile")
-	if hasjustfile then
-		vim.api.nvim_create_user_command("Just", function(args)
-			vim.cmd.Dispatch("just " .. args.fargs[1])
-		end, {
-			nargs = 1,
-			complete = function()
-				local obj = vim.system({ "just", "--list", "-u", "--list-prefix", "", "--list-heading", "" }):wait()
-				if obj.code == 0 then
-					return vim.split(obj.stdout, "\n", { plain = true, trimempty = true })
-				else
-					print(obj.stderr)
-					return {}
-				end
-			end,
-		})
-	end
-end)
+vim.api.nvim_create_user_command("Just", function(args)
+	vim.cmd.Dispatch("just " .. args.args)
+end, {
+	nargs = "+",
+	complete = function()
+		local root = vim.fs.root(0, { ".justfile", "justfile", "Justfile" })
+		if not root then
+			return {}
+		end
+		local obj = vim.system(
+			{ "just", "--list", "-u", "--list-prefix", "", "--list-heading", "" },
+			{ cwd = root }
+		):wait()
+		if obj.code == 0 then
+			return vim.split(obj.stdout, "\n", { plain = true, trimempty = true })
+		end
+		return {}
+	end,
+})
 
 vim.pack.add({ "https://github.com/tpope/vim-sleuth" })
 vim.pack.add({ "https://github.com/tpope/vim-eunuch" })
