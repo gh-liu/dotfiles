@@ -9,7 +9,6 @@ Strategy:
 - Anchor to the latest effective requirements, hard constraints, and non-goals in the current session; if no completed work, relevant changes, or concrete target exist, report that and stop instead of fabricating a brief.
 - Ground all claims in actual files on disk, relevant commits or working-tree diffs for this task (excluding unrelated workspace changes), and recorded verification output rather than memory.
 - Cross-check each requirement and hard constraint against both the implementation and recorded verification; flag verification output as stale if files under test changed after it was run.
-- Distinguish durable on-disk artifacts from ephemeral session-only findings.
 
 Output:
 - Lead with an acceptance readiness summary stating whether requirements and constraints are satisfied, flagging any gaps, verification issues, or residual risks.
