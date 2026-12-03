@@ -419,10 +419,10 @@ nnoremap <silent> Uw <cmd>Gwrite<cr>
 nmap UW Uw
 
 " Ue: open the index version from the worktree, or the worktree from a Git file.
-nnoremap <silent> Ue  :Gedit<cr>
+nnoremap <silent> Ue  :<C-U>Gedit<cr>
 nmap UE Ue
 " Uu: open the Git object or path under the cursor (Vim's WORD).
-nnoremap <silent> Uu  :Gedit <C-R><C-A><cr>
+nnoremap <silent> Uu  :<C-U>Gedit <C-R>=fnameescape(expand('<cWORD>'))<cr><cr>
 nmap UU Uu
 
 " Ur: replace buffer contents without saving. From the worktree, read the index;
@@ -435,20 +435,20 @@ nmap UR Ur
 nnoremap <expr>   Uc  '@_:G commit '..(v:count ? '--no-verify' : '')..' --edit -m '..shellescape(FugitiveExecute(['log', '-1', '--format=%s', '--', FugitivePath()]).stdout[0])..'<cr>'
 nmap UC Uc
 " Uf: commit the staged changes as a fixup for the latest commit touching this path.
-nnoremap          Uf  :G commit --fixup=<c-r>=FugitiveExecute(['log', '-1', '--format=%h', '--', FugitivePath()]).stdout[0]<cr>
+nnoremap          Uf  :<C-U>G commit --fixup=<c-r>=FugitiveExecute(['log', '-1', '--format=%h', '--', FugitivePath()]).stdout[0]<cr>
 nmap UF Uf
 
 " Um: prefill a function history query (-L) using the word under the cursor.
-nnoremap          Um  :G log --pretty="%h%d %s  %aN (%cr)" --date=relative -L :<C-r><C-w>:<C-r>%
+nnoremap          Um  :<C-U>G log --pretty="%h%d %s  %aN (%cr)" --date=relative -L :<C-r><C-w>:<C-r>=fnameescape(empty(FugitivePath(@%, '', resolve(FugitiveGitDir()))) ? expand('%') : FugitivePath(@%, '', resolve(FugitiveGitDir())))<cr>
 nmap UM Um
 
-" Ub: blame the file, or the selected lines in Visual mode. Other counts clear
-" the configured ignore-revs files. 1Ub jumps straight to the current line's commit.
-nnoremap <expr>   Ub  '@_<cmd>G blame '..(v:count?'--ignore-revs-file ""':'')..'<cr>'
-nnoremap <silent> 1Ub :.,G blame<bar>call feedkeys("\<lt>cr>")<cr>
+" Ub: blame the file, or the selected lines in Visual mode. 1Ub jumps straight
+" to the current line's commit; other counts clear the configured ignore-revs files.
+nnoremap <expr>   Ub  v:count == 1
+      \ ? '<Cmd>.,G blame<Bar>call feedkeys("\<lt>CR>")<CR>'
+      \ : '<Cmd>G blame' . (v:count ? ' --ignore-revs-file ""' : '') . '<CR>'
 xnoremap          Ub  :G blame<cr>
 nmap UB Ub
-nmap 1UB 1Ub
 xmap UB Ub
 ]])
 
