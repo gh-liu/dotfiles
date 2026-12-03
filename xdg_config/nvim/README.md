@@ -108,7 +108,7 @@ nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/mini-files-bookmarks.lu
 
 ## How I Use Diff
 
-> mini.diff 对比 working vs index，`[c` `]c` 移动，`gh` 推到 index，`gH` 以 index 为准（即丢弃）；不用 overlay 
+> mini.diff 对比 working vs index，`[h` `]h` 移动，`gh` 推到 index，`gH` 以 index 为准（即丢弃）；不用 overlay 
 > `:h diff-mode` 内建的 diff 能力: diffthis,diffoff; diffget,diffput; diffsplit, diffupdate, diffpatch 
 > vim-fugitive 使用 vim diff 的能力，比较git任意Blob对象（即文件）
 

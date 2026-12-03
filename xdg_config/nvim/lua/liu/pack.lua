@@ -309,7 +309,7 @@ nvim_on("VimEnter", aug_mini, function()
 		},
 		-- Source for how reference text is computed/updated/etc
 		-- Uses content from Git index by default
-		source = nil, -- NOTE(liu): be changed in config function
+		source = nil,
 		-- Delays (in ms) defining asynchronous processes
 		delay = {
 			-- How much to wait before update following every text change
