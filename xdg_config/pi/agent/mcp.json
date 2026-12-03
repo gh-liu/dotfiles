@@ -1,4 +1,5 @@
 {
+  "$schema": "https://raw.githubusercontent.com/earendil-works/pi/v1.8.0/packages/coding-agent/schemas/mcp.schema.json",
   "mcpServers": {
     "exa": {
       "url": "https://mcp.exa.ai/mcp?tools=web_search_exa,web_fetch_exa,web_search_advanced_exa",

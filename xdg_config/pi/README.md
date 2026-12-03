@@ -141,7 +141,7 @@ npm ci
 npm test
 ```
 
-`npm test` 会执行类型检查与 Vitest 单测。各包开发依赖固定在 Pi 1.7.0；运行时由 Pi 宿主提供 `pi-ai`、`pi-coding-agent`、`pi-tui` 与 `typebox` peer dependencies。
+`npm test` 会执行类型检查与 Vitest 单测。各包开发依赖固定在 Pi 1.8.0；运行时由 Pi 宿主提供 `pi-ai`、`pi-coding-agent`、`pi-tui` 与 `typebox` peer dependencies。
 
 在 `agent/extensions/` 下可使用脚本统一升级全部扩展包的 Pi 依赖版本并运行各包测试：
 
