@@ -43,12 +43,16 @@ end
 
 local older = vim.cmd.colder
 local newer = vim.cmd.cnewer
+local filter_cmd = "Cfilter"
 -- NOTE: a location list window reports both loclist=1 and quickfix=1 in
 -- getwininfo(), so test loclist explicitly instead of "not quickfix".
 if vim.b.qf_is_loclist == 1 then
 	older = vim.cmd.lolder
 	newer = vim.cmd.lnewer
+	filter_cmd = "Lfilter"
 end
+vim.keymap.set("n", "cf", ":<C-U>" .. filter_cmd .. "<Space>", { buffer = 0, desc = "Keep matching list entries" })
+vim.keymap.set("n", "cF", ":<C-U>" .. filter_cmd .. "!<Space>", { buffer = 0, desc = "Exclude matching list entries" })
 vim.keymap.set("n", "[f", function()
 	pcall(older, { count = vim.v.count1 })
 end, { buffer = 0 })
