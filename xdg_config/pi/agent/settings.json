@@ -15,7 +15,7 @@
   ],
   "packages": [],
   "oracle": {
-    "model": "magpie/agy-cli/gemini-4-neon",
+    "model": "openai-codex/gpt-6.2-astra",
     "thinkingLevel": "xhigh"
   },
   "skills": [
