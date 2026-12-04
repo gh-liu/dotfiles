@@ -1,12 +1,15 @@
-" Global singleton :shell terminal toggler.
+" Global singleton :shell terminal toggler (Vim 9+ and Neovim).
 " <C-s>      Jump between :shell and the previous window (new tab on first use).
 " [N]<C-s>   Open :shell as a horizontal split N lines high in the current tab.
+
+let s:term_buf = -1
+let s:prevwid = 0
 
 " Open a new window for :shell. cnt==0 -> new tab; otherwise full-width
 " N-line split anchored to the bottom of the screen.
 func! s:OpenWin(cnt) abort
   exe (a:cnt == 0 ? 'tab split' : 'botright ' . a:cnt . 'split')
-  if a:cnt == 0 && exists('+cmdheight')
+  if a:cnt == 0 && has('nvim')
     setlocal cmdheight=0
   endif
 endfunc
@@ -14,11 +17,16 @@ endfunc
 " Jump back to the previous window if currently inside :shell.
 " Returns v:true when handled.
 func! s:JumpBack(b) abort
-  if bufnr('%') != a:b
+  if a:b <= 0 || bufnr('%') != a:b
     return v:false
   endif
-  if !win_gotoid(g:term_shell.prevwid)
+  if s:prevwid > 0 && win_gotoid(s:prevwid)
+    return v:true
+  endif
+  if winnr('$') > 1
     wincmd p
+  elseif tabpagenr('$') > 1
+    tabprevious
   endif
   return v:true
 endfunc
@@ -26,7 +34,7 @@ endfunc
 " Jump to an existing :shell buffer; open a new window if not displayed.
 " Returns v:true when handled.
 func! s:JumpTo(b, cnt) abort
-  if !bufexists(a:b)
+  if a:b <= 0 || !bufexists(a:b)
     return v:false
   endif
   let ws = win_findbuf(a:b)
@@ -42,26 +50,32 @@ endfunc
 " Create a new :shell terminal.
 func! s:Create(cnt) abort
   call s:OpenWin(a:cnt)
-  terminal
-  setlocal scrollback=-1 nobuflisted
-  setlocal statusline=%f
-  file :shell
-  bwipeout! #
+  if has('nvim')
+    terminal
+    setlocal scrollback=-1 nobuflisted statusline=%f
+    file :shell
+    bwipeout! #
+  else
+    terminal ++curwin
+    setlocal nobuflisted statusline=%f
+  endif
+  let s:term_buf = bufnr('%')
   tnoremap <buffer> <C-s> <C-\><C-n><cmd>call <SID>CtrlS(0)<CR>
   return v:true
 endfunc
 
 func! s:CtrlS(cnt) abort
-  let g:term_shell = get(g:, 'term_shell', { 'prevwid': win_getid() })
-  let b = bufnr(':shell')
+  if s:term_buf > 0 && !bufexists(s:term_buf)
+    let s:term_buf = -1
+  endif
 
-  if s:JumpBack(b)
+  if s:JumpBack(s:term_buf)
     return
   endif
 
-  let g:term_shell.prevwid = win_getid()
+  let s:prevwid = win_getid()
 
-  if s:JumpTo(b, a:cnt)
+  if s:JumpTo(s:term_buf, a:cnt)
     return
   endif
 
