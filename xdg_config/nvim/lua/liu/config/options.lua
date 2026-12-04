@@ -39,8 +39,8 @@ vim.o.cursorline = true
 vim.cmd([[
 augroup liu_options_ui
   autocmd!
-  autocmd InsertEnter * if &buftype == '' | set nocursorline | set colorcolumn=80,120 | endif
-  autocmd InsertLeave * if &buftype == '' | set cursorline   | set colorcolumn=      | endif
+  autocmd InsertEnter * if &buftype == '' | setlocal nocursorline colorcolumn=80,120 | endif
+  autocmd InsertLeave * if &buftype == '' | setlocal cursorline colorcolumn= | endif
   autocmd CmdwinEnter * setlocal foldcolumn=0 nonumber norelativenumber signcolumn=no
   autocmd FileType * setlocal formatoptions-=c formatoptions-=o
 augroup END
