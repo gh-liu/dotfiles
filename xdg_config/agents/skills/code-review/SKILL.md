@@ -1,6 +1,8 @@
 ---
 name: code-review
 description: Review current code or configuration, diffs, commits, or pull requests for correctness, contract safety, necessity, and test adequacy without modifying files. Use when auditing an implementation or proposed changes for defects or simpler alternatives, rather than when explaining how code works, diagnosing an unknown runtime failure, or writing tests.
+metadata:
+  kind: strategy
 ---
 
 # Code review

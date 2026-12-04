@@ -1,35 +1,37 @@
 ---
 name: code-writing
-description: Implement, modify, or refactor production code with minimal scope while encoding invariants in types, schemas, or assertions. Use when turning an agreed design, clear requirement, or confirmed bug diagnosis into code changes, rather than when clarifying ambiguous goals, reading unfamiliar code, diagnosing an unknown root cause, or writing tests alone.
+description: Structure non-trivial code changes, module boundaries, and behavior-preserving refactors. Use when decomposing modules, changing shared interfaces, or refactoring existing code, rather than for routine local edits, clarifying ambiguous goals, reading unfamiliar code, diagnosing an unknown root cause, or writing tests alone.
+metadata:
+  kind: strategy
 ---
 
 # Code writing
 
-Change only what the agreed goal and constraints require, keeping behavior predictable and invariants explicit. Confirm that the requirement, design, or root cause is settled first—stop to clarify or diagnose if not.
+Structure non-trivial code changes around stable module boundaries, behavior-preserving refactor steps, and self-enforcing interfaces. Skip this skill for routine, localized edits where the existing structure already fits.
 
-## Keep the diff minimal and local
+## Decompose around change, not steps
 
-- Before editing, inspect surrounding implementations, callers, and error handling so new code follows established project patterns.
-- Solve the target problem without bundling unrelated cleanups, renames, or style churn. If existing or parallel edits outside your scope conflict with the change, report the conflict and narrow your footprint.
-- When refactoring, keep observable behavior unchanged and separate structural changes from behavior changes.
-- Extract a helper or module only when it simplifies a caller, shares logic across call sites, or owns a distinct responsibility; otherwise keep the code inline.
-- Decompose modules around design decisions likely to change (data representations, external formats, policies) rather than execution steps, favoring deep modules with simple interfaces that hide complexity over shallow pass-through wrappers.
+- Inspect surrounding callers, data ownership, and error conventions before reshaping code so new boundaries align with existing seams instead of introducing a parallel style.
+- Decompose modules around design decisions likely to change (data representations, wire or storage formats, external policies) rather than sequential execution steps, favoring deep modules with narrow interfaces over shallow pass-through wrappers.
+- Extract a helper or module only when it reduces caller cognitive load, shares non-trivial logic across call sites, or owns a distinct invariant; inline single-use wrappers that merely forward arguments.
 
-## Encode invariants in code
+## Separate refactoring from behavior changes
 
-- Enforce long-term constraints with types, schemas, state transitions, or runtime assertions rather than relying on comments or caller discipline alone.
-- Design operations so harmless edge cases need no special-case error handling where domain semantics allow.
-- Reserve comments for non-obvious rationale and interface invariants that the code and types cannot express; never restate what the code already says.
+- Keep structural refactors strictly behavior-preserving, and complete preparatory tidying separately from behavior changes so any regression stays easy to isolate.
+- Sequence shared-interface edits so each step keeps in-repository callers, tests, and configurations consistent; when migrating a widely used contract, prefer an additive transition (expand, migrate callers, then remove the old form) over a flag day.
+- When implementation reveals a broken assumption, hidden coupling, or contract conflict that invalidates the agreed approach, stop and surface the finding—keeping partial edits intact rather than silently reverting or stacking workarounds, and listing the modified files and incomplete state.
 
-## Advance in coherent steps
+## Design clean boundaries and comments
 
-- Break multi-part edits into small steps that keep contracts consistent. Update an interface and the in-repository callers, tests, or configurations it affects together, and preserve external contracts and persisted formats unless a breaking migration is agreed.
-- If implementation reveals a broken assumption, hidden coupling, or contract conflict that invalidates the agreed approach, stop and surface the finding—keeping partial edits intact rather than silently reverting or stacking workarounds, and listing the modified files and incomplete state.
+- Design operations so harmless edge cases need no special-case error handling where domain semantics allow, defining trivial failure modes out of existence instead of pushing boilerplate checks onto every caller.
+- Reserve comments for non-obvious rationale, trade-offs, and interface invariants that types and code cannot express; never restate what the implementation already says.
 
 ## Examples
 
-**Type boundary over comment.** Instead of passing a raw `string` with `// caller must trim and lowercase` across handlers, construct a `NormalizedHandle` at input parsing and accept `NormalizedHandle` in downstream function signatures.
+**Deep module over pass-through wrappers.** Instead of splitting one flow into `OrderValidator`, `OrderNormalizer`, and `OrderPersister` classes that forward payloads step by step, hide those details behind one `OrderStore.save(rawOrder)` boundary with a narrow interface.
 
-**Fail explicitly at boundaries.** Instead of catching a malformed timeout setting and falling back to zero, reject the invalid value at startup with the offending key and expected format.
+**Define errors out of existence.** Instead of making `unset(key)` throw `KeyNotFoundError` and forcing every cleanup caller to catch it, define `unset(key)` as ensuring `key` is absent so missing keys succeed as a no-op.
+
+**Separate tidying from feature work.** When adding retry budgets requires extracting a transport helper from a long client method, extract the helper without altering behavior first, verify existing checks pass, then add the retry policy in the next step.
 
 References: John Ousterhout, *A Philosophy of Software Design*; Kent Beck, *Tidy First?*; David L. Parnas, *On the Criteria To Be Used in Decomposing Systems into Modules* (CACM 1972).

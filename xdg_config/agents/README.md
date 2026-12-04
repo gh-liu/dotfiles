@@ -89,10 +89,12 @@ Skills 通过 [`skillsu`](../bin/skillsu) 安装，用法为 `skillsu [agent]`�
 自建 Skills（L2）按 `理解 → 决策 → 实现 → 验证 → 交付` 覆盖通用工程策略：
 
 - **理解**：`problem-modeling`（界定模糊问题）、`code-reading`（追踪并按合适层级讲清代码行为与 diff）、`failure-diagnosis`（定位异常根因）
-- **决策**：`design-options`（推导硬约束与权衡方案）、`architecture-decisions`（查阅、撰写或替代 ADR）
-- **实现**：`code-writing`（最小改动与代码化约束）
+- **决策**：`design-options`（推导硬约束与权衡方案）、`architecture-decisions`（ADR 查阅、生命周期治理与记录规程）
+- **实现**：`code-writing`（模块分解、结构重构与接口边界设计）
 - **验证**：`code-review`（审阅改动正确性、必要性与测试缺口）、`testing`（真实入口测试与不变量验证）、`ablation-studies`（单因素对照实验）
-- **交付**：`visual-explanation`（图表、diff 与界面展示）、`technical-writing`（结构化技术输出与文档写作）、`git-commits`（原子提交与本地历史整理）
+- **交付**：`problem-stating`（独立于实现陈述问题与解空间约束）、`visual-explanation`（图表、diff 与界面展示）、`technical-writing`（结构化技术写作与清晰表达）、`git-commits`（原子提交与本地历史整理）
+
+上述 Skills 同时在 frontmatter 中以 `metadata.kind` 标注治理属性（`strategy` 纯道 / `tactic` 纯术 / `practice` 闭环共生），分类红线见 [skills/README.md](skills/README.md)。
 
 各 Harness 的任务入口模板（如 Pi 的 Prompts，见 [pi/README.md](../pi/README.md#prompts)）独立维护，不与具体 Skill 绑定。
 

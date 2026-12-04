@@ -1,6 +1,8 @@
 ---
 name: failure-diagnosis
 description: Distinguish competing causes of a failure using observable evidence. Use when a test fails, a regression appears, or runtime behavior diverges from expectations and the cause is still unknown, rather than when implementing a fix for a confirmed cause or isolating a factor's effect in a controlled comparison.
+metadata:
+  kind: strategy
 ---
 
 # Failure diagnosis

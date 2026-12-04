@@ -1,6 +1,8 @@
 ---
 name: design-options
 description: Formulate viable technical approaches from system constraints and compare their trade-offs, failure modes, and assumptions. Use when choosing how to solve a defined engineering problem or weighing competing designs, rather than when clarifying ambiguous requirements, diagnosing an unknown bug, or consulting or recording an Architecture Decision Record.
+metadata:
+  kind: strategy
 ---
 
 # Design options

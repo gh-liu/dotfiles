@@ -1,6 +1,8 @@
 ---
 name: visual-explanation
 description: Explain engineering relationships, execution flows, comparisons, changes, or UI behavior with a minimal diagram, table, diff, or screenshot grounded in evidence. Use when asked to diagram or visualize a system, or when a structure, call sequence, state transition, option comparison, code diff, or UI change is clearer visually than in prose, rather than for browser automation or QA tasks.
+metadata:
+  kind: tactic
 ---
 
 # Visual explanation
@@ -13,8 +15,8 @@ Use a minimal, evidence-grounded diagram, table, diff, or screenshot when it exp
 | --- | --- |
 | Which condition changes the execution path or state? | Use pseudocode to show conditions and outcomes. |
 | What contains what? | Use a text tree for hierarchy and composition. |
-| Who calls whom first, and where does the result return? | Use a Mermaid sequence diagram for participants and message order. |
-| How do states transition, or how does data flow across components? | Use a Mermaid state diagram or flowchart. |
+| Who calls whom first, and where does the result return? | Use a Mermaid sequence diagram (when rendered; otherwise a compact text or ASCII call flow). |
+| How do states transition, or how does data flow across components? | Use a Mermaid state diagram or flowchart (when rendered; otherwise a compact text or ASCII flow). |
 | How do options, configurations, or cases compare across attributes? | Use a Markdown table with parallel columns. |
 | How do metrics vary across inputs, runs, or time? | Use a chart (or compact summary table in plain text) with labeled axes and units. |
 | Which step changed in the code or design? | Use a diff with enough context to locate the change. |

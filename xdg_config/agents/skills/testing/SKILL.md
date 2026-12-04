@@ -1,6 +1,8 @@
 ---
 name: testing
 description: Design, run, and interpret tests and realistic entry-point checks to verify code or configuration behavior. Use when adding or updating tests, checking a fix against the original failure, or showing that a change preserves a contract, rather than when diagnosing an unknown failure cause or isolating a single factor's effect in an experiment.
+metadata:
+  kind: practice
 ---
 
 # Testing
@@ -24,7 +26,7 @@ Design and run tests that catch real regressions while staying resilient to vali
 
 ## Keep tests readable, deterministic, and honest
 
-- Focus each test on one behavior with DAMP, localized setup rather than opaque shared fixtures or conditional logic in tests, so a failure immediately pinpoints the broken contract.
+- Focus each test on one behavior with descriptive, localized setup (DAMP) rather than opaque shared fixtures or conditional logic in tests, so a failure immediately pinpoints the broken contract.
 - Keep automated tests deterministic and isolated: avoid wall-clock sleeps, unawaited async races, test-order dependencies, shared mutable state, or live external services unless explicitly verifying an integration.
 - Run affected tests alongside applicable type, build, and lint checks, separating pre-existing failures from new regressions; re-run after the final edit and report observed command outcomes.
 - When a test fails, compare both its assertion and the observed behavior against the contract: fix a flawed test when the task allows editing tests, but if production code violates the contract, keep the failing test as evidence and never weaken or delete assertions.

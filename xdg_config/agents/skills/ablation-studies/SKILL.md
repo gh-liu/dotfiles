@@ -1,6 +1,8 @@
 ---
 name: ablation-studies
 description: Design or run a matched comparison to isolate a factor's effect. Use when a component, setting, input, or training choice can be removed or replaced to measure what changes, rather than when searching for the best overall configuration or verifying general correctness.
+metadata:
+  kind: practice
 ---
 
 # Ablation studies
@@ -12,7 +14,7 @@ Isolate an individual factor's causal effect by comparing the full system as a b
 - Predict which outcome should change, on which inputs, and what observation would weaken the explanation.
 - Choose a primary metric that distinguishes competing explanations, set the smallest numerical difference that would change the decision, and separate pre-specified checks from exploratory findings when testing multiple factors or metrics.
 - Keep the rest of the implementation, inputs, initial state, and evaluation identical—never bundle unrelated preprocessing, heuristics, or tuning tweaks with the factor under test.
-- Decide how failures count before running: score system failures by the task metric and report their rate (for example, a timeout counts as a missed deadline), and define the rerun rule when infrastructure invalidates a pair.
+- Decide how failures count before running: score system failures by the task metric, report their rate (for example, a timeout counts as a missed deadline), never drop failed runs when comparing secondary metrics like latency or cost without showing failure rates alongside, and define the rerun rule for infrastructure failures.
 - Choose the intervention that answers the question:
   - **Required component:** If removal breaks the system, substitute a simpler mechanism with the same interface; the comparison measures the difference between mechanisms.
   - **Trained model:** Disable the factor during evaluation to test reliance, or retrain without it under the same training budget to test learning without it. State fixed hyperparameters and give both variants comparable tuning budgets if tuned.
