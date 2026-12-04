@@ -107,6 +107,11 @@ autocmd({ "TextYankPost", "TextPutPost" }, {
 })
 
 -- last location {{{1
+local last_location_exclude_ft = {
+	gitcommit = true,
+	gitrebase = true,
+}
+
 autocmd("BufReadPost", {
 	desc = "Go to the last location when opening a buffer",
 	group = liu_augroup("last_location"),
@@ -117,26 +122,26 @@ autocmd("BufReadPost", {
 		-- 	vim.cmd('normal! g`"zz')
 		-- end
 
-		if vim.bo.buftype ~= "" or vim.b.disable_restore_cursor then
+		if args.buf ~= api.nvim_get_current_buf() then
+			return
+		end
+		if
+			vim.bo[args.buf].buftype ~= ""
+			or vim.b[args.buf].disable_restore_cursor
+			or last_location_exclude_ft[vim.bo[args.buf].filetype]
+		then
 			return
 		end
 		-- Stop if line is already specified (like during start with `nvim file +num`)
-		local cursor_line = vim.api.nvim_win_get_cursor(0)[1]
-		if cursor_line > 1 then
+		if api.nvim_win_get_cursor(0)[1] > 1 then
 			return
 		end
-		-- Stop if can't restore proper line for some reason
-		local mark_line = vim.api.nvim_buf_get_mark(0, [["]])[1]
-		local n_lines = vim.api.nvim_buf_line_count(0)
+		local mark_line = api.nvim_buf_get_mark(args.buf, [["]])[1]
+		local n_lines = api.nvim_buf_line_count(args.buf)
 		if not (1 <= mark_line and mark_line <= n_lines) then
 			return
 		end
-		-- Restore cursor and
-		vim.cmd([[normal! g`"]])
-		-- Open just enough folds
-		vim.cmd([[normal! zv]])
-		-- Center window
-		vim.cmd("normal! zz")
+		vim.cmd([[normal! g`"zvzz]])
 	end,
 })
 -- }}}
