@@ -12,6 +12,7 @@ import { bounded, MAX_ERROR_BODY_BYTES } from "../core/bounds.ts";
 import { parseModelId } from "../core/environment.ts";
 import { failureResult, runChildSession } from "../core/session-runner.ts";
 import { THINKING_LEVELS, type ChildAgentSpec, type Result, type Thinking } from "../types.ts";
+import { summarizeTask } from "../ui/format.ts";
 import { createRenderCall, renderResult } from "../ui/renderer.ts";
 import { ORACLE_INSTRUCTIONS, ORACLE_TOOL_DESCRIPTION } from "./oracle-prompts.ts";
 import { READ_ONLY_TOOLS } from "./subagent.ts";
@@ -82,11 +83,6 @@ export function resolveOracleConfig(
     ...parseOracleSection(globalRaw, "global"),
     ...parseOracleSection(projectRaw, "project"),
   };
-}
-
-function summarizeTask(task: string): string {
-  const firstLine = task.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "Oracle consultation";
-  return firstLine.length > 120 ? `${firstLine.slice(0, 117)}…` : firstLine;
 }
 
 function buildOracleSpec(promptText: string, agentDir: string): ChildAgentSpec {

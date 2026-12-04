@@ -1,0 +1,196 @@
+import type { ExtensionAPI, ExtensionContext, Theme, ToolExecutionEndEvent, ToolExecutionStartEvent, ToolExecutionUpdateEvent } from "@earendil-works/pi-coding-agent";
+import { Container, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
+import { expect, test, vi } from "vitest";
+import type { Details, ToolCallEntry } from "../types.ts";
+import { formatRunActivity, registerSubagentWidget, renderWidgetRow, WIDGET_KEY } from "./widget.ts";
+import { resolveWidgetEnabled, selectVisibleRuns, SubagentWidgetStore, type WidgetRun } from "./widget-state.ts";
+
+const theme = { fg: (_color: string, value: string) => value, bold: (value: string) => value } as Theme;
+const details = (overrides: Partial<Details> = {}): Details => ({
+  status: "running", startedAt: 1000, activity: "Thinking", entries: [], omitted: 0, running: 0, ...overrides,
+});
+const run = (overrides: Partial<WidgetRun> = {}): WidgetRun => ({
+  toolName: "subagent", title: "Review 配置", cwd: "/repo", readOnly: true, status: "running", startedAt: 1000, ...overrides,
+});
+const call = (id: string, name: string, args: object, parentId?: string): ToolCallEntry => ({
+  kind: "tool", id, name, argsJson: JSON.stringify(args), parentId, status: "running", startedAt: 1000,
+});
+const start = (id: string, toolName = "subagent", parentToolCallId?: string): ToolExecutionStartEvent => ({
+  type: "tool_execution_start", toolName, toolCallId: id, parentToolCallId,
+  args: { description: `Review ${id}`, readOnly: true, model: "provider/model", task: "\nInspect race\nDetails" },
+});
+const update = (id: string, snapshot: Details): ToolExecutionUpdateEvent => ({
+  type: "tool_execution_update", toolName: "subagent", toolCallId: id, args: {}, partialResult: { details: snapshot },
+});
+const end = (id: string, result: unknown = {}, isError = false): ToolExecutionEndEvent => ({
+  type: "tool_execution_end", toolName: "subagent", toolCallId: id, result, isError,
+});
+
+test("widget settings default to on and report invalid values", () => {
+  expect(resolveWidgetEnabled(undefined)).toEqual({ enabled: true });
+  expect(resolveWidgetEnabled({ subagent: {} })).toEqual({ enabled: true });
+  for (const widget of [true, false]) expect(resolveWidgetEnabled({ subagent: { widget } })).toEqual({ enabled: widget });
+  for (const subagent of [null, false, [], { widget: "off" }]) {
+    expect(resolveWidgetEnabled({ subagent })).toEqual({ enabled: true, warning: expect.any(String) });
+  }
+});
+
+test("tracks only top-level runs and keeps early failures and cancellations until the last end", () => {
+  const store = new SubagentWidgetStore();
+  expect(store.start(start("nested", "oracle", "parent"), "/repo", 1000)).toBe(false);
+  expect(store.start(start("other", "read"), "/repo", 1000)).toBe(false);
+  store.start(start("err"), "/repo", 1000);
+  store.start(start("cancelled"), "/repo", 1000);
+  store.start(start("last", "oracle"), "/repo", 1000);
+  store.end(end("err", { details: {}, content: [{ type: "text", text: "Blocked\nMore info" }] }, true), 1500);
+  store.end(end("cancelled", { details: details({ status: "cancelled", durationMs: 300 }) }, true), 1600);
+  expect(store.runs).toMatchObject([
+    { title: "Review err", status: "error", error: "Blocked", durationMs: 500, readOnly: true },
+    { title: "Review cancelled", status: "cancelled", durationMs: 300 },
+    { title: "Inspect race", status: "running", readOnly: false },
+  ]);
+  expect(store.update(update("err", details()))).toBe(false);
+  store.end({ ...end("last"), toolName: "oracle" });
+  expect(store.runs).toEqual([]);
+});
+
+test("updates the start timestamp and read-only badge from telemetry", () => {
+  const store = new SubagentWidgetStore();
+  store.start({ ...start("first"), args: {} }, "/repo", 1000);
+  store.update(update("first", details({ startedAt: 1100, uiBadge: "Read-only" })));
+  expect(store.runs).toMatchObject([{ startedAt: 1100, readOnly: true }]);
+  store.end(end("first"));
+  expect(store.active).toBe(false);
+});
+
+test("overflow favors live runs, then failures, then cancellations, in launch order", () => {
+  const runs = (["ok", "cancelled", "running", "error", "running", "error", "ok", "cancelled"] as const)
+    .map((status, index) => run({ status, title: String(index) }));
+  const selection = selectVisibleRuns(runs);
+  expect(selection.visible.map(({ title }) => title)).toEqual(["1", "2", "3", "4", "5"]);
+  expect(selectVisibleRuns(runs, 1)).toMatchObject({ hiddenRunning: 1, hiddenDone: 4, hiddenFailed: 2 });
+});
+
+test("live activity uses the latest running tool and summarizes parallel activity", () => {
+  const read = call("read", "read", { path: "/repo/config.ts", offset: 3, limit: 4 });
+  const codemode = call("code", "codemode", {});
+  const grep = call("grep", "grep", { pattern: "setting" }, codemode.id);
+  const bash = call("bash", "bash", { command: "ls" });
+  expect(formatRunActivity(run(), theme)).toBe("Starting…");
+  expect(formatRunActivity(run({ details: details() }), theme)).toBe("Thinking…");
+  expect(formatRunActivity(run({ details: details({ activity: "Retrying (1/3)…" }) }), theme)).toBe("Retrying (1/3)…");
+  expect(formatRunActivity(run({ details: details({ entries: [read] }) }), theme)).toBe("read config.ts:3-6");
+  expect(formatRunActivity(run({ details: details({ entries: [read, codemode, grep] }) }), theme)).toBe("codemode · grep /setting/ (+1)");
+  expect(formatRunActivity(run({ details: details({ entries: [bash] }) }), theme)).toContain("bash $ ");
+  expect(formatRunActivity(run({ status: "ok", details: details({ toolCount: 4 }) }), theme)).toBe("Done (4 tools)");
+  expect(formatRunActivity(run({ status: "error" }), theme)).toBe("Failed");
+  expect(formatRunActivity(run({ status: "cancelled" }), theme)).toBe("Cancelled");
+});
+
+test("rows fit narrow and wide terminals and keep the marker and elapsed time", () => {
+  const item = run({ details: details({ effectiveModel: "provider/model/variant", parentModel: "provider/default" }) });
+  expect(renderWidgetRow(item, 80, theme, 3000)).toBe("● subagent(ro): Review 配置 · model/variant · Thinking… · 2.0s");
+  expect(renderWidgetRow(item, 45, theme, 3000)).not.toContain("model/variant");
+  for (const width of [120, 80, 45, 20]) {
+    const line = renderWidgetRow(item, width, theme, 3000);
+    expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+    expect(line).toMatch(/^● .*2\.0s$/);
+  }
+  for (const width of [0, 1, 2]) expect(visibleWidth(renderWidgetRow(item, width, theme))).toBeLessThanOrEqual(width);
+});
+
+function harness(settings: unknown = {}) {
+  const handlers = new Map<string, (event: unknown, ctx: ExtensionContext) => void>();
+  const above = new Container();
+  const block = (...lines: string[]) => ({ render: () => lines, invalidate() {} });
+  const terminal = { rows: 24 };
+  const ui = {
+    mode: "fullscreen",
+    terminal,
+    requestRender: vi.fn(),
+    children: [block("transcript"), block(), block("working"), above, block("border", "input", "border"), block(), block("footer")],
+  };
+  let widget: Component | undefined;
+  const setWidget = vi.fn((_key: string, factory?: (tui: TUI, theme: Theme) => Component) => {
+    widget = factory?.(ui as unknown as TUI, theme);
+    above.clear();
+    above.addChild(block(""));
+    if (widget) above.addChild(widget);
+  });
+  const ctx = { mode: "tui", cwd: "/repo", sessionManager: {}, ui: { setWidget, notify: vi.fn() } } as unknown as ExtensionContext;
+  registerSubagentWidget({
+    on: (name: string, handler: (event: unknown, ctx: ExtensionContext) => void) => handlers.set(name, handler),
+    getSettings: () => settings,
+  } as unknown as ExtensionAPI);
+  const emit = (type: string, event?: unknown, context = ctx) => handlers.get(type)?.(event, context);
+  emit("session_start");
+  return { emit, ctx, setWidget, ui, terminal, rows: () => widget?.render(80) };
+}
+
+test("mounts above the editor once per concurrent batch and unmounts after the last end", () => {
+  const h = harness();
+  h.emit("tool_execution_start", start("one"));
+  expect(h.setWidget).toHaveBeenCalledWith(WIDGET_KEY, expect.any(Function), { placement: "aboveEditor" });
+  h.emit("tool_execution_start", start("two"));
+  h.emit("tool_execution_end", end("one"));
+  expect(h.setWidget).toHaveBeenCalledTimes(1);
+  expect(h.ui.requestRender).toHaveBeenCalledTimes(2);
+  expect(h.rows()).toEqual([expect.stringContaining("Done"), expect.stringContaining("Starting…")]);
+  h.emit("tool_execution_end", end("two"));
+  expect(h.setWidget).toHaveBeenLastCalledWith(WIDGET_KEY, undefined);
+});
+
+test("the widget follows the configuration loaded at session start", () => {
+  const settings = { subagent: { widget: false } };
+  const h = harness(settings);
+  h.emit("tool_execution_start", start("one"));
+  h.emit("tool_execution_update", update("one", details()));
+  h.emit("tool_execution_end", end("one"));
+  expect(h.setWidget).not.toHaveBeenCalled();
+
+  settings.subagent.widget = true;
+  h.emit("session_start");
+  h.emit("tool_execution_start", start("two"));
+  h.emit("tool_execution_update", update("two", details()));
+  expect(h.rows()).toEqual([expect.stringContaining("Review two · model · Thinking…")]);
+});
+
+test("height limits reserve the existing dock and a transcript row, with no rows in regular mode", () => {
+  const h = harness();
+  for (let index = 0; index < 7; index++) h.emit("tool_execution_start", start(String(index)));
+  expect(h.rows()).toHaveLength(6);
+  expect(h.rows()?.at(-1)).toBe("… +2 more (2 running)");
+  h.terminal.rows = 9;
+  expect(h.rows()).toHaveLength(2);
+  expect(h.rows()?.at(-1)).toBe("… +6 more (6 running)");
+  h.terminal.rows = 8;
+  expect(h.rows()).toHaveLength(1);
+  h.terminal.rows = 7;
+  expect(h.rows()).toEqual([]);
+  h.terminal.rows = 24;
+  h.ui.mode = "regular";
+  expect(h.rows()).toEqual([]);
+  h.ui.mode = "fullscreen";
+  expect(h.rows()).toHaveLength(6);
+});
+
+test.each(["agent_end", "agent_settled", "session_shutdown", "session_start"])("%s clears the current batch", (event) => {
+  const h = harness();
+  h.emit("tool_execution_start", start("one"));
+  h.emit(event);
+  expect(h.rows()).toBeUndefined();
+  h.emit("tool_execution_update", update("one", details()));
+  expect(h.rows()).toBeUndefined();
+});
+
+test("other sessions and non-TUI modes do not change the widget", () => {
+  const h = harness({ subagent: { widget: null } });
+  expect(h.ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("subagent.widget"), "warning");
+  for (const context of [{ ...h.ctx, mode: "print" }, { ...h.ctx, mode: "rpc" }, { ...h.ctx, sessionManager: {} }] as ExtensionContext[]) {
+    h.emit("tool_execution_start", start("other"), context);
+  }
+  expect(h.setWidget).not.toHaveBeenCalled();
+  h.emit("tool_execution_start", start("one"));
+  h.emit("agent_end", undefined, { ...h.ctx, sessionManager: {} } as ExtensionContext);
+  expect(h.rows()?.[0]).toContain("Review one");
+});

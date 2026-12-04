@@ -24,6 +24,15 @@ export function display(text: string): string {
     .replace(/\t/g, "   ");
 }
 
+export function summarizeTask(task: string): string {
+  const firstLine = task.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "Oracle consultation";
+  return firstLine.length > 120 ? `${firstLine.slice(0, 117)}…` : firstLine;
+}
+
+export function shortModelName(model: string): string {
+  return model.slice(model.indexOf("/") + 1);
+}
+
 export function duration(ms: number): string {
   const safeMs = Math.max(0, ms);
   if (safeMs < 1000) return `${Math.round(safeMs)}ms`;
