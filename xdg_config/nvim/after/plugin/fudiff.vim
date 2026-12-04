@@ -9,21 +9,33 @@ if exists('g:loaded_fudiff') || !exists('*FugitiveGitDir')
   finish
 endif
 let g:loaded_fudiff = 1
+let s:sid = expand('<SID>')
 
 function! s:RepoId(dir) abort
   return empty(a:dir) ? '' : resolve(FugitiveCommonDir(a:dir))
 endfunction
 
-function! s:PeerGitDir(peer) abort
+function! s:ParsePeer(peer) abort
   if type(a:peer) != v:t_string || a:peer =~# '[\r\n]'
-    return ''
+    return ['', '']
   endif
   if a:peer =~# '^fugitive://'
     let [object, dir] = fugitive#Parse(a:peer)
-    return object =~# '^\%(\x\{40}\|\x\{64}\|:[0-3]\):.' ? dir : ''
+    if empty(dir)
+      return ['', '']
+    endif
+    if object =~# '^\%(\x\{40}\|\x\{64}\):.'
+      return ['commit', dir]
+    elseif object =~# '^:[0-3]:.'
+      return ['stage', dir]
+    endif
+    return ['', '']
   endif
-  return a:peer =~# '^\%(/\|\a:[/\\]\)' && !isdirectory(a:peer)
-        \ ? FugitiveExtractGitDir(a:peer) : ''
+  if a:peer =~# '^\%(/\|\a:[/\\]\)' && !isdirectory(a:peer)
+    let dir = FugitiveExtractGitDir(a:peer)
+    return empty(dir) ? ['', ''] : ['worktree', dir]
+  endif
+  return ['', '']
 endfunction
 
 function! s:ContextPeer(entry) abort
@@ -32,7 +44,7 @@ function! s:ContextPeer(entry) abort
     return ''
   endif
   let peer = get(diff[0], 'filename', '')
-  return empty(s:PeerGitDir(peer)) ? '' : peer
+  return empty(s:ParsePeer(peer)[1]) ? '' : peer
 endfunction
 
 function! s:ClearStalePeer(item) abort
@@ -42,7 +54,11 @@ function! s:ClearStalePeer(item) abort
   endif
   let cleaned = copy(data)
   call remove(cleaned, 'fugitive_peer')
-  let a:item.user_data = empty(cleaned) ? '' : cleaned
+  if empty(cleaned)
+    call remove(a:item, 'user_data')
+  else
+    let a:item.user_data = cleaned
+  endif
   return 1
 endfunction
 
@@ -97,19 +113,21 @@ function! FugitiveQfDiffTarget() abort
     let data = get(item, 'user_data', {})
     let peer = type(data) == v:t_dict ? get(data, 'fugitive_peer', '') : ''
   endif
-  let peer_dir = s:PeerGitDir(peer)
+  let [peer_kind, peer_dir] = s:ParsePeer(peer)
   if empty(peer_dir)
     return ''
   endif
+  let item_name = bufname(item.bufnr)
   let item_dir = getbufvar(item.bufnr, 'git_dir', '')
   if empty(item_dir)
-    let item_dir = FugitiveExtractGitDir(bufname(item.bufnr))
+    let item_dir = FugitiveExtractGitDir(item_name)
   endif
   if empty(item_dir)
     return ''
   endif
-  let is_stage_peer = peer =~# '^fugitive://.*//[0-3]/'
-  let same_repo = is_stage_peer
+  let item_is_commit = item_name =~# '^fugitive://'
+        \ && fugitive#Parse(item_name)[0] =~# '^\%(\x\{40}\|\x\{64}\):.'
+  let same_repo = peer_kind ==# 'stage' || (peer_kind ==# 'worktree' && !item_is_commit)
         \ ? resolve(item_dir) ==# resolve(peer_dir)
         \ : s:RepoId(item_dir) ==# s:RepoId(peer_dir)
   if !same_repo
@@ -119,7 +137,11 @@ function! FugitiveQfDiffTarget() abort
 endfunction
 
 function! s:QfCommit(items, lnum) abort
-  let name = bufname(get(get(a:items, a:lnum - 1, {}), 'bufnr', -1))
+  let bufnr = get(get(a:items, a:lnum - 1, {}), 'bufnr', 0)
+  if bufnr <= 0
+    return ['', '']
+  endif
+  let name = bufname(bufnr)
   if name !~# '^fugitive://'
     return ['', '']
   endif
@@ -128,8 +150,8 @@ function! s:QfCommit(items, lnum) abort
   return empty(hash) || empty(dir) ? ['', ''] : [hash, dir]
 endfunction
 
-function! s:ReviewBase(commit, ...) abort
-  let prefix = a:0 && !empty(a:1) ? [{'git_dir': a:1}] : []
+function! s:ReviewBase(commit, dir) abort
+  let prefix = [{'git_dir': a:dir}]
   let object = fugitive#Execute(prefix + ['cat-file', 'commit', a:commit])
   if object.exit_status != 0
     return ''
@@ -153,14 +175,18 @@ function! s:CommitUsCmd() abort
     return cmd
   endif
   let base = s:ReviewBase(commit, dir)
-  return empty(base) ? s:RangeError('could not resolve the comparison base') : cmd . base . '..' . commit
+  return empty(base) ? s:RangeError('could not resolve the comparison base', 0) : cmd . base . '..' . commit
 endfunction
 
-function! s:RangeError(message) abort
+function! s:EchoRangeError(message) abort
   echohl WarningMsg
   echomsg 'Us: ' . a:message
   echohl None
-  return ''
+endfunction
+
+function! s:RangeError(message, visual) abort
+  return (a:visual ? "\<Esc>" : '')
+        \ . "\<Cmd>call " . s:sid . 'EchoRangeError(' . string(a:message) . ")\<CR>"
 endfunction
 
 function! s:QfUsCmd(visual) abort
@@ -169,14 +195,14 @@ function! s:QfUsCmd(visual) abort
   let [first, first_dir] = s:QfCommit(items, a:visual ? line('v') : line('.'))
   let [last, last_dir] = a:visual ? s:QfCommit(items, line('.')) : [first, first_dir]
   if empty(first) || empty(last)
-    return a:visual ? s:RangeError('select commits at both ends of the range') : cmd
+    return a:visual ? s:RangeError('select commits at both ends of the range', 1) : cmd
   endif
   let repo = s:RepoId(first_dir)
   if empty(repo) || repo !=# s:RepoId(last_dir)
-    return s:RangeError('selected commits belong to different repositories')
+    return s:RangeError('selected commits belong to different repositories', a:visual)
   endif
   if repo !=# s:RepoId(FugitiveGitDir())
-    return s:RangeError('selected commits do not belong to the active repository')
+    return s:RangeError('selected commits do not belong to the active repository', a:visual)
   endif
   let dir = first_dir
   if first !=# last
@@ -189,14 +215,14 @@ function! s:QfUsCmd(visual) abort
         " Diverged histories: compare the selected endpoints in selection order.
         return cmd . first . '..' . last
       else
-        return s:RangeError('could not determine commit ancestry')
+        return s:RangeError('could not determine commit ancestry', a:visual)
       endif
     elseif forward != 0
-      return s:RangeError('could not determine commit ancestry')
+      return s:RangeError('could not determine commit ancestry', a:visual)
     endif
   endif
   let base = s:ReviewBase(first, dir)
-  return empty(base) ? s:RangeError('could not resolve the comparison base') : cmd . base . '..' . last
+  return empty(base) ? s:RangeError('could not resolve the comparison base', a:visual) : cmd . base . '..' . last
 endfunction
 
 function! s:SetupQfBuffer() abort
@@ -204,6 +230,11 @@ function! s:SetupQfBuffer() abort
   nmap <buffer> US Us
   xnoremap <buffer><expr> Us <SID>QfUsCmd(1)
   xmap <buffer> US Us
+endfunction
+
+function! s:SetupCommitBuffer() abort
+  nnoremap <buffer><expr> Us <SID>CommitUsCmd()
+  nmap <buffer> US Us
 endfunction
 
 function! s:DiffFlag() abort
@@ -215,17 +246,24 @@ function! s:DiffFlag() abort
   let bufs = tabpagebuflist()
   let labels = []
   let revision_dir = ''
+  let revision_is_index = 0
   let worktree_dir = ''
   for i in range(len(bufs))
     if !getwinvar(i + 1, '&diff')
       continue
     endif
     let name = bufname(bufs[i])
-    let rev = matchstr(name, '^fugitive://.*//\zs\%(\x\{40}\|\x\{64}\|0\)\ze/')
     let dir = getbufvar(bufs[i], 'git_dir', '')
-    if !empty(rev)
-      let label = rev ==# '0' ? 'INDEX' : rev[:6]
-      let revision_dir = dir
+    if name =~# '^fugitive://'
+      let [object, parsed_dir] = fugitive#Parse(name)
+      let rev = matchstr(object, '^\%(\x\{40}\|\x\{64}\|:0\)\ze:.')
+      if empty(rev)
+        return ''
+      endif
+      let is_index = rev ==# ':0'
+      let label = is_index ? 'INDEX' : rev[:6]
+      let revision_dir = empty(dir) ? parsed_dir : dir
+      let revision_is_index = is_index
     elseif !empty(name) && name !~# '://' && !empty(dir) && empty(getbufvar(bufs[i], '&buftype'))
       let label = 'WORKTREE'
       let worktree_dir = dir
@@ -234,9 +272,21 @@ function! s:DiffFlag() abort
     endif
     call add(labels, i + 1 == current ? '%#Title#' . label . '%*' : label)
   endfor
-  " A plain file is a worktree side only when paired with a revision from its repo.
-  if len(labels) != 2 || (!empty(worktree_dir) && (empty(revision_dir) || s:RepoId(worktree_dir) !=# s:RepoId(revision_dir)))
+  " A plain file is a worktree side only when paired with a revision from its repo
+  " (and for INDEX, from the exact same worktree git_dir).
+  if len(labels) != 2
     return ''
+  endif
+  if !empty(worktree_dir)
+    if empty(revision_dir)
+      return ''
+    endif
+    let same_side = revision_is_index
+          \ ? resolve(worktree_dir) ==# resolve(revision_dir)
+          \ : s:RepoId(worktree_dir) ==# s:RepoId(revision_dir)
+    if !same_side
+      return ''
+    endif
   endif
   return '[' . join(labels, '->') . ']'
 endfunction
@@ -245,6 +295,6 @@ augroup Fudiff
   autocmd!
   autocmd QuickFixCmdPost cfugitive-difftool,cfugitive-log call <SID>PersistDifftoolPeers()
   autocmd FileType qf call <SID>SetupQfBuffer()
-  autocmd User FugitiveCommit,FugitiveBlob nnoremap <buffer><expr> Us <SID>CommitUsCmd()
-  autocmd User Flags call Hoist('window', '%{%' . expand('<SID>') . 'DiffFlag()%}')
+  autocmd User FugitiveCommit,FugitiveBlob call <SID>SetupCommitBuffer()
+  autocmd User Flags call Hoist('window', '%{%' . s:sid . 'DiffFlag()%}')
 augroup END

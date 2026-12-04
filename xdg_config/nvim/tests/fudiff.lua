@@ -503,13 +503,81 @@ local ok, err = pcall(function()
 	input("VjUs")
 	local mixed_msg = lua("return vim.fn.execute('messages')")
 	assert(mixed_msg:find("different repositories", 1, true), "Mixed-repo Visual Us must warn: " .. mixed_msg)
-	input("<Esc>")
+	assert(lua("return vim.fn.mode()") == "n", "Visual Us range error must exit Visual mode so warning stays visible")
 
 	lua("vim.api.nvim_win_set_cursor(0, { 2, 0 }); vim.cmd('messages clear')")
 	input("Us")
 	local inactive_msg = lua("return vim.fn.execute('messages')")
 	assert(inactive_msg:find("active repository", 1, true), "Inactive-repo qf Us must warn: " .. inactive_msg)
 	lua("vim.cmd('cclose')")
+
+	-- Cross-worktree INDEX <-> WORKTREE must be rejected by both FugitiveQfDiffTarget and DiffFlag.
+	lua([[
+		local work, wt = ...
+		local wt_stage = "fugitive://" .. work .. "/.git/worktrees/worktree-side//0/added_later.txt"
+		local main_stage = "fugitive://" .. work .. "/.git//0/added_later.txt"
+		local wt_file = wt .. "/added_later.txt"
+		local main_file = work .. "/added_later.txt"
+
+		-- Reverse direction: wt stage item + main worktree peer.
+		vim.cmd.edit(wt_stage)
+		vim.fn.setqflist({}, " ", {
+			items = { { filename = wt_stage, lnum = 1, valid = 1, user_data = { fugitive_peer = main_file } } },
+		})
+		vim.cmd("cfirst")
+		assert(vim.fn.FugitiveQfDiffTarget() == "", "wt stage item must reject main worktree peer")
+
+		-- Forward direction: wt worktree item + main stage peer.
+		vim.cmd.edit(wt_file)
+		vim.fn.setqflist({}, " ", {
+			items = { { filename = wt_file, lnum = 1, valid = 1, user_data = { fugitive_peer = main_stage } } },
+		})
+		vim.cmd("cfirst")
+		assert(vim.fn.FugitiveQfDiffTarget() == "", "wt worktree item must reject main stage peer")
+
+		-- DiffFlag must not label wt INDEX paired with main WORKTREE.
+		vim.cmd("tabnew")
+		vim.cmd.edit(wt_stage)
+		vim.cmd("diffthis")
+		vim.cmd("rightbelow vnew")
+		vim.cmd.edit(main_file)
+		vim.cmd("diffthis")
+	]], work, wt)
+	local sl_cross_wt = eval_statusline().str
+	assert(not sl_cross_wt:find("INDEX", 1, true), "Cross-worktree INDEX/WORKTREE must not render DiffFlag: " .. sl_cross_wt)
+	lua("vim.cmd('tabclose!')")
+
+	-- Non-file quickfix items (bufnr == 0) must not read the alternate buffer (#) when opened from a FugitiveCommit.
+	lua([[
+		local c5 = ...
+		vim.cmd("Gedit " .. c5)
+		assert(vim.fn.maparg("US", "n", false, true).buffer == 1, "FugitiveCommit must define buffer-local US")
+		vim.fn.setqflist({}, " ", { items = { { text = "header line without file" }, { text = "second non-file line" } } })
+		vim.cmd("copen")
+		vim.api.nvim_win_set_cursor(0, { 1, 0 })
+		vim.cmd("messages clear")
+	]], c5_sha)
+	input("Us")
+	assert(
+		lua("return vim.fn.getcmdline()") == "G difftool --name-status ",
+		"Normal Us on bufnr==0 line must fall back to empty difftool cmdline instead of alternate buffer"
+	)
+	input("<Esc>")
+	input("VjUs")
+	local nonfile_msg = lua("return vim.fn.execute('messages')")
+	assert(nonfile_msg:find("select commits at both ends", 1, true), "Visual Us on bufnr==0 lines must warn: " .. nonfile_msg)
+	assert(lua("return vim.fn.mode()") == "n", "Visual Us on non-file lines must exit Visual mode")
+	lua("vim.cmd('cclose')")
+
+	-- 0Gclog peer persistence via cfugitive-log must survive :Cfilter and auto-open via Ud.
+	lua("vim.cmd.edit(vim.fn.fnameescape(...)); vim.cmd('0Gclog'); vim.cmd('Cfilter /edit special/'); vim.cmd('cfirst')", work .. "/" .. special_rel)
+	input("Ud")
+	local log_wins = diff_wins()
+	assert(#log_wins == 2, "Expected 2 diff windows after Ud on filtered 0Gclog, got " .. vim.inspect(log_wins))
+	local special_uri_rel = special_rel:gsub("%%", "%%25")
+	assert(log_wins[1]:find(c4_sha .. "/" .. special_uri_rel, 1, true), "0Gclog filtered peer must be parent commit c4: " .. log_wins[1])
+	assert(log_wins[2]:find(c5_sha .. "/" .. special_uri_rel, 1, true), "0Gclog filtered target must be commit c5: " .. log_wins[2])
+	input("Uq")
 
 	-- 15. Missing, malformed, cross-repo, and stale peer metadata handling.
 	lua([[
@@ -554,8 +622,8 @@ local ok, err = pcall(function()
 		assert(vim.fn.FugitiveQfDiffTarget() == "", "Context length mismatch must reject stale peer")
 		vim.cmd("doautocmd QuickFixCmdPost cfugitive-difftool")
 		local cleared = vim.fn.getqflist({ items = 1 }).items[1]
-		assert(type(cleared.user_data) ~= "table" or cleared.user_data.fugitive_peer == nil,
-			"PersistDifftoolPeers must clear stale peer on context length mismatch")
+		assert(cleared.user_data == nil,
+			"PersistDifftoolPeers must remove empty user_data on context length mismatch, got: " .. vim.inspect(cleared.user_data))
 	]], work, other, c4_sha, c5_sha, other_c1, special_rel)
 end)
 
