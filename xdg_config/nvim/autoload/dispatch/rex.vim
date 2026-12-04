@@ -41,16 +41,24 @@ function! dispatch#rex#handle(request) abort
     call filter(s:waiting, '!filereadable(v:key . ".complete")')
     let s:waiting[a:request.file] = a:request
   elseif !dispatch#has_callback()
-    call timer_start(100, function('s:poll', [a:request]), {'repeat': -1})
+    call timer_start(1000, function('s:poll', [a:request]), {'repeat': -1})
   endif
   return 1
 endfunction
 
 function! s:poll(request, timer) abort
-  if filereadable(a:request.file . '.complete')
+  if get(a:request, 'aborted', 0) || dispatch#completed(a:request.id)
     call timer_stop(a:timer)
-    call dispatch#complete(a:request)
+    return
   endif
+  if !filereadable(a:request.file . '.complete')
+    let blocks = systemlist('rex --autostart=false --timeout=500ms block ls --all --quiet --short=false')
+    if v:shell_error || index(blocks, a:request.rex_block) >= 0
+      return
+    endif
+  endif
+  call timer_stop(a:timer)
+  call dispatch#complete(a:request)
 endfunction
 
 function! dispatch#rex#activate(pid) abort

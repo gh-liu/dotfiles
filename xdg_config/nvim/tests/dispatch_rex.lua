@@ -70,6 +70,14 @@ local ok, err = xpcall(function()
 	vim.g.dispatch_fifo_callback = 0
 	vim.cmd("Dispatch! -- printf 'without callback\\n'; sh -c 'exit 4'")
 	assert(complete(request()) == "4")
+
+	local timers_before = vim.fn.timer_info()
+	vim.cmd("Dispatch! -- sleep 30")
+	local closed = request()
+	assert(#vim.fn.timer_info() == #timers_before + 1, "Expected a polling timer")
+	rex({ "block", "close", closed.rex_block })
+	assert(complete(closed) == "-1", "Closing a Rex pane must complete the dispatch")
+	assert(#vim.fn.timer_info() == #timers_before, "Closing a Rex pane must stop the polling timer")
 	vim.g.dispatch_fifo_callback = 1
 
 	vim.cmd("Dispatch! -- sleep 5")
