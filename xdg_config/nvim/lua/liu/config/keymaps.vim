@@ -135,7 +135,7 @@ noremap z? <cmd> setlocal foldenable?
 nnoremap g: :lua =
 
 " jump to context
-noremap cO m' <cmd> call search("\\v^[[:alpha:]$_]", "b", 1, 100) <cr>
+nnoremap cO m'<cmd>call search('\v^[[:alpha:]$_]', 'b', 1, 100)<cr>
 
 nnoremap <silent> yA
   \ :execute index(argv(), bufname('%')) >= 0 ?
