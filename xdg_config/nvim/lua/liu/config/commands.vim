@@ -1,5 +1,10 @@
-command! -nargs=+ -bang -complete=command R if !<bang>0 | wincmd n | endif
-    \ | call execute(printf("put=execute('%s')", substitute(escape(<q-args>, '"'), "'", "''", 'g')))
+function! s:RunCmd(bang, cmd) abort
+    if !a:bang
+        new
+    endif
+    put =execute(a:cmd)
+endfunction
+command! -nargs=+ -bang -complete=command R call s:RunCmd(<bang>0, <q-args>)
 
 " execute last command and insert output into current buffer
 inoremap <c-r>R <c-o>:<up><home>R! <cr>
