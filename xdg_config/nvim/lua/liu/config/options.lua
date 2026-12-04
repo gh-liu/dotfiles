@@ -141,8 +141,8 @@ set wildoptions+=fuzzy
 -- Path stuff {{{
 -- =============================================================================
 vim.cmd([[
-" DWIM 'includeexpr': make gf work on filenames like "a/…" (in diffs, etc.).
-set includeexpr=substitute(v:fname,'^[^\/]*/','','')
+" DWIM 'includeexpr': make gf work on git diff prefixes ("a/…", "b/…").
+set includeexpr=substitute(v:fname,'^[ab]/','','')
 ]])
 -- =============================================================================
 -- }}}
