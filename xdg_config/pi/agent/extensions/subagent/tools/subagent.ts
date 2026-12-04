@@ -68,7 +68,7 @@ export function runSubagent(
 export const subagent = defineTool({
   name: "subagent",
   label: "Subagent",
-  description: `Delegate one bounded task to a fresh isolated agent when context isolation outweighs handoff overhead, or when requested; otherwise work directly or use codemode. The child sees no prior conversation and must never bypass user approvals. Use readOnly for inspection/planning without write/edit/bash, and cwd for another directory/worktree (writable changes persist on cancellation). Read ${readmePath} before delegating for tools, trust, model/thinking, and handoff limits.`,
+  description: `Delegate one bounded task to a fresh isolated agent when context isolation outweighs handoff overhead, or when requested; otherwise work directly or use codemode. The child sees no prior conversation, writable edits persist on cancellation, and it must never bypass user approvals. Read ${readmePath} before delegating for delegation criteria, brief writing, runtime tools/trust, and handoff limits.`,
   promptSnippet: "Delegate a bounded task to an isolated agent context (optional read-only mode or custom cwd).",
   exposure: "model-only",
   executionMode: "parallel",

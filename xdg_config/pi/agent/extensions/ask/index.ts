@@ -65,7 +65,7 @@ export const askQuestion = defineTool({
   promptGuidelines: [
     "Before calling ask_question on non-trivial trade-offs where the best option is not obvious, score candidate options with an available classifier (decision) model via codemode to rank choices and mark `(Recommended) `; skip classifier scoring for pure personal preferences or when no classifier is available.",
   ],
-  description: `Ask the user 1-5 structured multiple-choice questions in Pi's inline TUI when clarifying requirements, scope, or trade-offs instead of asking a long plain-text questionnaire; ask trivial yes/no questions in plain text. Read ${readmePath} before first use for option formatting and return semantics.`,
+  description: `Ask the user 1-5 structured multiple-choice questions in Pi's inline TUI when clarifying requirements, scope, or trade-offs instead of asking a long plain-text questionnaire; ask trivial yes/no questions in plain text. Read ${readmePath} before first use for return semantics and cancellation handling.`,
   parameters: AskQuestionParamsSchema,
 
   async execute(_toolCallId, params: AskQuestionParams, signal, _onUpdate, ctx) {

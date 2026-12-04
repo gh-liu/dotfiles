@@ -126,7 +126,11 @@ Boundary: <Unconditional side-effect and authority boundary.>
 
 ### 编写约束
 
-- **工具 `description` 参考 skill 描述编写（渐进式披露）**：常驻给模型的 `description` 只保留路由所需的三类信息——**做什么**、**何时使用（以及替代什么默认做法）**、**完整文档路径（如本扩展 `README.md` / 类型声明）**。不要把详细 API、样式约定、边界限制堆进常驻描述，而是在描述中提示模型首次调用前按需 `read` 文档。
+- **渐进式披露模式（Tool Companion Doc vs. Skill）**：Tool `README.md` 与 L2 Skill 同属“常驻短路由 + 按需 `read` 正文”机制，按**有无宿主 Tool**分落点——绑定专属 Tool 的随工具放同目录 `README.md`（1 对 1 路由、不占 `<skills>` 槽位、随工具同生共死）；无专属 Tool 的跨工具方法论或外部 CLI 放 L2 Skill。
+- **Tool 三层内容分工（不复述、不脱节）**：
+  - **`parameters` / `outputSchema`（常驻硬契约）**：字段类型、枚举、必填、默认值与一句话说明；`README.md` 中不再抄写参数表或枚举清单。
+  - **Tool `description`（常驻路由层）**：只写**做什么**、**何时使用（以及替代什么）**、以及**指向同目录 `README.md` 的精确主题清单**；`description` 中承诺的每一项主题必须在 `README.md` 中有对应正文。
+  - **同目录 `README.md`（按需正文层）**：只写 schema 表达不了的两类信息——① **运行时硬边界**（偏 `tactic`：截断上限、信任继承、并发/无续聊、特殊回退/报错语义、外部配置格式）；② **仅绑定该工具的调用判断**（工具级 `practice`：何时调 vs 不调、高质量输入写法与反例）。不混入跨工具通用方法论（归 L2 Skill）或纯人类/UI 实现细节（按键表、折叠行数、测试命令）。
 - **`exposure` 按发现性选择**：
   - 需要模型主动感知并优先选用的工具使用 `exposure: "direct"`（配合简短 `promptSnippet` 进入 `<tools>` 列表），通过精简描述控制常驻 token，而不是靠 `deferred` 隐藏；
   - `exposure: "deferred"` 不会出现在顶层工具列表或 `codemode` 描述中，只有模型主动发起 `tool_search` / `searchTools()` 时才能加载，仅适合低频或在系统提示/工作流中已显式引导检索的工具；
