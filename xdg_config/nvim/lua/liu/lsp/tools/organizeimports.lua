@@ -1,5 +1,28 @@
 local M = {}
 
+local function run_command(client, bufnr, command)
+	if client.commands[command.command] or vim.lsp.commands[command.command] then
+		client:exec_cmd(command, { bufnr = bufnr })
+		return
+	end
+
+	local provider = client.server_capabilities.executeCommandProvider
+	if type(provider) ~= "table" or not vim.list_contains(provider.commands or {}, command.command) then
+		return
+	end
+
+	local response, err = client:request_sync("workspace/executeCommand", {
+		command = command.command,
+		arguments = command.arguments,
+	}, 1000, bufnr)
+	if not response or response.err then
+		local message = response and response.err.message or err
+		vim.notify(
+			("%s: %s failed: %s"):format(client.name, command.command, message or "unknown error"),
+			vim.log.levels.WARN
+		)
+	end
+end
 
 ---@param client vim.lsp.Client
 ---@param bufnr integer
@@ -40,11 +63,25 @@ local apply_code_actions = function(client, bufnr, only, opts)
 			end
 		end
 
+		if type(action.command) == "string" then
+			run_command(client, bufnr, action)
+			goto continue
+		end
+		if action.disabled then
+			goto continue
+		end
+		if not action.edit and client:supports_method("codeAction/resolve", bufnr) then
+			local resolved = client:request_sync("codeAction/resolve", action, 1000, bufnr)
+			if resolved and resolved.result then
+				action = resolved.result
+			end
+		end
+
 		if action.edit then
 			vim.lsp.util.apply_workspace_edit(action.edit, client.offset_encoding)
 		end
 		if action.command then
-			client:exec_cmd(action.command, { bufnr = bufnr })
+			run_command(client, bufnr, action.command)
 		end
 
 		::continue::
