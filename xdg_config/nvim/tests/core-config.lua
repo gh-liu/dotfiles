@@ -4,7 +4,13 @@ local api = vim.api
 vim.g.mapleader = " "
 vim.g.maplocalleader = " "
 local repo_root = assert(vim.uv.fs_realpath(vim.fn.getcwd()))
-local cfg_root = repo_root .. "/xdg_config/nvim/lua/liu/config"
+local nvim_root = repo_root .. "/xdg_config/nvim"
+local cfg_root = nvim_root .. "/lua/liu/config"
+
+vim.cmd.source(nvim_root .. "/filetype.lua")
+assert(vim.filetype.match({ filename = "/project/.vscode/settings.json" }) == "jsonc")
+-- Neovim anchors custom patterns and separately recognizes known backup extensions.
+assert(vim.filetype.match({ filename = "/project/.vscode/settings.json.unknown_suffix" }) ~= "jsonc")
 
 local tmp = vim.fn.tempname()
 vim.fn.mkdir(tmp, "p")
