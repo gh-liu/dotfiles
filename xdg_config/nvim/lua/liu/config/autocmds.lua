@@ -35,14 +35,6 @@ local liu_augroup = function(group_name)
 end
 
 local focus_group = liu_augroup("focus")
-autocmd("FocusGained", {
-	group = focus_group,
-	callback = function()
-		if vim.bo.buftype == "" then
-			vim.cmd.checktime()
-		end
-	end,
-})
 autocmd("FocusLost", {
 	desc = "Auto-save modified buffers without triggering autoformat",
 	group = focus_group,
@@ -50,18 +42,18 @@ autocmd("FocusLost", {
 		local confirm = vim.go.confirm
 		vim.g._liu_autosave = true
 		vim.go.confirm = false
-		pcall(vim.cmd, "silent! wall")
+		pcall(vim.cmd, "silent! lockmarks wall")
 		vim.go.confirm = confirm
 		vim.g._liu_autosave = nil
 	end,
 })
-autocmd({ "FocusLost", "BufHidden" }, {
+autocmd("BufHidden", {
 	desc = "Auto-update readable buffers without triggering autoformat",
 	group = focus_group,
 	callback = function()
 		if vim.bo.buftype == "" and vim.fn.filereadable(vim.fn.expand("%:p")) == 1 then
 			vim.g._liu_autosave = true
-			pcall(vim.cmd, "silent lockmarks update ++p")
+			pcall(vim.cmd, "silent lockmarks update")
 			vim.g._liu_autosave = nil
 		end
 	end,
