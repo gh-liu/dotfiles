@@ -16,6 +16,24 @@ local directory = vim.fn.tempname() .. " space's"
 vim.fn.mkdir(directory, "p")
 directory = assert(vim.uv.fs_realpath(directory))
 local blocks = {}
+local old_path = vim.env.PATH
+local real_rex = vim.fn.exepath("rex")
+local shim_dir = directory .. "/bin"
+local launcher_log = directory .. "/launcher-path"
+vim.fn.mkdir(shim_dir, "p")
+vim.fn.writefile({
+	"#!/bin/sh",
+	[[if [ "${2:-}" = run ]; then]],
+	[[  for arg in "$@"; do]],
+	[[    case "$arg" in DISPATCH_REX_TEST=*) echo 'Environment leaked into Rex argv' >&2; exit 1;; esac]],
+	[[    launcher=$arg]],
+	[[  done]],
+	[[  printf '%s\n' "$launcher" > ]] .. vim.fn.shellescape(launcher_log),
+	"fi",
+	"exec " .. vim.fn.shellescape(real_rex) .. [[ "$@"]],
+}, shim_dir .. "/rex")
+vim.fn.setfperm(shim_dir .. "/rex", "rwx------")
+vim.env.PATH = shim_dir .. ":" .. old_path
 local function rex(args)
 	local result = vim.system(vim.list_extend({ "rex", "--autostart=false" }, args), { text = true }):wait()
 	assert(result.code == 0, result.stderr)
@@ -55,6 +73,9 @@ local ok, err = xpcall(function()
 	local failed = request()
 	assert(focused_block() == anchor, "Dispatch must preserve editor focus")
 	assert(complete(failed) == "7")
+	local launcher = vim.fn.readfile(launcher_log)[1]
+	assert(vim.endswith(launcher, "/launch.sh"))
+	assert(not vim.uv.fs_stat(vim.fs.dirname(launcher)), "Rex launcher directory should be removed after startup")
 	local output = vim.fn.readfile(failed.file)
 	assert(vim.tbl_contains(output, directory), vim.inspect(output))
 	assert(vim.tbl_contains(output, failed.rex_block), "Child must receive its own Rex block ID")
@@ -112,6 +133,7 @@ local ok, err = xpcall(function()
 end, debug.traceback)
 
 vim.env.REX_BLOCK = anchor
+vim.env.PATH = old_path
 for _, block in ipairs(blocks) do
 	vim.system({ "rex", "--autostart=false", "block", "close", block }):wait()
 end

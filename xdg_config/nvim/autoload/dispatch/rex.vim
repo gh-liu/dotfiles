@@ -7,6 +7,26 @@ let g:autoloaded_dispatch_rex = 1
 
 let s:waiting = {}
 
+function! s:shquote(value) abort
+  return "'" . join(split(a:value, "'", 1), "'\"'\"'") . "'"
+endfunction
+
+function! s:write_launcher(directory, script) abort
+  let launcher = a:directory . '/launch.sh'
+  " The launcher removes its private copy before starting the dispatch shell.
+  let lines = ['set -e', '/bin/rm -f -- "$0"', '/bin/rmdir -- "${0%/*}"']
+  for [name, value] in items(environ())
+    if name =~# '^[A-Za-z_][A-Za-z0-9_]*$' && name !~# '^REX_'
+      call extend(lines, split('export ' . name . '=' . s:shquote(value), "\n", 1))
+    endif
+  endfor
+  call extend(lines, split('exec ' . s:shquote(&shell) . ' ' . &shellcmdflag . ' ' . s:shquote(a:script), "\n", 1))
+  if writefile(lines, launcher) != 0
+    throw 'Rex dispatch: could not write launcher'
+  endif
+  return launcher
+endfunction
+
 function! dispatch#rex#handle(request) abort
   if empty($REX_BLOCK) || !executable('rex')
     return 0
@@ -19,18 +39,27 @@ function! dispatch#rex#handle(request) abort
     return 0
   endif
 
-  " Preserve the editor's environment, but let Rex supply the new pane's identity.
-  let environment = map(filter(items(environ()), 'v:val[0] !~# "^REX_"'),
-        \ 'shellescape(v:val[0] . "=" . v:val[1])')
-  let command = 'env ' . join(environment, ' ') . ' ' . shellescape(&shell)
-        \ . ' ' . &shellcmdflag . ' ' . shellescape(script)
-  let output = system('rex --autostart=false run --json --split=below'
-        \ . ' --block ' . shellescape($REX_BLOCK)
-        \ . ' --cwd ' . shellescape(a:request.directory)
-        \ . ' --label ' . shellescape(a:request.title)
-        \ . (a:request.action ==# 'make' || a:request.background ? ' --focus=false' : '')
-        \ . ' --shell=none -- ' . command)
-  if v:shell_error
+  " Pass a pathname to Rex so editor environment values stay out of argv.
+  let directory = tempname()
+  if !mkdir(directory, '', 0700)
+    return 0
+  endif
+  let failed = 1
+  try
+    let launcher = s:write_launcher(directory, script)
+    let output = system('rex --autostart=false run --json --split=below'
+          \ . ' --block ' . shellescape($REX_BLOCK)
+          \ . ' --cwd ' . shellescape(a:request.directory)
+          \ . ' --label ' . shellescape(a:request.title)
+          \ . (a:request.action ==# 'make' || a:request.background ? ' --focus=false' : '')
+          \ . ' --shell=none -- /bin/sh ' . shellescape(launcher))
+    let failed = v:shell_error
+  finally
+    if failed
+      call delete(directory, 'rf')
+    endif
+  endtry
+  if failed
     echohl WarningMsg
     echomsg 'Rex dispatch failed: ' . trim(output)
     echohl None
