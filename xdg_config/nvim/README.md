@@ -73,14 +73,13 @@ nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/mini-files-bookmarks.lu
 ## vimscript or lua
 
 总方针：
-- **默认用 Lua**
+- **按宿主插件对齐**：Lua 插件用 Lua 扩展，Vim 插件用 Vimscript 扩展
+- **独立配置/内置扩展默认用 Lua**
 - 遇到"更像`命令`语言的`纯声明`片段"，允许保留 Vimscript（或 `vim.cmd[[...]]`）
 
 具体：
-- 有逻辑/分支/循环：用 Lua
-- 要回调/闭包（LSP attach 等）：用 Lua
-- 要复用/抽象/拆模块：用 Lua
-- 使用的插件文档只给 `Vimscript`/只认 `g:` 变量：优先 `Vimscript`（先跑通再 Lua 化）
+- 扩展 Vim 插件（如 `vim-fugitive`、`vim-dispatch`）：用 `Vimscript`
+- 扩展 Lua 插件（如 `mini.files`）或编写独立模块/回调/闭包（LSP attach 等）：用 Lua
 - 纯声明、短且稳定、无需复用（`:set`/`:hi`/简单 `:autocmd`）：用 `Vimscript`/`vim.cmd`
 
 ## How I Use Fold
