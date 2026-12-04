@@ -1,16 +1,16 @@
 " save/quit {{{
-noremap <c-q> <cmd>quit<CR>
-noremap <leader>q <cmd>quit<CR>
-noremap <leader>Q <cmd>qall!<CR>
+nnoremap <c-q> <cmd>quit<CR>
+nnoremap <leader>q <cmd>quit<CR>
+nnoremap <leader>Q <cmd>qall!<CR>
 
-noremap <leader>w <cmd>write<cr>
-noremap <leader>W <cmd>wall<cr>
+nnoremap <leader>w <cmd>write<cr>
+nnoremap <leader>W <cmd>wall<cr>
 
 cabbr <expr> W (getcmdtype() is# ':' && getcmdline() is# 'W') ? 'w' : 'W'
 cabbr <expr> Q (getcmdtype() is# ':' && getcmdline() is# 'Q') ? 'q' : 'Q'
 " }}}
 " navigation {{{
-" do not need `zv` cause option `foldopen` contain serach
+" do not need `zv` cause option `foldopen` contain search
 nnoremap <expr> n 'Nn'[v:searchforward]..'zzzv'
 nnoremap <expr> N 'nN'[v:searchforward]..'zzzv'
 
@@ -20,27 +20,18 @@ nnoremap H Hzz
 nnoremap <c-d> <c-d>zz
 nnoremap <c-u> <c-u>zz
 
-"nnoremap g, g,zvzz
-"nnoremap g; g;zvzz
-"nmap g<C-o> g;
-"nmap g<C-i> g,
-
-"nnoremap gf gfzv
-"nnoremap gF gFzv
-
-nmap j gj
-nmap k gk
+nnoremap <expr> j v:count == 0 ? 'gj' : 'j'
+nnoremap <expr> k v:count == 0 ? 'gk' : 'k'
 " }}}
 " yank/delete {{{
 " :h Y-default
 xnoremap Y <ESC>y$gv
-" copy entire file contents (to gui-clipboard if available)
-nnoremap <silent> yY :let b:_winview=winsaveview() <bar> exe 'keepjumps keepmarks norm ggVG"+y' <bar> call winrestview(b:_winview) <cr>
-
-nnoremap <silent> dD :exe 'keepjumps keepmarks norm ggVG"+d' <cr>
+" copy / delete entire file contents (to gui-clipboard if available)
+nnoremap <silent> yY <Cmd>%yank +<CR>
+nnoremap <silent> dD <Cmd>%delete +<CR>
 
 " delete the selection
-snoremap <bs>  <C-o>"_s
+snoremap <bs> <C-o>"_s
 
 " keep the old content
 xnoremap p P
@@ -57,22 +48,20 @@ xnoremap <expr> I (mode()=~#'[vV]'?'<C-v>^o^I':'I')
 xnoremap <expr> A (mode()=~#'[vV]'?'<C-v>0o$A':'A')
 
 nnoremap gq? <Cmd>set formatprg? formatexpr?<CR>
-" Format whole buffer with formatprg without changing cursor position
-nnoremap <silent> gq= :let b:_winview=winsaveview() <bar> exe 'keepjumps keepmarks norm ggVGgq' <bar> call winrestview(b:_winview) <cr>
-
-" select last inserted text.
-"nnoremap gV `[v`]
+" Format whole buffer with formatprg/formatexpr without changing cursor position
+function! s:FormatBuffer() abort
+  let view = winsaveview()
+  keepjumps keepmarks silent normal! gggqG
+  call winrestview(view)
+endfunction
+nnoremap <silent> gq= <Cmd>call <SID>FormatBuffer()<CR>
 
 " press . to repeat the last change
 nnoremap gs mr<Cmd>let @/ = '\V\<' . escape(expand('<cword>'), '/\') . '\>'<CR>cgn
 xnoremap gs mr"sy<Cmd>let @/ = '\V' . substitute(escape(@s, '/\'), '\n', '\\n', 'g')<CR>cgn
-
 " }}}
 " tab/win/buffer {{{
 " switch to alternate buffer
-"nnoremap <bs> <c-^>
-"nnoremap <leader>bb <c-^>
-"nnoremap <leader><tab> <c-^>
 nnoremap z<leader> <c-^>
 
 nnoremap <c-w>O <cmd>tabonly<cr>
@@ -159,7 +148,7 @@ nnoremap <expr> zC printf('<cmd>silent! execute "normal! zC%szz"<cr>', repeat('z
 nnoremap <expr> zN v:count > 0 ? printf('<Cmd>setlocal foldenable foldlevel=%d<CR>', v:count-1) : '<Cmd>setlocal foldenable<CR>'
 " zm: If foldenable is off, open all folds first, then fold more
 nnoremap <expr> zm (!&foldenable ? 'zR' : '') . v:count1 . 'zm'
-noremap z? <cmd> setlocal foldenable?
+nnoremap z? <cmd> setlocal foldenable?
 \ <bar> setlocal foldlevel?
 \ <bar> setlocal foldmethod?
 \ <bar> setlocal foldexpr?
@@ -168,8 +157,6 @@ noremap z? <cmd> setlocal foldenable?
 \ <cr>
 " }}}
 " misc {{{
-nnoremap g: :lua =
-
 " jump to context
 nnoremap cO m'<cmd>call search('\v^[[:alpha:]$_]', 'b', 1, 100)<cr>
 
@@ -186,20 +173,18 @@ function! s:ToggleArg() abort
 endfunction
 nnoremap <silent> yA <Cmd>call <SID>ToggleArg()<CR>
 
-noremap <leader>m <cmd>message<cr>
+nnoremap <leader>m <cmd>message<cr>
 
 if has("nvim")
-	noremap <expr> zI "<Cmd>" .. (v:count ? "InspectTree" : "Inspect") .. "<CR>"
-end
+  nnoremap g: :lua =
+  nnoremap <expr> zI "<Cmd>" .. (v:count ? "InspectTree" : "Inspect") .. "<CR>"
+endif
 " }}}
 " split {{{
 " _opt-in_ to sloppy-search https://github.com/neovim/neovim/issues/3209#issuecomment-133183790
 nnoremap \e :edit **/
 nnoremap \s :split **/
 nnoremap \v :vsplit **/
-"nnoremap \E :e <C-R>=expand("%:p:h") . "/**" <CR>
-"nnoremap \S :split <C-R>=expand("%:p:h") . "/**" <CR>
-"nnoremap \V :vsplit <C-R>=expand("%:p:h") . "/**" <CR>
 
 cabbr <expr> E (getcmdtype() is# ':' && getcmdline() is# 'E') ? 'e' : 'E'
 " }}}
@@ -213,19 +198,11 @@ nnoremap <silent> *  ms:<c-u>let @/='\V\<'.escape(expand('<cword>'), '/\').'\>'<
 nnoremap <silent> g* ms:<c-u>let @/='\V'.escape(expand('<cword>'), '/\')<bar>call histadd('/',@/)<bar>set hlsearch<cr>
 
 " search current buffer and open results in loclist
-"nnoremap \c   ms:<c-u>lvimgrep // % <bar> lw<s-left><s-left><s-left><s-left><right>
-nnoremap \c   ms:<c-u>lgrep  % <bar> lw<s-left><s-left><s-left><s-left>
+nnoremap \c ms:<c-u>lgrep  % <bar> lw<s-left><s-left><s-left><s-left>
 
-" search all files and open results in quickfix
-"nnoremap \C mS:<c-u>noau vimgrep /\v\C/j **/*<s-left><left><left><left>
-
-" Hit space to match multiline whitespace.
-"cnoremap <expr> <Space> getcmdtype() =~ '[/?]' ? '\_s\+' : ' '
-" fix cause abbr not expand
+" Hit alt-space to match multiline whitespace (avoid breaking cmdline abbr on <Space>).
 cnoremap <expr> <A-Space> getcmdtype() =~ '[/?]' ? '\_s\+' : ' '
 
-" /<BS>: Inverse search (line NOT containing pattern).
-"cnoremap <expr> <BS> (getcmdtype() =~ '[/?]' && getcmdline() == '') ? '\v^(()@!.)*$<Left><Left><Left><Left><Left><Left><Left>' : '<BS>'
 " //: "Search within visual selection".
 cnoremap <expr> / (getcmdtype() =~ '[/?]' && getcmdline() == '') ? "\<C-c>\<Esc>/\\%V" : '/'
 " }}}
