@@ -2,21 +2,8 @@ vim.cmd([[
 nnoremap `\ <cmd> vsplit <bar> term <cr>
 nnoremap `- <cmd> bo split  <bar> term <cr>
 
-augroup liu.term
-  autocmd!
-  autocmd TermOpen * startinsert
-  "autocmd TermOpen * setlocal stl=%f
-  autocmd TermOpen * setlocal statusline=%{b:term_title}
-  "autocmd TermOpen * noremap <buffer> dq <cmd>bd!<cr>
-
-  autocmd BufEnter,TermOpen * if &buftype ==# 'terminal' && &laststatus != 0 | let g:laststatus_save = &laststatus | set laststatus=0 | endif
-  autocmd BufLeave * if &buftype ==# 'terminal' && exists('g:laststatus_save') | let &laststatus = g:laststatus_save | endif
-augroup END
-
 tnoremap jk <C-\><C-n>
 tnoremap <esc> <C-\><C-n>
-"tnoremap <C-g> <C-\><C-n>
-"tnoremap <C-w> <C-\><C-n><C-w>
 tnoremap <C-p> <Up>
 tnoremap <C-n> <Down>
 tnoremap <C-f> <Right>
@@ -25,6 +12,40 @@ tnoremap <C-a> <Home>
 tnoremap <C-e> <End>
 tnoremap <C-q> <C-\><C-n>:quit<cr>
 ]])
+
+local aug_term = vim.api.nvim_create_augroup("liu.term", { clear = true })
+local function is_current_terminal(buf)
+	return vim.api.nvim_get_current_buf() == buf
+		and vim.fn.win_gettype() ~= "autocmd"
+		and vim.bo[buf].buftype == "terminal"
+end
+
+vim.api.nvim_create_autocmd({ "BufEnter", "TermOpen" }, {
+	group = aug_term,
+	callback = function(ev)
+		if not is_current_terminal(ev.buf) then
+			return
+		end
+		if ev.event == "TermOpen" then
+			vim.wo[0][0].statusline = "%{get(b:,'term_title','')}"
+			vim.wo[0][0].signcolumn = "auto"
+			vim.cmd.startinsert()
+		end
+		if vim.o.laststatus ~= 0 then
+			vim.g.laststatus_save = vim.o.laststatus
+			vim.o.laststatus = 0
+		end
+	end,
+})
+vim.api.nvim_create_autocmd("BufLeave", {
+	group = aug_term,
+	callback = function(ev)
+		if is_current_terminal(ev.buf) and vim.g.laststatus_save ~= nil then
+			vim.o.laststatus = vim.g.laststatus_save
+			vim.g.laststatus_save = nil
+		end
+	end,
+})
 
 local aug_term = vim.api.nvim_create_augroup("liu.term.osc", { clear = true })
 vim.api.nvim_create_autocmd({ "TermRequest" }, {
@@ -49,7 +70,6 @@ vim.api.nvim_create_autocmd({ "TermRequest" }, {
 
 local ns_term_prompt = vim.api.nvim_create_namespace("liu.term.prompt")
 local aug_term_prompt = vim.api.nvim_create_augroup("liu.term.prompt", { clear = true })
-vim.api.nvim_create_autocmd("TermOpen", { command = "setlocal signcolumn=auto" })
 vim.api.nvim_create_autocmd({ "TermRequest" }, {
 	group = aug_term_prompt,
 	callback = function(ev)
