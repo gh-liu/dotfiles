@@ -356,40 +356,6 @@ local function handle_ordered_newline(buf, row, prev, state)
 	return true
 end
 
----@param buf integer
----@param row integer
----@param line string
----@param prev string|nil
----@return boolean handled
-local function adjust_ordered_on_edit(buf, row, line, prev)
-	local cur_indent, cur_num, cur_delim = parse_ordered(line)
-	if not cur_num then
-		return false
-	end
-
-	local actual_num = tonumber(cur_num)
-	local expected_num
-
-	-- Determine expected number
-	if row == 0 or not prev or prev == "" then
-		expected_num = 1  -- First line should be 1
-	else
-		local prev_indent, prev_num, prev_delim = parse_ordered(prev)
-		if not prev_num or prev_indent ~= cur_indent or prev_delim ~= cur_delim then
-			return false  -- Different list context
-		end
-		expected_num = tonumber(prev_num) + 1
-	end
-
-	-- Renumber if current number is wrong
-	if actual_num ~= expected_num then
-		renumber_ordered(buf, row, cur_indent, cur_delim, expected_num)
-		return true
-	end
-
-	return false
-end
-
 -- ====================================================================
 -- Core Logic
 -- ====================================================================
@@ -423,19 +389,13 @@ local function md_bullets(buf)
 	state._md_list_last_row = row
 	local newline = last_row ~= nil and row > last_row
 
-	-- Not a newline: handle indent adjustment and ordered list edits
+	-- Not a newline: adjust the indentation of generated markers.
 	if not newline then
 		local last_gen = state._md_list_last_generated_row
 		if last_gen == row and row > 0 then
 			local prev = get_line(buf, row - 1)
 			if not either_blocked(line, prev) then
 				adjust_unordered_indent(buf, row, line, prev, state)
-			end
-		end
-		if row >= 0 then
-			local prev = row > 0 and get_line(buf, row - 1) or nil
-			if not prev or not either_blocked(line, prev) then
-				adjust_ordered_on_edit(buf, row, line, prev or "")
 			end
 		end
 		state._md_list_guard = false
@@ -462,12 +422,6 @@ local function md_bullets(buf)
 
 	-- Try ordered list first
 	if handle_ordered_newline(buf, row, prev, state) then
-		if row > 1 then
-			local prev2 = get_line(buf, row - 2)
-			if not either_blocked(prev, prev2) then
-				adjust_ordered_on_edit(buf, row - 1, prev, prev2)
-			end
-		end
 		state._md_list_guard = false
 		return
 	end
@@ -613,6 +567,7 @@ local function setup_buf(buf)
 		return
 	end
 	state._md_bullets_setup = true
+	local line_count = api.nvim_buf_line_count(buf)
 
 	api.nvim_create_autocmd("InsertEnter", {
 		group = augroup,
@@ -638,10 +593,18 @@ local function setup_buf(buf)
 
 	api.nvim_create_autocmd("TextChanged", {
 		group = augroup,
-		buffer = buf,
+		buf = buf,
 		callback = function(opts)
-			-- Important: do NOT debounce here, otherwise "undojoin" can't merge with the delete
-			-- and undo will feel broken (autocmds will re-apply numbering after undo).
+			local previous_count = line_count
+			line_count = api.nvim_buf_line_count(opts.buf)
+			if api.nvim_get_current_buf() ~= opts.buf or line_count >= previous_count then
+				return
+			end
+			local undo = vim.fn.undotree()
+			if undo.seq_cur < undo.seq_last then
+				return
+			end
+			-- Renumber immediately so the changes stay in the deletion's undo block.
 			local row = api.nvim_win_get_cursor(0)[1] - 1
 			renumber_ordered_after_deletion(opts.buf, row)
 		end,
@@ -651,6 +614,7 @@ local function setup_buf(buf)
 		group = augroup,
 		buffer = buf,
 		callback = function(opts)
+			line_count = api.nvim_buf_line_count(opts.buf)
 			if api.nvim_get_current_buf() == opts.buf then
 				remember_normal_state(opts.buf)
 			end
