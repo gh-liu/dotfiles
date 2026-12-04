@@ -25,6 +25,22 @@ _G.DAP_ARGS_CACHE = function(ArgLead, CmdLine, CursorPos)
 	return vim.tbl_keys(args_cache[get_root()])
 end
 
+local lpeg = vim.lpeg
+local P, S, C = lpeg.P, lpeg.S, lpeg.C
+local whitespace = S(" \t\r\n")
+local single_quoted = P("'") * C((1 - P("'")) ^ 0) * P("'")
+local double_quoted_char = P("\\") * C(S('"\\')) + C(1 - P('"'))
+local double_quoted = P('"')
+	* lpeg.Cf(C(P("")) * double_quoted_char ^ 0, function(value, char)
+		return value .. char
+	end)
+	* P('"')
+local unquoted = P("\\") * C(P(1)) + C(1 - whitespace - S("'\"\\"))
+local argument = lpeg.Cf((single_quoted + double_quoted + unquoted) ^ 1, function(value, part)
+	return value .. part
+end)
+local arguments = whitespace ^ 0 * lpeg.Ct((argument * (whitespace ^ 1 * argument) ^ 0) ^ -1) * whitespace ^ 0 * -P(1)
+
 M.args_fn = function()
 	return coroutine.create(function(dap_run_co)
 		vim.ui.input({
@@ -36,9 +52,17 @@ M.args_fn = function()
 				return
 			end
 
-			args_cache[get_root()][args] = true
+			local argv = arguments:match(args)
+			if not argv then
+				vim.notify("Invalid debug arguments: check quotes and escapes", vim.log.levels.ERROR)
+				coroutine.resume(dap_run_co, dap.ABORT)
+				return
+			end
+			if #argv > 0 then
+				args_cache[get_root()][args] = true
+			end
 			vim.cmd.stopinsert()
-			coroutine.resume(dap_run_co, vim.split(args, " "))
+			coroutine.resume(dap_run_co, argv)
 		end)
 	end)
 end
