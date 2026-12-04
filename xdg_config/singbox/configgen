@@ -1,15 +1,61 @@
 #!/bin/sh
 set -eu
 
-SINGBOX_CONFIG=${SINGBOX_CONFIG:-$HOME/singbox.config.json}
-
+if [ "$#" -ne 0 ]; then
+        echo 'usage: configgen' >&2
+        exit 2
+fi
 : "${SUB_URL:?SUB_URL is required}"
 
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-OUT=${SINGBOX_CONFIG:-/dev/stdout}
+TEMPLATE=${SINGBOX_TEMPLATE:-$DIR/singbox.config.json}
+BREW_CONFIG=/opt/homebrew/etc/sing-box/config.json
+DEFAULT_OUT=$HOME/singbox.config.json
+DEFAULT_BIN=sing-box
+if [ -x /opt/homebrew/bin/sing-box ]; then
+        DEFAULT_OUT=$BREW_CONFIG
+        DEFAULT_BIN=/opt/homebrew/bin/sing-box
+fi
+OUT=${SINGBOX_CONFIG:-$DEFAULT_OUT}
+SINGBOX_BIN=${SINGBOX_BIN:-$DEFAULT_BIN}
+if [ "$OUT" = "$BREW_CONFIG" ]; then
+        SINGBOX_WORK_DIR=${SINGBOX_WORK_DIR:-/opt/homebrew/var/lib/sing-box}
+        SINGBOX_LOG_OUTPUT=${SINGBOX_LOG_OUTPUT:-/opt/homebrew/var/log/sing-box.log}
+fi
 
-subc -T singbox "$SUB_URL" |
-        jq '.outbounds |= map(select(.type != "hysteria2" and .type != "tuic"))' |
-        jq --slurpfile base "$DIR"/singbox.config.json \
-                -f "$DIR"/singbox-groups.jq \
-                >"$OUT"
+umask 077
+case "$OUT" in
+        -|/dev/stdout) staging=${TMPDIR:-/tmp} ;;
+        *)
+                if [ -L "$OUT" ] || { [ -e "$OUT" ] && [ ! -f "$OUT" ]; }; then
+                        echo 'configgen: output must be a regular file (or /dev/stdout)' >&2
+                        exit 1
+                fi
+                staging=$(dirname -- "$OUT")
+                mkdir -p -- "$staging"
+                ;;
+esac
+tmp=$(mktemp -d "$staging/.singbox.XXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+
+if command -v subc >/dev/null 2>&1; then
+        subc -T singbox "$SUB_URL" > "$tmp/nodes.json"
+else
+        python3 "$DIR/vless-subscription.py" > "$tmp/nodes.json"
+fi
+
+python3 "$DIR/verify-node-countries.py" "$SINGBOX_BIN" "$tmp/nodes.json" > "$tmp/verified.json"
+jq -e --arg log_output "${SINGBOX_LOG_OUTPUT:-}" --slurpfile base "$TEMPLATE" \
+        -f "$DIR/singbox-groups.jq" "$tmp/verified.json" > "$tmp/config.json"
+
+if [ -n "${SINGBOX_WORK_DIR:-}" ]; then
+        "$SINGBOX_BIN" check -D "$SINGBOX_WORK_DIR" -c "$tmp/config.json"
+else
+        "$SINGBOX_BIN" check -c "$tmp/config.json"
+fi
+
+case "$OUT" in
+        -|/dev/stdout) cat -- "$tmp/config.json" ;;
+        *) mv -f -- "$tmp/config.json" "$OUT"; printf 'wrote %s\n' "$OUT" >&2 ;;
+esac

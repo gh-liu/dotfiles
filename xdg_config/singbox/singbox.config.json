@@ -39,7 +39,7 @@
   },
   "outbounds": [
     {
-      "tag": "proxy",
+      "tag": "US",
       "type": "selector",
       "outbounds": [
         "direct"
@@ -100,7 +100,7 @@
       },
       {
         "rule_set": "google",
-        "outbound": "proxy"
+        "outbound": "US"
       },
       {
         "ip_is_private": true,
@@ -115,6 +115,6 @@
         "outbound": "direct"
       }
     ],
-    "final": "proxy"
+    "final": "direct"
   }
 }
