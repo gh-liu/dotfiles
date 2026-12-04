@@ -46,9 +46,9 @@ snoremap <bs>  <C-o>"_s
 xnoremap p P
 " Paste before/after linewise. See `:h put`
 nnoremap [p <Cmd>exe "iput! " . v:register<CR>
-xnoremap [p <Cmd>exe "iput! " . v:register<CR>
+xnoremap <expr> [p "\<Esc>\<Cmd>exe 'iput! ' . " . string(v:register) . "\<CR>"
 nnoremap ]p <Cmd>exe "iput "  . v:register<CR>
-xnoremap ]p <Cmd>exe "iput "  . v:register<CR>
+xnoremap <expr> ]p "\<Esc>\<Cmd>exe 'iput '  . " . string(v:register) . "\<CR>"
 " }}}
 " editing {{{
 inoremap <c-c> <esc>
