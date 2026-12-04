@@ -724,8 +724,21 @@ local ok, err = pcall(function()
 		end
 	]], conflict_repo)
 
-	-- :G mergetool + :Cfilter -> Ud<CR> opens native 3-way diff, DiffFlag shows [TARGET|WORKTREE|MERGE], Ud refreshes, Uq closes.
-	lua("vim.cmd('G mergetool'); vim.cmd('Cfilter /both/'); vim.cmd('cfirst')")
+	-- Global Us / 1Us / 1US: plain Us prefills difftool; [count]Us prefills :G mergetool --name-status.
+	input("Us")
+	assert(lua("return vim.fn.getcmdline()") == "G difftool --name-status ", "Global Us must prefill difftool cmdline")
+	input("<Esc>")
+	input("1US")
+	assert(lua("return vim.fn.getcmdline()") == "G mergetool --name-status", "1US must prefill :G mergetool --name-status")
+	input("<Esc>")
+
+	-- 1Us<CR> (:G mergetool --name-status) + :Cfilter -> Ud<CR> opens native 3-way diff, DiffFlag shows [TARGET|WORKTREE|MERGE], Ud refreshes, Uq closes.
+	input("1Us")
+	assert(lua("return vim.fn.getcmdline()") == "G mergetool --name-status", "1Us must prefill :G mergetool --name-status")
+	input("<CR>")
+	local mt_items = lua("return vim.fn.getqflist({ items = 1 }).items")
+	assert(#mt_items == 2, "Expected 2 file-level conflict entries from G mergetool --name-status, got " .. #mt_items)
+	lua("vim.cmd('Cfilter /both/'); vim.cmd('cfirst')")
 	assert(lua("return vim.fn.FugitiveQfDiffTarget()") == "", "Mergetool conflict item must fall back to native 3-way")
 	input("Ud")
 	assert(lua("return vim.fn.getcmdline()") == "Gvdiffsplit! ", "Conflict Ud must prefill :Gvdiffsplit! ")

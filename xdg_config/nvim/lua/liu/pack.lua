@@ -332,7 +332,7 @@ require("mini.diff").setup({
 --    - Location Lists (`:Gllog`) also support `Us` for commit selection, while Quickfix remains the single review data source
 -- 4. PR re-review: `Us <last_sha>..origin/feat<CR>` (new commits) or `:G range-diff origin/master...<old> origin/master...origin/feat` (rebased)
 -- 5. self-review: `Us<CR>` (unstaged), `Us --cached<CR>` (staged), `Us HEAD<CR>` (working vs HEAD)
--- 6. history / graph / conflict / stash: `Ul` (`:0Gclog`), Visual `Ul` (`:Gclog!`), `1Ul` + `-S`/`-G`, `Ug` (`--graph`), conflict `Ud<CR>` (3-way), `czl` stash -> `Us`
+-- 6. history / graph / conflict / stash: `Ul` (`:0Gclog`), Visual `Ul` (`:Gclog!`), `1Ul` + `-S`/`-G`, `Ug` (`--graph`), conflict `1Us<CR>` (`:G mergetool --name-status`) -> `Ud<CR>` (3-way), `czl` stash -> `Us`
 -- `Ud`: with a valid Quickfix peer (including renames and `:Cfilter` entries), auto-opens `:Gvdiffsplit!` directly;
 --       without a peer, opens `:Gvdiffsplit! ` cmdline (press `<CR>` for Fugitive's default); in diff mode, refreshes alignment; `[count]Ud` prefills `@~count`.
 -- NOTE In-place blame:
@@ -390,8 +390,10 @@ nmap UD Ud
 nnoremap <silent> Uq <cmd>call fugitive#DiffClose()<cr>
 nmap UQ Uq
 " Us: enter a revision range or diff flags to list changed files in quickfix.
-" With no arguments, list unstaged changes.
-nnoremap Us :<C-U>G difftool --name-status<Space>
+" With no arguments, list unstaged changes; with [count], prefill :G mergetool --name-status.
+nnoremap <expr> Us v:count
+      \ ? ':<C-U>G mergetool --name-status'
+      \ : ':<C-U>G difftool --name-status '
 nmap US Us
 augroup liu.fug.diff
   autocmd!
