@@ -121,14 +121,29 @@ endfunction
 nnoremap <silent> d<leader> <Cmd>call <SID>BufDelete()<CR>
 " }}}
 " path {{{
-" copy full path
-"noremap y<cr> :execute 'let @+ = expand("%:p")' <Bar> echo 'copy:' @+ <CR>
-" copy path:line
-nnoremap <silent> y<leader> :<C-u>let path = substitute(expand("%:p"), getcwd()."/", "", "") <Bar> let @+ = v:count > 0 ? path . ":" . line(".") : path  <Bar> echo 'copy:' @+ <CR>
+" copy path[:line]
+nnoremap <silent> y<leader> <Cmd>let @+ = v:count > 0 ? expand('%:.') . ':' . line('.') : expand('%:.') <Bar> echo 'copy:' @+<CR>
 " change directory
-nnoremap cdc :lcd %:h<CR>
+nnoremap <silent> cdc <Cmd>execute 'lcd ' . fnameescape(expand('%:p:h'))<CR>
 nnoremap cdu :lcd ..<CR>
-nnoremap cdr :lcd <C-R>=luaeval('vim.fs.root(vim.fn.expand("%"), ".git")')<CR>
+function! s:LcdGitRoot() abort
+  let start = expand('%:p:h')
+  if empty(start) || !isdirectory(start)
+    let start = getcwd()
+  endif
+  let search_path = escape(start, ' ,;') . ';'
+  let git = finddir('.git', search_path)
+  if empty(git)
+    let git = findfile('.git', search_path)
+  endif
+  if empty(git)
+    echohl WarningMsg | echomsg 'Not inside a Git repository' | echohl None
+    return
+  endif
+  let root = isdirectory(git) ? fnamemodify(git, ':p:h:h') : fnamemodify(git, ':p:h')
+  execute 'lcd ' . fnameescape(root)
+endfunction
+nnoremap <silent> cdr <Cmd>call <SID>LcdGitRoot()<CR>
 nnoremap cd- :lcd -<CR>
 " }}}
 " datetime {{{
