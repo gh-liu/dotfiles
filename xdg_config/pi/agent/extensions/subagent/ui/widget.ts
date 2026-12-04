@@ -7,6 +7,7 @@ import { resolveWidgetEnabled, selectVisibleRuns, SubagentWidgetStore, type Widg
 export const WIDGET_KEY = "subagent-runs";
 export const MAX_VISIBLE_RUNS = 5;
 const SEPARATOR = " · ";
+const LAYOUT_WARNING = "Subagent widget hidden: unrecognized Pi fullscreen layout. Update ui/widget.ts for this Pi version.";
 
 export function formatRunActivity(run: WidgetRun, theme: Theme): string {
   const { details } = run;
@@ -64,14 +65,15 @@ function renderSummary(selection: ReturnType<typeof selectVisibleRuns>, width: n
   return theme.fg("muted", truncateToWidth(`… +${hiddenRunning + hiddenDone + hiddenFailed} more (${breakdown})`, width));
 }
 
-function availableRows(tui: TUI, widget: Component, width: number): number {
+/** Rows the widget may use, or `undefined` when the fullscreen layout is not the one this was written against. */
+function availableRows(tui: TUI, widget: Component, width: number): number | undefined {
   if (tui.mode !== "fullscreen") return 0;
   // Pi 1.8 mounts the transcript first, then the six dock containers in display order.
   // Leave a transcript row so adding the widget cannot shrink any existing dock component.
   const [, pending, status, above, editor, below, footer] = tui.children;
-  if (tui.children.length !== 7 || !above || !("children" in above) || !Array.isArray(above.children)) return 0;
+  if (tui.children.length !== 7 || !above || !("children" in above) || !Array.isArray(above.children)) return undefined;
   const siblings: readonly Component[] = above.children;
-  if (!siblings.includes(widget)) return 0;
+  if (!siblings.includes(widget)) return undefined;
   const otherDock = [pending, status, ...siblings.filter((child) => child !== widget), below, footer];
   const dockRows = otherDock.reduce((rows, component) => rows + component.render(width).length, 0)
     + Math.max(3, editor.render(width).length);
@@ -82,6 +84,7 @@ export function registerSubagentWidget(pi: ExtensionAPI): void {
   const store = new SubagentWidgetStore();
   let session: ExtensionContext | undefined;
   let tui: TUI | undefined;
+  let layoutWarned = false;
 
   const isCurrent = (ctx: ExtensionContext) => ctx.mode === "tui" && ctx.sessionManager === session?.sessionManager;
   const unmount = () => {
@@ -103,7 +106,12 @@ export function registerSubagentWidget(pi: ExtensionAPI): void {
         invalidate() {},
         render(width) {
           const rows = availableRows(currentTui, widget, width);
-          if (rows === 0) return [];
+          if (rows === undefined && !layoutWarned) {
+            layoutWarned = true;
+            // Notifying mounts a component, so defer it until this render pass finishes.
+            queueMicrotask(() => ctx.ui.notify(LAYOUT_WARNING, "warning"));
+          }
+          if (!rows) return [];
           const runs = store.runs;
           const limit = Math.min(MAX_VISIBLE_RUNS, rows);
           const summarize = runs.length > limit && rows > 1;
@@ -140,6 +148,8 @@ export function registerSubagentWidget(pi: ExtensionAPI): void {
     store.clear();
     unmount();
   };
+  // Finished rows stay until every call in the batch has ended, including calls that fail before running.
+  pi.on("turn_end", clear);
   pi.on("agent_end", clear);
   pi.on("agent_settled", clear);
   pi.on("session_shutdown", (event, ctx) => {

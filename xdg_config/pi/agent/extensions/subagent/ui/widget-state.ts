@@ -83,7 +83,6 @@ export class SubagentWidgetStore {
       const block = event.result.content.find((item: { type?: string } | null) => item?.type === "text");
       if (typeof block?.text === "string") run.error = singleLine(block.text.split("\n", 1)[0]);
     }
-    if (![...this.batch.values()].some((item) => item.status === "running")) this.clear();
     return true;
   }
 

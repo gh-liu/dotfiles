@@ -35,7 +35,7 @@ test("widget settings default to on and report invalid values", () => {
   }
 });
 
-test("tracks only top-level runs and keeps early failures and cancellations until the last end", () => {
+test("tracks only top-level runs and keeps finished runs until the batch is cleared", () => {
   const store = new SubagentWidgetStore();
   expect(store.start(start("nested", "oracle", "parent"), "/repo", 1000)).toBe(false);
   expect(store.start(start("other", "read"), "/repo", 1000)).toBe(false);
@@ -51,6 +51,8 @@ test("tracks only top-level runs and keeps early failures and cancellations unti
   ]);
   expect(store.update(update("err", details()))).toBe(false);
   store.end({ ...end("last"), toolName: "oracle" });
+  expect(store.runs.map(({ status }) => status)).toEqual(["error", "cancelled", "ok"]);
+  store.clear();
   expect(store.runs).toEqual([]);
 });
 
@@ -60,7 +62,7 @@ test("updates the start timestamp and read-only badge from telemetry", () => {
   store.update(update("first", details({ startedAt: 1100, uiBadge: "Read-only" })));
   expect(store.runs).toMatchObject([{ startedAt: 1100, readOnly: true }]);
   store.end(end("first"));
-  expect(store.active).toBe(false);
+  expect(store.runs).toMatchObject([{ status: "ok" }]);
 });
 
 test("overflow favors live runs, then failures, then cancellations, in launch order", () => {
@@ -99,7 +101,7 @@ test("rows fit narrow and wide terminals and keep the marker and elapsed time", 
   for (const width of [0, 1, 2]) expect(visibleWidth(renderWidgetRow(item, width, theme))).toBeLessThanOrEqual(width);
 });
 
-function harness(settings: unknown = {}) {
+function harness(settings: unknown = {}, dock = 6) {
   const handlers = new Map<string, (event: unknown, ctx: ExtensionContext) => void>();
   const above = new Container();
   const block = (...lines: string[]) => ({ render: () => lines, invalidate() {} });
@@ -108,7 +110,7 @@ function harness(settings: unknown = {}) {
     mode: "fullscreen",
     terminal,
     requestRender: vi.fn(),
-    children: [block("transcript"), block(), block("working"), above, block("border", "input", "border"), block(), block("footer")],
+    children: [block("transcript"), block(), block("working"), above, block("border", "input", "border"), block(), block("footer")].slice(0, dock + 1),
   };
   let widget: Component | undefined;
   const setWidget = vi.fn((_key: string, factory?: (tui: TUI, theme: Theme) => Component) => {
@@ -127,7 +129,7 @@ function harness(settings: unknown = {}) {
   return { emit, ctx, setWidget, ui, terminal, rows: () => widget?.render(80) };
 }
 
-test("mounts above the editor once per concurrent batch and unmounts after the last end", () => {
+test("mounts above the editor once per concurrent batch and unmounts at the end of the turn", () => {
   const h = harness();
   h.emit("tool_execution_start", start("one"));
   expect(h.setWidget).toHaveBeenCalledWith(WIDGET_KEY, expect.any(Function), { placement: "aboveEditor" });
@@ -137,7 +139,29 @@ test("mounts above the editor once per concurrent batch and unmounts after the l
   expect(h.ui.requestRender).toHaveBeenCalledTimes(2);
   expect(h.rows()).toEqual([expect.stringContaining("Done"), expect.stringContaining("Starting…")]);
   h.emit("tool_execution_end", end("two"));
+  expect(h.rows()).toEqual([expect.stringContaining("Done"), expect.stringContaining("Done")]);
+  h.emit("turn_end");
   expect(h.setWidget).toHaveBeenLastCalledWith(WIDGET_KEY, undefined);
+});
+
+test("a call that fails before running stays visible while later calls in the batch run", () => {
+  // Parallel batches emit the end of an immediately rejected call before the next call starts.
+  const h = harness();
+  h.emit("tool_execution_start", start("blocked"));
+  h.emit("tool_execution_end", end("blocked", { content: [{ type: "text", text: "Blocked by hook" }] }, true));
+  h.emit("tool_execution_start", start("next"));
+  expect(h.setWidget).toHaveBeenCalledTimes(1);
+  expect(h.rows()).toEqual([expect.stringContaining("Blocked by hook"), expect.stringContaining("Starting…")]);
+});
+
+test("an unrecognized fullscreen layout hides the widget and warns once", async () => {
+  const h = harness({}, 5);
+  h.emit("tool_execution_start", start("one"));
+  expect(h.rows()).toEqual([]);
+  expect(h.rows()).toEqual([]);
+  await Promise.resolve();
+  expect(h.ctx.ui.notify).toHaveBeenCalledTimes(1);
+  expect(h.ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("unrecognized Pi fullscreen layout"), "warning");
 });
 
 test("the widget follows the configuration loaded at session start", () => {
@@ -174,7 +198,7 @@ test("height limits reserve the existing dock and a transcript row, with no rows
   expect(h.rows()).toHaveLength(6);
 });
 
-test.each(["agent_end", "agent_settled", "session_shutdown", "session_start"])("%s clears the current batch", (event) => {
+test.each(["turn_end", "agent_end", "agent_settled", "session_shutdown", "session_start"])("%s clears the current batch", (event) => {
   const h = harness();
   h.emit("tool_execution_start", start("one"));
   h.emit(event);
