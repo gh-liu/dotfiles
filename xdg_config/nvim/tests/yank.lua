@@ -1,0 +1,12 @@
+-- nvim --headless -u NONE -i NONE -n -l xdg_config/nvim/tests/yank.lua
+local root = vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))
+vim.cmd.source(root .. "/after/plugin/yank.lua")
+vim.api.nvim_buf_set_lines(0, 0, -1, false, { "first", "second", "third" })
+vim.cmd.normal({ args = { "1Gyy2Gyy3Gyy" }, bang = true })
+assert(vim.fn.getreginfo().points_to == "0", "the unnamed register should still point to the latest yank")
+assert(vim.fn.getreg('"') == "third\n")
+assert(vim.fn.getreg("1") == "second\n" and vim.fn.getregtype("1") == "V")
+assert(vim.fn.getreg("2") == "first\n" and vim.fn.getregtype("2") == "V")
+vim.cmd.normal({ args = { "p" }, bang = true })
+assert(vim.api.nvim_get_current_line() == "third")
+print("Yank history and unnamed register tests passed")

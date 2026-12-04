@@ -5,14 +5,22 @@ end
 local augroups = {}
 
 -- :h yankring
+local prev_reg0 = vim.fn.getreginfo("0")
 augroups.yankring = {
 	yankring = {
 		event = { "TextYankPost" },
 		callback = function()
-			if vim.v.event.operator == "y" then
-				for i = 9, 1, -1 do -- Shift all numbered registers.
-					vim.fn.setreg(tostring(i), vim.fn.getreg(tostring(i - 1)))
+			if vim.v.event.operator == "y" and vim.v.event.regname == "" then
+				if prev_reg0 and prev_reg0.regcontents then
+					for i = 9, 2, -1 do -- Shift numbered registers 1..8 -> 2..9.
+						local info = vim.fn.getreginfo(tostring(i - 1))
+						if info and info.regcontents then
+							vim.fn.setreg(tostring(i), info.regcontents, info.regtype)
+						end
+					end
+					vim.fn.setreg("1", prev_reg0.regcontents, prev_reg0.regtype)
 				end
+				prev_reg0 = vim.fn.getreginfo("0")
 			end
 		end,
 	},
