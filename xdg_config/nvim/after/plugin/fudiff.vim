@@ -4,6 +4,8 @@
 " 2. Exposes <Plug>(fudiff-qf-difftool) and <Plug>(fudiff-commit-difftool) to prefill
 "    :G difftool --name-status for the selected commit or commit range.
 " 3. Shows commit, stage (index/conflict), and worktree sides of a Fugitive diff.
+" 4. Remaps DiffAdd/DiffTextAdd on the older pane of a 2-way Fugitive diff so
+"    deletions render red on the old side and additions render green on the new side.
 
 if exists('g:loaded_fudiff') || !exists('*FugitiveGitDir')
   finish
@@ -252,6 +254,7 @@ function! s:OnDiffOption() abort
   if v:option_new
     let s:ref_cache = {}
   endif
+  call s:SyncDiffWinHighlight()
 endfunction
 
 function! s:RepoRefs(dir) abort
@@ -326,73 +329,162 @@ function! s:CommitLabel(rev, dir) abort
   return empty(ref) ? short : substitute(ref, '%', '%%', 'g') . '(' . short . ')'
 endfunction
 
-function! s:DiffFlag() abort
-  if !&diff
-    return ''
-  endif
+let s:old_side_hl = ['DiffAdd:DiffDeleteLine', 'DiffTextAdd:DiffTextDelete']
 
-  let current = winnr()
-  let bufs = tabpagebuflist()
-  let labels = []
+function! s:DiffPanes(exclude_winid, with_labels) abort
+  let panes = []
   let repo_id = ''
   let has_fugitive = 0
   let has_stage = 0
   let local_dirs = []
-  for i in range(len(bufs))
-    if !getwinvar(i + 1, '&diff')
+  let winids = get(gettabinfo(tabpagenr()), 0, {})
+  for winid in get(winids, 'windows', [])
+    if winid == a:exclude_winid || !getwinvar(winid, '&diff')
       continue
     endif
-    let name = bufname(bufs[i])
-    let dir = getbufvar(bufs[i], 'git_dir', '')
+    let bufnr = winbufnr(winid)
+    let name = bufname(bufnr)
+    let dir = getbufvar(bufnr, 'git_dir', '')
+    let kind = ''
+    let rev = ''
+    let label = ''
     if name =~# '^fugitive://'
       let [object, parsed_dir] = fugitive#Parse(name)
       let rev = matchstr(object, '^\%(\x\{40}\|\x\{64}\|:[0-3]\)\ze:.')
       if empty(rev)
-        return ''
+        return []
       endif
       let side_dir = empty(dir) ? parsed_dir : dir
       let side_repo = s:RepoId(side_dir)
       if empty(side_repo)
-        return ''
+        return []
       endif
       let has_fugitive = 1
       if has_key(s:stage_labels, rev)
-        let label = s:stage_labels[rev]
+        let kind = 'stage'
+        let label = a:with_labels ? s:stage_labels[rev] : ''
         let has_stage = 1
         call add(local_dirs, resolve(side_dir))
       else
-        let label = s:CommitLabel(rev, side_dir)
+        let kind = 'commit'
+        let label = a:with_labels ? s:CommitLabel(rev, side_dir) : ''
       endif
-    elseif !empty(name) && name !~# '://' && !empty(dir) && empty(getbufvar(bufs[i], '&buftype'))
+    elseif !empty(name) && name !~# '://' && !empty(dir) && empty(getbufvar(bufnr, '&buftype'))
       let side_repo = s:RepoId(dir)
       if empty(side_repo)
-        return ''
+        return []
       endif
-      let label = 'WORKTREE'
+      let kind = 'worktree'
+      let label = a:with_labels ? 'WORKTREE' : ''
       call add(local_dirs, resolve(dir))
     else
-      return ''
+      return []
     endif
     if empty(repo_id)
       let repo_id = side_repo
     elseif repo_id !=# side_repo
-      return ''
+      return []
     endif
-    call add(labels, i + 1 == current ? '%#Title#' . label . '%*' : label)
+    call add(panes, {
+          \ 'winid': winid,
+          \ 'kind': kind,
+          \ 'rev': rev,
+          \ 'label': label,
+          \ })
   endfor
   " Require at least two diff panes with a Fugitive revision/stage from the same repo,
   " and when any stage is present, require all stage/worktree panes to share one worktree git_dir.
-  if len(labels) < 2 || !has_fugitive
-    return ''
+  if len(panes) < 2 || !has_fugitive
+    return []
   endif
   if has_stage && len(local_dirs) > 1
     let expected_dir = local_dirs[0]
     for side_dir in local_dirs[1:]
       if side_dir !=# expected_dir
-        return ''
+        return []
       endif
     endfor
   endif
+  return panes
+endfunction
+
+function! s:OldDiffWinId(panes) abort
+  if len(a:panes) != 2
+    return 0
+  endif
+  let [p0, p1] = a:panes
+  if (p0.kind ==# 'stage' && p0.rev !=# ':0') || (p1.kind ==# 'stage' && p1.rev !=# ':0')
+    return 0
+  endif
+  if p0.kind ==# 'worktree' && p1.kind !=# 'worktree'
+    return p1.winid
+  elseif p1.kind ==# 'worktree' && p0.kind !=# 'worktree'
+    return p0.winid
+  elseif p0.kind ==# 'stage' && p1.kind ==# 'commit'
+    return p1.winid
+  elseif p1.kind ==# 'stage' && p0.kind ==# 'commit'
+    return p0.winid
+  elseif p0.kind ==# 'commit' && p1.kind ==# 'commit'
+    return p0.winid
+  endif
+  return 0
+endfunction
+
+function! s:SetOldSideWinHighlight(winid, enable) abort
+  let cur = getwinvar(a:winid, '&winhighlight', '')
+  let entries = filter(split(cur, ','), '!empty(v:val) && index(s:old_side_hl, v:val) < 0')
+  if a:enable
+    call extend(entries, s:old_side_hl)
+  endif
+  let updated = join(entries, ',')
+  if updated !=# cur
+    call setwinvar(a:winid, '&winhighlight', updated)
+  endif
+endfunction
+
+function! s:HasDiffBg(group) abort
+  let id = synIDtrans(hlID(a:group))
+  return id > 0 && (!empty(synIDattr(id, 'bg#')) || !empty(synIDattr(id, 'bg')))
+endfunction
+
+function! s:SyncDiffWinHighlight(...) abort
+  let exclude = a:0 ? a:1 : 0
+  let winids = get(get(gettabinfo(tabpagenr()), 0, {}), 'windows', [])
+  let active = 0
+  for winid in winids
+    if winid == exclude
+      continue
+    endif
+    if getwinvar(winid, '&diff')
+          \ || getwinvar(winid, '&winhighlight', '') =~# 'DiffAdd:DiffDeleteLine\|DiffTextAdd:DiffTextDelete'
+      let active = 1
+      break
+    endif
+  endfor
+  if !active
+    return
+  endif
+  let old_winid = s:HasDiffBg('DiffDeleteLine') && s:HasDiffBg('DiffTextDelete')
+        \ ? s:OldDiffWinId(s:DiffPanes(exclude, 0))
+        \ : 0
+  for winid in winids
+    if winid != exclude
+      call s:SetOldSideWinHighlight(winid, winid == old_winid)
+    endif
+  endfor
+endfunction
+
+function! s:DiffFlag() abort
+  if !&diff
+    return ''
+  endif
+
+  let panes = s:DiffPanes(0, 1)
+  if empty(panes)
+    return ''
+  endif
+  let current = win_getid()
+  let labels = map(panes, {_, p -> p.winid == current ? '%#Title#' . p.label . '%*' : p.label})
   let sep = len(labels) == 2 ? '->' : '|'
   return '[' . join(labels, sep) . ']'
 endfunction
@@ -408,5 +500,8 @@ augroup Fudiff
   autocmd User FugitiveChanged call <SID>ClearRefCache()
   autocmd FocusGained,ShellCmdPost * call <SID>ClearRefCache()
   autocmd OptionSet diff call <SID>OnDiffOption()
+  autocmd BufWinEnter,WinEnter,TabEnter,ColorScheme * call <SID>SyncDiffWinHighlight()
+  autocmd User FugitiveObject,FugitiveStageBlob call <SID>SyncDiffWinHighlight()
+  autocmd WinClosed * call <SID>SyncDiffWinHighlight(str2nr(expand('<amatch>')))
   autocmd User Flags call Hoist('window', '%{%' . s:sid . 'DiffFlag()%}')
 augroup END

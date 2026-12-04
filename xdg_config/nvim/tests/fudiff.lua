@@ -923,6 +923,104 @@ local ok, err = pcall(function()
 		sl_detached_remote:find(exp_detached_remote, 1, true),
 		"Expected " .. exp_detached_remote .. ", got: " .. sl_detached_remote
 	)
+
+	-- 18. 2-way old-side diff winhighlight: remaps DiffAdd/DiffTextAdd on older pane only,
+	-- preserves StatusLine:StatusLineFugitive, clears on 3-way / close / Uq / colorscheme without target groups.
+	local function diff_winhls()
+		return lua([[
+			local out = {}
+			for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+				if vim.wo[w].diff then
+					out[#out + 1] = {
+						name = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)),
+						whl = vim.wo[w].winhighlight,
+					}
+				end
+			end
+			return out
+		]])
+	end
+
+	lua([[
+		local nvim_dir = ...
+		vim.opt.runtimepath:prepend(nvim_dir)
+		vim.cmd.colorscheme("nord")
+	]], repo_root .. "/xdg_config/nvim")
+
+	-- 2-way commit -> commit: left (r1) gets old-side deletion remap + keeps StatusLineFugitive; right (r2) stays normal.
+	lua([[
+		local repo, r1, r2 = ...
+		vim.cmd("tabnew")
+		vim.cmd.edit("fugitive://" .. repo .. "/.git//" .. r1 .. "/file.txt")
+		vim.cmd("diffthis")
+		vim.cmd("rightbelow vnew")
+		vim.cmd.edit("fugitive://" .. repo .. "/.git//" .. r2 .. "/file.txt")
+		vim.cmd("diffthis")
+	]], ref_repo, r1, r2)
+	local whl_cc = diff_winhls()
+	assert(#whl_cc == 2, "Expected 2 diff panes for commit->commit winhighlight test")
+	assert(
+		whl_cc[1].whl:find("StatusLine:StatusLineFugitive", 1, true)
+			and whl_cc[1].whl:find("DiffAdd:DiffDeleteLine", 1, true)
+			and whl_cc[1].whl:find("DiffTextAdd:DiffTextDelete", 1, true),
+		"Old commit pane must preserve StatusLineFugitive and add deletion remap: " .. whl_cc[1].whl
+	)
+	assert(
+		not whl_cc[2].whl:find("DiffDeleteLine", 1, true) and not whl_cc[2].whl:find("DiffTextDelete", 1, true),
+		"New commit pane must keep standard DiffAdd/DiffTextAdd: " .. whl_cc[2].whl
+	)
+
+	-- Expanding 2-way -> 3-way clears old-side remap; closing 3rd pane restores it via WinClosed.
+	lua([[
+		local repo, r3 = ...
+		vim.cmd("rightbelow vnew")
+		vim.cmd.edit("fugitive://" .. repo .. "/.git//" .. r3 .. "/file.txt")
+		vim.cmd("diffthis")
+	]], ref_repo, r3)
+	local whl_3 = diff_winhls()
+	assert(#whl_3 == 3, "Expected 3 diff panes")
+	for i, w in ipairs(whl_3) do
+		assert(not w.whl:find("DiffDeleteLine", 1, true), "3-way pane " .. i .. " must not remap DiffAdd: " .. w.whl)
+	end
+	lua("vim.cmd('close')")
+	local whl_back2 = diff_winhls()
+	assert(#whl_back2 == 2 and whl_back2[1].whl:find("DiffAdd:DiffDeleteLine", 1, true),
+		"Closing 3rd pane must restore old-side remap on left pane: " .. vim.inspect(whl_back2))
+
+	-- ColorScheme without DiffDeleteLine clears remap cleanly; restoring nord re-applies it.
+	lua("vim.cmd('hi clear'); vim.cmd('doautocmd ColorScheme')")
+	local whl_cleared = diff_winhls()
+	assert(not whl_cleared[1].whl:find("DiffDeleteLine", 1, true),
+		"Clearing DiffDeleteLine must strip old-side remap: " .. whl_cleared[1].whl)
+	lua("vim.cmd.colorscheme('nord')")
+	local whl_restored = diff_winhls()
+	assert(whl_restored[1].whl:find("DiffAdd:DiffDeleteLine", 1, true),
+		"Restoring nord colorscheme must re-apply old-side remap: " .. whl_restored[1].whl)
+
+	-- Uq turns diff off and strips old-side remap while keeping StatusLineFugitive on fugitive buffer.
+	input("Uq")
+	local remaining_whl = lua("return vim.wo.winhighlight")
+	assert(not remaining_whl:find("DiffDeleteLine", 1, true),
+		"Uq must strip old-side remap from remaining window: " .. remaining_whl)
+	lua("vim.cmd('tabclose!')")
+
+	-- Reversed WORKTREE (left) vs INDEX (right): INDEX is still the older side and gets the remap.
+	lua([[
+		local work, new_rel = ...
+		vim.cmd("tabnew")
+		vim.cmd.edit(work .. "/" .. new_rel)
+		vim.cmd("diffthis")
+		vim.cmd("rightbelow vnew")
+		vim.cmd.edit("fugitive://" .. work .. "/.git//0/" .. new_rel)
+		vim.cmd("diffthis")
+	]], work, new_rel)
+	local whl_rev = diff_winhls()
+	assert(#whl_rev == 2, "Expected 2 panes for reversed WORKTREE/INDEX test")
+	assert(not whl_rev[1].whl:find("DiffDeleteLine", 1, true),
+		"WORKTREE pane must not get deletion remap even when on left: " .. whl_rev[1].whl)
+	assert(whl_rev[2].whl:find("DiffAdd:DiffDeleteLine", 1, true),
+		"INDEX pane must get deletion remap even when on right: " .. whl_rev[2].whl)
+	lua("vim.cmd('tabclose!')")
 end)
 
 pcall(vim.fn.jobstop, child)

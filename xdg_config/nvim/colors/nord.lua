@@ -65,12 +65,13 @@ M.colors = {
 	dimgray = M.palette.nord3_5, -- for subtle UI elements
 	cursorline = M.palette.nord0_5, -- distinct darker background for cursor line
 
-	-- Diff tinted backgrounds (nord1-level lightness, hue-shifted toward aurora colors)
+	-- Diff tinted backgrounds (nord1-level lightness, hue-shifted toward nord frost/aurora)
 	diff_add_b = "#354535", -- nord1 shifted toward nord14 (green)
-	diff_change_b = "#383735", -- nord1 shifted toward nord13 (yellow)
+	diff_change_b = "#394558", -- nord0 blended with nord10 (blue, pairs with diff_text_b)
 	diff_delete_b = "#4A353C", -- nord1 shifted toward nord11 (red)
-	diff_text_b = "#3E507A", -- stronger nord10 tint (changed chars)
-	diff_text_add_b = "#3E6E42", -- stronger nord14 tint (added chars)
+	diff_text_b = "#3E507A", -- stronger nord10 tint (changed text)
+	diff_text_add_b = "#3E6E42", -- stronger nord14 tint (added text)
+	diff_text_delete_b = "#654550", -- stronger nord11 tint (deleted text)
 }
 
 -- terminal colors
@@ -128,10 +129,14 @@ M.set_highlights = function()
 			-- linewise diff (tinted backgrounds, no fg so syntax colors show through)
 			DiffAdd = { bg = c.diff_add_b },
 			DiffChange = { bg = c.diff_change_b },
-			DiffDelete = { bg = c.diff_delete_b },
-			-- inline(charwise) diff (stronger tint for the actual changed text)
+			-- DiffDelete renders side-by-side filler lines; keep it subtle with fillchars diff:╱
+			DiffDelete = { fg = c.brightergray, bg = c.bg },
+			-- Deleted code lines (used for 2-way old pane via fudiff winhighlight and unified patches)
+			DiffDeleteLine = { bg = c.diff_delete_b },
+			-- inline(wordwise) diff (stronger tint for the actual changed text)
 			DiffText = { bg = c.diff_text_b, bold = true },
 			DiffTextAdd = { bg = c.diff_text_add_b, bold = true },
+			DiffTextDelete = { bg = c.diff_text_delete_b, bold = true },
 		},
 		float = {
 			-- float window
@@ -454,7 +459,7 @@ M.set_highlights = function()
 			-- ["@markup.list.unchecked"] = { link = "DiagnosticWarn" },
 
 			["@diff.plus"] = { link = "DiffAdd" },
-			["@diff.minus"] = { link = "DiffDelete" },
+			["@diff.minus"] = { link = "DiffDeleteLine" },
 			["@diff.delta"] = { link = "DiffChange" },
 			-- ["@tag"] = { link = "Tag" },
 			-- ["@tag.delimiter"] = { link = "Delimiter" },
@@ -497,8 +502,9 @@ M.set_highlights = function()
 
 			-- vim-fugitive
 			diffAdded = { link = "DiffAdd" },
-			diffRemoved = { link = "DiffDelete" },
+			diffRemoved = { link = "DiffDeleteLine" },
 			diffChanged = { link = "DiffText" },
+			diffLine = { fg = c.lightblue, bold = true },
 			StatusLineFugitive = { link = "fugitiveHeader" },
 
 			-- mini.diff
