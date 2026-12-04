@@ -155,6 +155,9 @@ local ok, err = pcall(function()
 	assert(lua("return vim.fn.exists('*FugitiveQfReviewContext')") == 0, "FugitiveQfReviewContext must not be global")
 	assert(lua("return vim.fn.exists('*FugitiveQfDiffOpen')") == 0, "FugitiveQfDiffOpen must not be global")
 	assert(lua("return vim.fn.exists('*FugitiveCommitUsCmd')") == 0, "FugitiveCommitUsCmd must not be global")
+	assert(lua("return vim.fn.maparg('<Plug>(fudiff-qf-difftool)', 'n')") ~= "", "<Plug>(fudiff-qf-difftool) Normal must exist")
+	assert(lua("return vim.fn.maparg('<Plug>(fudiff-qf-difftool)', 'x')") ~= "", "<Plug>(fudiff-qf-difftool) Visual must exist")
+	assert(lua("return vim.fn.maparg('<Plug>(fudiff-commit-difftool)', 'n')") ~= "", "<Plug>(fudiff-commit-difftool) must exist")
 
 	-- 2. Rename + special chars (spaces, |, <) survive :Cfilter and auto-open via Ud without echomsg spam.
 	lua("vim.cmd('messages clear')")
@@ -547,16 +550,22 @@ local ok, err = pcall(function()
 	assert(not sl_cross_wt:find("INDEX", 1, true), "Cross-worktree INDEX/WORKTREE must not render DiffFlag: " .. sl_cross_wt)
 	lua("vim.cmd('tabclose!')")
 
+	-- Uppercase US in FugitiveCommit delegates through pack.lua's global US -> buffer Us -> <Plug>(fudiff-commit-difftool).
+	lua("vim.cmd('Gedit ' .. ...)", c5_sha)
+	input("US")
+	assert(
+		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. c4_sha .. ".." .. c5_sha,
+		"FugitiveCommit US must prefill parent..commit difftool"
+	)
+	input("<Esc>")
+
 	-- Non-file quickfix items (bufnr == 0) must not read the alternate buffer (#) when opened from a FugitiveCommit.
 	lua([[
-		local c5 = ...
-		vim.cmd("Gedit " .. c5)
-		assert(vim.fn.maparg("US", "n", false, true).buffer == 1, "FugitiveCommit must define buffer-local US")
 		vim.fn.setqflist({}, " ", { items = { { text = "header line without file" }, { text = "second non-file line" } } })
 		vim.cmd("copen")
 		vim.api.nvim_win_set_cursor(0, { 1, 0 })
 		vim.cmd("messages clear")
-	]], c5_sha)
+	]])
 	input("Us")
 	assert(
 		lua("return vim.fn.getcmdline()") == "G difftool --name-status ",

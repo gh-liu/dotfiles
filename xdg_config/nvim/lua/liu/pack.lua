@@ -393,6 +393,13 @@ nmap UQ Uq
 " With no arguments, list unstaged changes.
 nnoremap Us :<C-U>G difftool --name-status<Space>
 nmap US Us
+augroup liu.fug.diff
+  autocmd!
+  autocmd FileType qf nmap <buffer> Us <Plug>(fudiff-qf-difftool)
+        \| xmap <buffer> Us <Plug>(fudiff-qf-difftool)
+        \| xmap <buffer> US Us
+  autocmd User FugitiveCommit,FugitiveBlob nmap <buffer> Us <Plug>(fudiff-commit-difftool)
+augroup END
 " Ul: open :Gclog cmdline (current file via :0Gclog -n 100; with [count], repo log with --reverse).
 " Note: omit --reverse on :0Gclog because git log --follow --reverse drops renamed/single-commit files.
 nnoremap <expr> Ul v:count

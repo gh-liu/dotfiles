@@ -1,7 +1,7 @@
 " fudiff.vim - Difftool/log quickfix helpers for vim-fugitive
 " 1. Copies Fugitive's list-level context.items[].diff into per-item user_data
 "    so peers survive :Cfilter, exposing FugitiveQfDiffTarget() for Ud.
-" 2. Maps Us in quickfix (Normal/Visual) and commit/blob buffers to prefill
+" 2. Exposes <Plug>(fudiff-qf-difftool) and <Plug>(fudiff-commit-difftool) to prefill
 "    :G difftool --name-status for the selected commit or commit range.
 " 3. Shows commit, index, and worktree sides of a two-way Fugitive diff.
 
@@ -167,7 +167,7 @@ function! s:ReviewBase(commit, dir) abort
   return tree.exit_status == 0 ? get(tree.stdout, 0, '') : ''
 endfunction
 
-function! s:CommitUsCmd() abort
+function! s:CommitDifftoolCmd() abort
   let cmd = ":\<C-U>G difftool --name-status "
   let [object, dir] = fugitive#Parse(@%)
   let commit = matchstr(object, '^\%(\x\{40}\|\x\{64}\)\ze\%(:\|$\)')
@@ -180,7 +180,7 @@ endfunction
 
 function! s:EchoRangeError(message) abort
   echohl WarningMsg
-  echomsg 'Us: ' . a:message
+  echomsg 'fudiff: ' . a:message
   echohl None
 endfunction
 
@@ -189,7 +189,7 @@ function! s:RangeError(message, visual) abort
         \ . "\<Cmd>call " . s:sid . 'EchoRangeError(' . string(a:message) . ")\<CR>"
 endfunction
 
-function! s:QfUsCmd(visual) abort
+function! s:QfDifftoolCmd(visual) abort
   let cmd = ":\<C-U>G difftool --name-status "
   let items = getwininfo(win_getid())[0].loclist ? getloclist(0) : getqflist()
   let [first, first_dir] = s:QfCommit(items, a:visual ? line('v') : line('.'))
@@ -223,18 +223,6 @@ function! s:QfUsCmd(visual) abort
   endif
   let base = s:ReviewBase(first, dir)
   return empty(base) ? s:RangeError('could not resolve the comparison base', a:visual) : cmd . base . '..' . last
-endfunction
-
-function! s:SetupQfBuffer() abort
-  nnoremap <buffer><expr> Us <SID>QfUsCmd(0)
-  nmap <buffer> US Us
-  xnoremap <buffer><expr> Us <SID>QfUsCmd(1)
-  xmap <buffer> US Us
-endfunction
-
-function! s:SetupCommitBuffer() abort
-  nnoremap <buffer><expr> Us <SID>CommitUsCmd()
-  nmap <buffer> US Us
 endfunction
 
 function! s:DiffFlag() abort
@@ -291,10 +279,12 @@ function! s:DiffFlag() abort
   return '[' . join(labels, '->') . ']'
 endfunction
 
+nnoremap <expr> <Plug>(fudiff-qf-difftool) <SID>QfDifftoolCmd(0)
+xnoremap <expr> <Plug>(fudiff-qf-difftool) <SID>QfDifftoolCmd(1)
+nnoremap <expr> <Plug>(fudiff-commit-difftool) <SID>CommitDifftoolCmd()
+
 augroup Fudiff
   autocmd!
   autocmd QuickFixCmdPost cfugitive-difftool,cfugitive-log call <SID>PersistDifftoolPeers()
-  autocmd FileType qf call <SID>SetupQfBuffer()
-  autocmd User FugitiveCommit,FugitiveBlob call <SID>SetupCommitBuffer()
   autocmd User Flags call Hoist('window', '%{%' . s:sid . 'DiffFlag()%}')
 augroup END
