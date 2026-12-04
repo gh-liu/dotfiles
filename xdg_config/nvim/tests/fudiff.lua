@@ -634,6 +634,173 @@ local ok, err = pcall(function()
 		assert(cleared.user_data == nil,
 			"PersistDifftoolPeers must remove empty user_data on context length mismatch, got: " .. vim.inspect(cleared.user_data))
 	]], work, other, c4_sha, c5_sha, other_c1, special_rel)
+
+	-- 16. 3-way / 4-way diffs and real merge conflicts (content + modify/delete, mergetool, 2-parent merge commit).
+	local conflict_repo = tmp .. "/conflict-repo"
+	vim.fn.mkdir(conflict_repo, "p")
+	git({ "init", "-b", "main" }, conflict_repo)
+	write_lines("both.txt", { "line 1", "line 2", "line 3" }, conflict_repo)
+	write_lines("moddel.txt", { "original" }, conflict_repo)
+	write_lines("clean.txt", { "top", "middle", "bottom" }, conflict_repo)
+	git({ "add", "." }, conflict_repo)
+	git({ "commit", "-m", "base" }, conflict_repo)
+
+	git({ "checkout", "-b", "branch-b" }, conflict_repo)
+	write_lines("clean.txt", { "top", "middle", "bottom from b" }, conflict_repo)
+	git({ "add", "clean.txt" }, conflict_repo)
+	git({ "commit", "-m", "clean b" }, conflict_repo)
+	local clean_p2 = git({ "rev-parse", "HEAD" }, conflict_repo)
+
+	git({ "checkout", "main" }, conflict_repo)
+	write_lines("clean.txt", { "top from main", "middle", "bottom" }, conflict_repo)
+	git({ "add", "clean.txt" }, conflict_repo)
+	git({ "commit", "-m", "clean main" }, conflict_repo)
+	local clean_p1 = git({ "rev-parse", "HEAD" }, conflict_repo)
+
+	git({ "merge", "--no-ff", "branch-b", "-m", "merge clean" }, conflict_repo)
+	local clean_merge = git({ "rev-parse", "HEAD" }, conflict_repo)
+
+	-- 2-parent merge commit 3-way diff shows [parent1|merge|parent2] in DiffFlag.
+	lua("local r, m = ...; vim.cmd.cd(r); vim.cmd.edit(r .. '/clean.txt'); vim.cmd('Gedit ' .. m .. ':clean.txt'); vim.cmd('Gvdiffsplit!')", conflict_repo, clean_merge)
+	local mc_wins = diff_wins()
+	assert(#mc_wins == 3, "2-parent merge commit Gvdiffsplit! must open 3 diff windows, got " .. vim.inspect(mc_wins))
+	local sl_mc = eval_statusline().str
+	local expected_mc = "[" .. clean_p1:sub(1, 7) .. "|" .. clean_merge:sub(1, 7) .. "|" .. clean_p2:sub(1, 7) .. "]"
+	assert(sl_mc:find(expected_mc, 1, true), "Expected 3-way merge commit DiffFlag " .. expected_mc .. ", got: " .. sl_mc)
+	input("Uq")
+	assert(#diff_wins() == 0, "Uq must close 3-way merge commit diff")
+
+	-- Create real content conflict (both.txt) and modify/delete conflict (moddel.txt).
+	git({ "checkout", "-b", "conflict-side" }, conflict_repo)
+	write_lines("both.txt", { "side line 1", "line 2", "line 3" }, conflict_repo)
+	git({ "rm", "moddel.txt" }, conflict_repo)
+	git({ "add", "-A" }, conflict_repo)
+	git({ "commit", "-m", "conflict side" }, conflict_repo)
+
+	git({ "checkout", "main" }, conflict_repo)
+	write_lines("both.txt", { "main line 1", "line 2", "line 3" }, conflict_repo)
+	write_lines("moddel.txt", { "main edited" }, conflict_repo)
+	git({ "add", "." }, conflict_repo)
+	git({ "commit", "-m", "conflict main" }, conflict_repo)
+
+	local conflict_merge = vim.system({ "git", "merge", "conflict-side" }, {
+		cwd = conflict_repo,
+		env = {
+			GIT_AUTHOR_NAME = "Test",
+			GIT_COMMITTER_NAME = "Test",
+			GIT_AUTHOR_EMAIL = "test@example.invalid",
+			GIT_COMMITTER_EMAIL = "test@example.invalid",
+			GIT_CONFIG_NOSYSTEM = "1",
+			GIT_CONFIG_GLOBAL = "/dev/null",
+		},
+	}):wait()
+	assert(conflict_merge.code ~= 0, "Expected git merge to produce conflict")
+
+	-- :G difftool --name-status during conflict must reject unmerged U/M stage-0 peers so Ud falls back to :Gvdiffsplit! (3-way).
+	lua("vim.cmd('G difftool --name-status')")
+	local conflict_qf = lua("return vim.fn.getqflist({ items = 1 }).items")
+	assert(#conflict_qf >= 2, "Expected conflict items from G difftool --name-status")
+	for i = 1, #conflict_qf do
+		lua("vim.cmd('cc ' .. ...)", i)
+		assert(
+			lua("return vim.fn.FugitiveQfDiffTarget()") == "",
+			"Unmerged difftool item " .. i .. " (" .. conflict_qf[i].text .. ") must not resolve a broken //0/ peer"
+		)
+	end
+	lua("vim.cmd('G difftool --name-status --cached'); vim.cmd('cfirst')")
+	assert(lua("return vim.fn.FugitiveQfDiffTarget()") == "", "Unmerged --cached item must not resolve a single peer")
+
+	-- Conflict stages :1/:2/:3 must be rejected as single 2-way peers even in synthetic qf metadata.
+	lua([[
+		local r = ...
+		vim.cmd.edit(r .. "/both.txt")
+		for _, stage in ipairs({ "1", "2", "3" }) do
+			local peer = "fugitive://" .. r .. "/.git//" .. stage .. "/both.txt"
+			vim.fn.setqflist({}, " ", {
+				items = { { filename = r .. "/both.txt", lnum = 1, valid = 1, user_data = { fugitive_peer = peer } } },
+			})
+			vim.cmd("cfirst")
+			assert(vim.fn.FugitiveQfDiffTarget() == "", "Conflict stage :" .. stage .. " must not be accepted as a single 2-way peer")
+		end
+	]], conflict_repo)
+
+	-- :G mergetool + :Cfilter -> Ud<CR> opens native 3-way diff, DiffFlag shows [TARGET|WORKTREE|MERGE], Ud refreshes, Uq closes.
+	lua("vim.cmd('G mergetool'); vim.cmd('Cfilter /both/'); vim.cmd('cfirst')")
+	assert(lua("return vim.fn.FugitiveQfDiffTarget()") == "", "Mergetool conflict item must fall back to native 3-way")
+	input("Ud")
+	assert(lua("return vim.fn.getcmdline()") == "Gvdiffsplit! ", "Conflict Ud must prefill :Gvdiffsplit! ")
+	input("<CR>")
+	local c3_wins = diff_wins()
+	assert(#c3_wins == 3, "Conflict Ud<CR> must open 3-way diff windows, got " .. vim.inspect(c3_wins))
+	local sl_3way = eval_statusline()
+	assert(sl_3way.str:find("[TARGET|WORKTREE|MERGE]", 1, true), "Expected [TARGET|WORKTREE|MERGE], got: " .. sl_3way.str)
+
+	-- Focusing the left (:2:) pane updates the Title highlight onto TARGET, and adding :1: renders 4-way [BASE|TARGET|WORKTREE|MERGE].
+	lua([[
+		for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+			if vim.wo[w].diff then
+				vim.api.nvim_set_current_win(w)
+				break
+			end
+		end
+	]])
+	local sl_left = eval_statusline()
+	assert(sl_left.str:find("[TARGET|WORKTREE|MERGE]", 1, true), "Left pane must keep [TARGET|WORKTREE|MERGE]: " .. sl_left.str)
+	local focused_text = ""
+	for idx, hl in ipairs(sl_left.highlights or {}) do
+		if hl.group == "Title" then
+			local next_hl = sl_left.highlights[idx + 1]
+			local stop = next_hl and next_hl.start or #sl_left.str
+			focused_text = sl_left.str:sub(hl.start + 1, stop)
+			break
+		end
+	end
+	assert(focused_text == "TARGET", "Focused left 3-way pane must highlight TARGET with Title, got: " .. focused_text)
+
+	-- Ud in 3-way diff mode refreshes alignment without opening a 4th window.
+	input("Ud")
+	assert(#diff_wins() == 3, "Ud in 3-way diff mode must keep 3 diff windows")
+
+	-- Add :1: BASE pane for 4-way diff check.
+	lua("local r = ...; vim.cmd('topleft vsplit fugitive://' .. r .. '/.git//1/both.txt'); vim.cmd('diffthis')", conflict_repo)
+	assert(#diff_wins() == 4, "Expected 4 diff windows after adding :1: BASE")
+	local sl_4way = eval_statusline().str
+	assert(sl_4way:find("[BASE|TARGET|WORKTREE|MERGE]", 1, true), "Expected [BASE|TARGET|WORKTREE|MERGE], got: " .. sl_4way)
+	input("Uq")
+	assert(#diff_wins() == 0, "Uq must close 4-way diff")
+
+	-- Cross-worktree 3-way conflict stages and cross-repo commits must not render DiffFlag.
+	lua([[
+		local work, wt, other, c5, oc2 = ...
+		vim.cmd("tabnew")
+		vim.cmd.edit("fugitive://" .. work .. "/.git/worktrees/worktree-side//2/added_later.txt")
+		vim.cmd("diffthis")
+		vim.cmd("rightbelow vnew")
+		vim.cmd.edit(work .. "/added_later.txt")
+		vim.cmd("diffthis")
+		vim.cmd("rightbelow vnew")
+		vim.cmd.edit("fugitive://" .. work .. "/.git//3/added_later.txt")
+		vim.cmd("diffthis")
+	]], work, wt, other, c5_sha, other_c2)
+	local sl_cross_3way = eval_statusline().str
+	assert(not sl_cross_3way:find("TARGET", 1, true), "Cross-worktree 3-way stages must not render DiffFlag: " .. sl_cross_3way)
+	lua("vim.cmd('tabclose!')")
+
+	lua([[
+		local work, other, c5, oc2 = ...
+		vim.cmd("tabnew")
+		vim.cmd.edit("fugitive://" .. work .. "/.git//" .. c5 .. "/added_later.txt")
+		vim.cmd("diffthis")
+		vim.cmd("rightbelow vnew")
+		vim.cmd.edit("fugitive://" .. other .. "/.git//" .. oc2 .. "/other.txt")
+		vim.cmd("diffthis")
+	]], work, other, c5_sha, other_c2)
+	local sl_cross_repo_commits = eval_statusline().str
+	assert(
+		not sl_cross_repo_commits:find(c5_sha:sub(1, 7), 1, true),
+		"Cross-repo commits must not render DiffFlag: " .. sl_cross_repo_commits
+	)
+	lua("vim.cmd('tabclose!')")
 end)
 
 pcall(vim.fn.jobstop, child)

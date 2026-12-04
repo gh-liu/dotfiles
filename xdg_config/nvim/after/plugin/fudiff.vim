@@ -3,7 +3,7 @@
 "    so peers survive :Cfilter, exposing FugitiveQfDiffTarget() for Ud.
 " 2. Exposes <Plug>(fudiff-qf-difftool) and <Plug>(fudiff-commit-difftool) to prefill
 "    :G difftool --name-status for the selected commit or commit range.
-" 3. Shows commit, index, and worktree sides of a two-way Fugitive diff.
+" 3. Shows commit, stage (index/conflict), and worktree sides of a Fugitive diff.
 
 if exists('g:loaded_fudiff') || !exists('*FugitiveGitDir')
   finish
@@ -26,7 +26,7 @@ function! s:ParsePeer(peer) abort
     endif
     if object =~# '^\%(\x\{40}\|\x\{64}\):.'
       return ['commit', dir]
-    elseif object =~# '^:[0-3]:.'
+    elseif object =~# '^:0:.'
       return ['stage', dir]
     endif
     return ['', '']
@@ -41,6 +41,9 @@ endfunction
 function! s:ContextPeer(entry) abort
   let diff = type(a:entry) == v:t_dict ? get(a:entry, 'diff', []) : []
   if type(diff) != v:t_list || len(diff) != 1 || type(diff[0]) != v:t_dict
+    return ''
+  endif
+  if get(diff[0], 'text', '') ==# 'U'
     return ''
   endif
   let peer = get(diff[0], 'filename', '')
@@ -132,6 +135,12 @@ function! FugitiveQfDiffTarget() abort
         \ : s:RepoId(item_dir) ==# s:RepoId(peer_dir)
   if !same_repo
     return ''
+  endif
+  if peer_kind ==# 'stage'
+    let [peer_object, _] = fugitive#Parse(peer)
+    if fugitive#Execute([{'git_dir': peer_dir}, 'rev-parse', '-q', '--verify', peer_object]).exit_status != 0
+      return ''
+    endif
   endif
   return fnameescape(peer)
 endfunction
@@ -225,6 +234,13 @@ function! s:QfDifftoolCmd(visual) abort
   return empty(base) ? s:RangeError('could not resolve the comparison base', a:visual) : cmd . base . '..' . last
 endfunction
 
+let s:stage_labels = {
+      \ ':0': 'INDEX',
+      \ ':1': 'BASE',
+      \ ':2': 'TARGET',
+      \ ':3': 'MERGE',
+      \ }
+
 function! s:DiffFlag() abort
   if !&diff
     return ''
@@ -233,9 +249,10 @@ function! s:DiffFlag() abort
   let current = winnr()
   let bufs = tabpagebuflist()
   let labels = []
-  let revision_dir = ''
-  let revision_is_index = 0
-  let worktree_dir = ''
+  let repo_id = ''
+  let has_fugitive = 0
+  let has_stage = 0
+  let local_dirs = []
   for i in range(len(bufs))
     if !getwinvar(i + 1, '&diff')
       continue
@@ -244,39 +261,55 @@ function! s:DiffFlag() abort
     let dir = getbufvar(bufs[i], 'git_dir', '')
     if name =~# '^fugitive://'
       let [object, parsed_dir] = fugitive#Parse(name)
-      let rev = matchstr(object, '^\%(\x\{40}\|\x\{64}\|:0\)\ze:.')
+      let rev = matchstr(object, '^\%(\x\{40}\|\x\{64}\|:[0-3]\)\ze:.')
       if empty(rev)
         return ''
       endif
-      let is_index = rev ==# ':0'
-      let label = is_index ? 'INDEX' : rev[:6]
-      let revision_dir = empty(dir) ? parsed_dir : dir
-      let revision_is_index = is_index
+      let side_dir = empty(dir) ? parsed_dir : dir
+      let side_repo = s:RepoId(side_dir)
+      if empty(side_repo)
+        return ''
+      endif
+      let has_fugitive = 1
+      if has_key(s:stage_labels, rev)
+        let label = s:stage_labels[rev]
+        let has_stage = 1
+        call add(local_dirs, resolve(side_dir))
+      else
+        let label = rev[:6]
+      endif
     elseif !empty(name) && name !~# '://' && !empty(dir) && empty(getbufvar(bufs[i], '&buftype'))
+      let side_repo = s:RepoId(dir)
+      if empty(side_repo)
+        return ''
+      endif
       let label = 'WORKTREE'
-      let worktree_dir = dir
+      call add(local_dirs, resolve(dir))
     else
+      return ''
+    endif
+    if empty(repo_id)
+      let repo_id = side_repo
+    elseif repo_id !=# side_repo
       return ''
     endif
     call add(labels, i + 1 == current ? '%#Title#' . label . '%*' : label)
   endfor
-  " A plain file is a worktree side only when paired with a revision from its repo
-  " (and for INDEX, from the exact same worktree git_dir).
-  if len(labels) != 2
+  " Require at least two diff panes with a Fugitive revision/stage from the same repo,
+  " and when any stage is present, require all stage/worktree panes to share one worktree git_dir.
+  if len(labels) < 2 || !has_fugitive
     return ''
   endif
-  if !empty(worktree_dir)
-    if empty(revision_dir)
-      return ''
-    endif
-    let same_side = revision_is_index
-          \ ? resolve(worktree_dir) ==# resolve(revision_dir)
-          \ : s:RepoId(worktree_dir) ==# s:RepoId(revision_dir)
-    if !same_side
-      return ''
-    endif
+  if has_stage && len(local_dirs) > 1
+    let expected_dir = local_dirs[0]
+    for side_dir in local_dirs[1:]
+      if side_dir !=# expected_dir
+        return ''
+      endif
+    endfor
   endif
-  return '[' . join(labels, '->') . ']'
+  let sep = len(labels) == 2 ? '->' : '|'
+  return '[' . join(labels, sep) . ']'
 endfunction
 
 nnoremap <expr> <Plug>(fudiff-qf-difftool) <SID>QfDifftoolCmd(0)
