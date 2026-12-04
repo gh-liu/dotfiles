@@ -70,19 +70,26 @@ vim.api.nvim_create_autocmd("TermRequest", {
 
 local ns_term_prompt = vim.api.nvim_create_namespace("liu.term.prompt")
 local aug_term_prompt = vim.api.nvim_create_augroup("liu.term.prompt", { clear = true })
-vim.api.nvim_create_autocmd({ "TermRequest" }, {
+vim.api.nvim_create_autocmd("TermRequest", {
 	group = aug_term_prompt,
 	callback = function(ev)
-		if string.match(ev.data.sequence, "^\027]133;A") then
+		if string.match(ev.data.sequence, "^\027%]133;A") then
 			-- OSC 133: shell-prompt
-			local lnum = ev.data.cursor[1] ---@type integer
+			local lnum = ev.data.cursor and ev.data.cursor[1] ---@type integer?
+			if not lnum or lnum < 1 then
+				return
+			end
+			local row = lnum - 1
+			if row >= vim.api.nvim_buf_line_count(ev.buf) then
+				return
+			end
 			-- Clean up stale extmarks at or below the new prompt line
 			-- (e.g., after `clear`, the cursor jumps back and old marks become invalid)
-			local marks = vim.api.nvim_buf_get_extmarks(ev.buf, ns_term_prompt, { lnum - 1, 0 }, -1, {})
+			local marks = vim.api.nvim_buf_get_extmarks(ev.buf, ns_term_prompt, { row, 0 }, -1, {})
 			for _, mark in ipairs(marks) do
 				vim.api.nvim_buf_del_extmark(ev.buf, ns_term_prompt, mark[1])
 			end
-			vim.api.nvim_buf_set_extmark(ev.buf, ns_term_prompt, lnum - 1, 0, {
+			vim.api.nvim_buf_set_extmark(ev.buf, ns_term_prompt, row, 0, {
 				sign_text = "∙",
 				sign_hl_group = "SpecialChar",
 			})

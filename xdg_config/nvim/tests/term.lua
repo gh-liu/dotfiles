@@ -40,14 +40,19 @@ local ok, err = xpcall(function()
 		job = fn.jobstart({
 			"/bin/sh",
 			"-c",
-			[[printf '\033]7;%s\007' "$1"; read -r line]],
+			[[printf '\033]7;%s\007\r\n\033]133;A\007prompt' "$1"; read -r line]],
 			"sh",
 			uri,
 		}, { term = true })
 		assert(job > 0, "could not start terminal job")
-		assert(vim.wait(2000, function()
-			return uv.fs_realpath(fn.getcwd()) == uv.fs_realpath(dir)
-		end), ("OSC 7 %s left cwd at %s"):format(uri, fn.getcwd()))
+		local ns = api.nvim_get_namespaces()["liu.term.prompt"]
+		assert(
+			vim.wait(2000, function()
+				return #api.nvim_buf_get_extmarks(buf, ns, 0, -1, {}) == 1
+			end),
+			"OSC 133 did not create a prompt sign"
+		)
+		assert(uv.fs_realpath(fn.getcwd()) == uv.fs_realpath(dir), ("OSC 7 %s left cwd at %s"):format(uri, fn.getcwd()))
 		fn.jobstop(job)
 		job = nil
 		api.nvim_buf_delete(buf, { force = true })
@@ -59,4 +64,4 @@ end
 vim.cmd.lcd(original_cwd)
 fn.delete(tmp, "rf")
 assert(ok, err)
-print("Terminal window state and OSC 7 tests passed")
+print("Terminal OSC 7 and OSC 133 tests passed")
