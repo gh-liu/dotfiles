@@ -241,6 +241,91 @@ let s:stage_labels = {
       \ ':3': 'MERGE',
       \ }
 
+let s:ref_cache = {}
+let s:ref_cache_ttl = 5.0
+
+function! s:ClearRefCache() abort
+  let s:ref_cache = {}
+endfunction
+
+function! s:OnDiffOption() abort
+  if v:option_new
+    let s:ref_cache = {}
+  endif
+endfunction
+
+function! s:RepoRefs(dir) abort
+  let key = resolve(a:dir)
+  let cached = get(s:ref_cache, key, v:null)
+  if type(cached) == v:t_dict && reltimefloat(reltime(cached.time)) < s:ref_cache_ttl
+    return cached.refs
+  endif
+
+  let best = {}
+  let has_head_branch = 0
+  let res = fugitive#Execute([
+        \ {'git_dir': a:dir},
+        \ 'for-each-ref',
+        \ '--format=%(HEAD)%09%(objectname)%09%(*objectname)%09%(symref)%09%(refname)',
+        \ 'refs/heads', 'refs/tags', 'refs/remotes', 'refs/stash',
+        \ ])
+  if res.exit_status == 0
+    for line in res.stdout
+      let parts = split(line, "\t", 1)
+      if len(parts) < 5
+        continue
+      endif
+      let [head, obj, peeled, symref, refname] = parts[:4]
+      if !empty(symref)
+        continue
+      endif
+      let sha = empty(peeled) ? obj : peeled
+      if sha !~# '^\%(\x\{40}\|\x\{64}\)$'
+        continue
+      endif
+      if refname =~# '^refs/heads/'
+        let prio = head ==# '*' ? 1 : 2
+        let has_head_branch = has_head_branch || prio == 1
+        let name = refname[11:]
+      elseif refname =~# '^refs/tags/'
+        let prio = 3
+        let name = refname[10:]
+      elseif refname =~# '^refs/remotes/'
+        let prio = 4
+        let name = refname[13:]
+      elseif refname ==# 'refs/stash'
+        let prio = 6
+        let name = 'stash'
+      else
+        continue
+      endif
+      if !has_key(best, sha) || prio < best[sha][0]
+        let best[sha] = [prio, name]
+      endif
+    endfor
+  endif
+
+  if !has_head_branch
+    let head_res = fugitive#Execute([{'git_dir': a:dir}, 'rev-parse', '-q', '--verify', 'HEAD^{commit}'])
+    if head_res.exit_status == 0
+      let head_sha = get(head_res.stdout, 0, '')
+      if head_sha =~# '^\%(\x\{40}\|\x\{64}\)$' && (!has_key(best, head_sha) || 5 < best[head_sha][0])
+        let best[head_sha] = [5, 'HEAD']
+      endif
+    endif
+  endif
+
+  let refs = map(best, {_, v -> v[1]})
+  let s:ref_cache[key] = {'time': reltime(), 'refs': refs}
+  return refs
+endfunction
+
+function! s:CommitLabel(rev, dir) abort
+  let short = a:rev[:6]
+  let ref = get(s:RepoRefs(a:dir), a:rev, '')
+  return empty(ref) ? short : substitute(ref, '%', '%%', 'g') . '(' . short . ')'
+endfunction
+
 function! s:DiffFlag() abort
   if !&diff
     return ''
@@ -276,7 +361,7 @@ function! s:DiffFlag() abort
         let has_stage = 1
         call add(local_dirs, resolve(side_dir))
       else
-        let label = rev[:6]
+        let label = s:CommitLabel(rev, side_dir)
       endif
     elseif !empty(name) && name !~# '://' && !empty(dir) && empty(getbufvar(bufs[i], '&buftype'))
       let side_repo = s:RepoId(dir)
@@ -318,6 +403,10 @@ nnoremap <expr> <Plug>(fudiff-commit-difftool) <SID>CommitDifftoolCmd()
 
 augroup Fudiff
   autocmd!
+  autocmd QuickFixCmdPost cfugitive-difftool,cfugitive-log call <SID>ClearRefCache()
   autocmd QuickFixCmdPost cfugitive-difftool,cfugitive-log call <SID>PersistDifftoolPeers()
+  autocmd User FugitiveChanged call <SID>ClearRefCache()
+  autocmd FocusGained,ShellCmdPost * call <SID>ClearRefCache()
+  autocmd OptionSet diff call <SID>OnDiffOption()
   autocmd User Flags call Hoist('window', '%{%' . s:sid . 'DiffFlag()%}')
 augroup END

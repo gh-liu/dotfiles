@@ -204,7 +204,7 @@ local ok, err = pcall(function()
 	lua("vim.cmd('cfirst')")
 	input("Ud")
 	local sl_staged = eval_statusline().str
-	local expected_staged = "[" .. c3_sha:sub(1, 7) .. "->INDEX]"
+	local expected_staged = "[main(" .. c3_sha:sub(1, 7) .. ")->INDEX]"
 	assert(sl_staged:find(expected_staged, 1, true), "Expected " .. expected_staged .. ", got: " .. sl_staged)
 	input("Uq")
 
@@ -690,7 +690,7 @@ local ok, err = pcall(function()
 	local mc_wins = diff_wins()
 	assert(#mc_wins == 3, "2-parent merge commit Gvdiffsplit! must open 3 diff windows, got " .. vim.inspect(mc_wins))
 	local sl_mc = eval_statusline().str
-	local expected_mc = "[" .. clean_p1:sub(1, 7) .. "|" .. clean_merge:sub(1, 7) .. "|" .. clean_p2:sub(1, 7) .. "]"
+	local expected_mc = "[" .. clean_p1:sub(1, 7) .. "|main(" .. clean_merge:sub(1, 7) .. ")|branch-b(" .. clean_p2:sub(1, 7) .. ")]"
 	assert(sl_mc:find(expected_mc, 1, true), "Expected 3-way merge commit DiffFlag " .. expected_mc .. ", got: " .. sl_mc)
 	input("Uq")
 	assert(#diff_wins() == 0, "Uq must close 3-way merge commit diff")
@@ -839,6 +839,90 @@ local ok, err = pcall(function()
 		"Cross-repo commits must not render DiffFlag: " .. sl_cross_repo_commits
 	)
 	lua("vim.cmd('tabclose!')")
+
+	-- 17. DiffFlag resolves exact commit refs as ref(short_sha) with priority, peeling, % escaping, remotes, and detached HEAD.
+	local ref_repo = tmp .. "/ref-repo"
+	vim.fn.mkdir(ref_repo, "p")
+	git({ "init", "-b", "main" }, ref_repo)
+	write_lines("file.txt", { "v1" }, ref_repo)
+	git({ "add", "file.txt" }, ref_repo)
+	git({ "commit", "-m", "r1" }, ref_repo)
+	local r1 = git({ "rev-parse", "HEAD" }, ref_repo)
+
+	write_lines("file.txt", { "v2" }, ref_repo)
+	git({ "add", "file.txt" }, ref_repo)
+	git({ "commit", "-m", "r2" }, ref_repo)
+	local r2 = git({ "rev-parse", "HEAD" }, ref_repo)
+
+	write_lines("file.txt", { "v3" }, ref_repo)
+	git({ "add", "file.txt" }, ref_repo)
+	git({ "commit", "-m", "r3" }, ref_repo)
+	local r3 = git({ "rev-parse", "HEAD" }, ref_repo)
+
+	write_lines("file.txt", { "v4" }, ref_repo)
+	git({ "add", "file.txt" }, ref_repo)
+	git({ "commit", "-m", "r4" }, ref_repo)
+	local r4 = git({ "rev-parse", "HEAD" }, ref_repo)
+
+	-- r4: current branch main + competing alphabetically-earlier local branch aaa + tag + remote (main must win).
+	git({ "branch", "aaa", r4 }, ref_repo)
+	git({ "tag", "-a", "v4-ann", "-m", "annotated v4", r4 }, ref_repo)
+	git({ "update-ref", "refs/remotes/origin/main", r4 }, ref_repo)
+	git({ "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main" }, ref_repo)
+
+	-- r3: annotated tag only (peeled SHA must match) + remote ref (tag must beat remote).
+	git({ "tag", "-a", "v3-ann", "-m", "annotated v3", r3 }, ref_repo)
+	git({ "update-ref", "refs/remotes/origin/r3", r3 }, ref_repo)
+
+	-- r2: remote branch only + origin/HEAD symref-like remote (remote prefix must be kept).
+	git({ "update-ref", "refs/remotes/origin/feat", r2 }, ref_repo)
+
+	-- r1: unlabeled non-tip commit initially (must fall back to 7-char SHA).
+	local function open_ref_diff(left_sha, right_sha)
+		lua([[
+			local repo, lsha, rsha = ...
+			vim.cmd("tabnew")
+			vim.cmd.edit("fugitive://" .. repo .. "/.git//" .. lsha .. "/file.txt")
+			vim.cmd("diffthis")
+			vim.cmd("rightbelow vnew")
+			vim.cmd.edit("fugitive://" .. repo .. "/.git//" .. rsha .. "/file.txt")
+			vim.cmd("diffthis")
+		]], ref_repo, left_sha, right_sha)
+		local s = eval_statusline().str
+		lua("vim.cmd('tabclose!')")
+		return s
+	end
+
+	-- Checked-out main beats aaa/tag/remote; remote keeps origin/ prefix.
+	local sl_main_remote = open_ref_diff(r2, r4)
+	local exp_main_remote = "[origin/feat(" .. r2:sub(1, 7) .. ")->main(" .. r4:sub(1, 7) .. ")]"
+	assert(sl_main_remote:find(exp_main_remote, 1, true), "Expected " .. exp_main_remote .. ", got: " .. sl_main_remote)
+
+	-- Non-tip r1 falls back to short SHA; annotated tag v3-ann peels to r3 and beats origin/r3.
+	local sl_nontip_tag = open_ref_diff(r1, r3)
+	local exp_nontip_tag = "[" .. r1:sub(1, 7) .. "->v3-ann(" .. r3:sub(1, 7) .. ")]"
+	assert(sl_nontip_tag:find(exp_nontip_tag, 1, true), "Expected " .. exp_nontip_tag .. ", got: " .. sl_nontip_tag)
+
+	-- Branch containing '%' must render safely without corrupting statusline.
+	git({ "branch", "feat/100%", r1 }, ref_repo)
+	local sl_pct = open_ref_diff(r1, r2)
+	local exp_pct = "[feat/100%(" .. r1:sub(1, 7) .. ")->origin/feat(" .. r2:sub(1, 7) .. ")]"
+	assert(sl_pct:find(exp_pct, 1, true), "Expected " .. exp_pct .. ", got: " .. sl_pct)
+	git({ "branch", "-D", "feat/100%" }, ref_repo)
+
+	-- Detached HEAD on unlabeled r1 renders HEAD(<sha>); detached HEAD on r2 still prefers origin/feat.
+	git({ "checkout", "--detach", r1 }, ref_repo)
+	local sl_detached = open_ref_diff(r1, r2)
+	local exp_detached = "[HEAD(" .. r1:sub(1, 7) .. ")->origin/feat(" .. r2:sub(1, 7) .. ")]"
+	assert(sl_detached:find(exp_detached, 1, true), "Expected " .. exp_detached .. ", got: " .. sl_detached)
+
+	git({ "checkout", "--detach", r2 }, ref_repo)
+	local sl_detached_remote = open_ref_diff(r1, r2)
+	local exp_detached_remote = "[" .. r1:sub(1, 7) .. "->origin/feat(" .. r2:sub(1, 7) .. ")]"
+	assert(
+		sl_detached_remote:find(exp_detached_remote, 1, true),
+		"Expected " .. exp_detached_remote .. ", got: " .. sl_detached_remote
+	)
 end)
 
 pcall(vim.fn.jobstop, child)
