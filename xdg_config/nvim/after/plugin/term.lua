@@ -47,23 +47,23 @@ vim.api.nvim_create_autocmd("BufLeave", {
 	end,
 })
 
-local aug_term = vim.api.nvim_create_augroup("liu.term.osc", { clear = true })
-vim.api.nvim_create_autocmd({ "TermRequest" }, {
+vim.api.nvim_create_autocmd("TermRequest", {
 	group = aug_term,
 	desc = "Handles OSC 7 dir change requests",
 	callback = function(ev)
-		local val, n = string.gsub(ev.data.sequence, "\027]7;file://[^/]*", "")
-		if n > 0 then
-			-- OSC 7: dir-change
-			local dir = val
-			if vim.fn.isdirectory(dir) == 0 then
-				vim.notify("invalid dir: " .. dir)
-				return
-			end
-			vim.b[ev.buf].osc7_dir = dir
-			if vim.api.nvim_get_current_buf() == ev.buf then
-				vim.cmd.lcd(dir)
-			end
+		local path = ev.data.sequence:match("^\027%]7;file://[^/]*(/.*)$")
+		if not path then
+			return
+		end
+		-- OSC 7 supplies a local directory path; the shell may include its hostname.
+		local dir = vim.uri_decode(path)
+		if vim.fn.isdirectory(dir) == 0 then
+			vim.notify("invalid dir: " .. dir, vim.log.levels.WARN)
+			return
+		end
+		vim.b[ev.buf].osc7_dir = dir
+		if vim.api.nvim_get_current_buf() == ev.buf then
+			vim.cmd.lcd(dir)
 		end
 	end,
 })

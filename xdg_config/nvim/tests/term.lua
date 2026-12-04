@@ -1,8 +1,11 @@
 -- nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/term.lua
-local api, fn = vim.api, vim.fn
+local api, fn, uv = vim.api, vim.fn, vim.uv
 local root = vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))
 vim.cmd.source(root .. "/after/plugin/term.lua")
 
+local original_cwd = fn.getcwd()
+local tmp = fn.tempname()
+local dirs = { tmp .. "/hostless dir", tmp .. "/host dir" }
 local job
 local ok, err = xpcall(function()
 	local original_buf = api.nvim_get_current_buf()
@@ -26,9 +29,34 @@ local ok, err = xpcall(function()
 	job = nil
 	api.nvim_buf_delete(hidden_buf, { force = true })
 
+	for i, dir in ipairs(dirs) do
+		fn.mkdir(dir, "p")
+		local uri = vim.uri_from_fname(dir)
+		if i == 2 then
+			uri = uri:gsub("^file://", "file://shell-host")
+		end
+		local buf = api.nvim_create_buf(false, true)
+		api.nvim_set_current_buf(buf)
+		job = fn.jobstart({
+			"/bin/sh",
+			"-c",
+			[[printf '\033]7;%s\007' "$1"; read -r line]],
+			"sh",
+			uri,
+		}, { term = true })
+		assert(job > 0, "could not start terminal job")
+		assert(vim.wait(2000, function()
+			return uv.fs_realpath(fn.getcwd()) == uv.fs_realpath(dir)
+		end), ("OSC 7 %s left cwd at %s"):format(uri, fn.getcwd()))
+		fn.jobstop(job)
+		job = nil
+		api.nvim_buf_delete(buf, { force = true })
+	end
 end, debug.traceback)
 if job and job > 0 then
 	fn.jobstop(job)
 end
+vim.cmd.lcd(original_cwd)
+fn.delete(tmp, "rf")
 assert(ok, err)
-print("Terminal window state tests passed")
+print("Terminal window state and OSC 7 tests passed")
