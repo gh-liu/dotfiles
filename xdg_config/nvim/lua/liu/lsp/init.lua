@@ -320,18 +320,47 @@ vim.api.nvim_create_autocmd("LspProgress", {
 	end,
 })
 
+local pending_requests = {}
+local function update_busy(bufnr, clients)
+	local busy = next(clients) ~= nil
+	pending_requests[bufnr] = busy and clients or nil
+	vim.bo[bufnr].busy = busy and 1 or 0
+end
+
 vim.api.nvim_create_autocmd("LspRequest", {
 	group = lsp_events_group,
 	callback = function(args)
-		local bufnr = args.buf
-		local request = args.data.request
-		if request.type == "pending" then
-			vim.bo[bufnr].busy = 1
-		elseif request.type == "cancel" then
-			vim.bo[bufnr].busy = 0
-		elseif request.type == "complete" then
-			vim.bo[bufnr].busy = 0
+		local data = args.data
+		local request = data and data.request
+		if not request or not api.nvim_buf_is_valid(request.bufnr) then
+			return
 		end
+		local bufnr = request.bufnr
+		local clients = pending_requests[bufnr] or {}
+		local requests = clients[data.client_id] or {}
+		if request.type == "pending" then
+			requests[data.request_id] = true
+		elseif request.type == "cancel" or request.type == "complete" then
+			requests[data.request_id] = nil
+		end
+		clients[data.client_id] = next(requests) and requests or nil
+		update_busy(bufnr, clients)
+	end,
+})
+vim.api.nvim_create_autocmd("LspDetach", {
+	group = lsp_events_group,
+	callback = function(args)
+		local clients = pending_requests[args.buf]
+		if clients then
+			clients[args.data.client_id] = nil
+			update_busy(args.buf, clients)
+		end
+	end,
+})
+vim.api.nvim_create_autocmd("BufWipeout", {
+	group = lsp_events_group,
+	callback = function(args)
+		pending_requests[args.buf] = nil
 	end,
 })
 
