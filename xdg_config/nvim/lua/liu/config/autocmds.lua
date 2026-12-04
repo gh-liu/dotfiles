@@ -162,9 +162,18 @@ autocmd("BufHidden", {
 	desc = "Delete [No Name] buffers",
 	group = liu_augroup("delete_noname_buffers"),
 	callback = function(data)
-		if data.file == "" and vim.bo[data.buf].buftype == "" and not vim.bo[data.buf].modified then
+		local buf = data.buf
+		if data.file == "" and vim.bo[buf].buftype == "" and not vim.bo[buf].modified then
 			vim.schedule(function()
-				pcall(api.nvim_buf_delete, data.buf, {})
+				if
+					api.nvim_buf_is_valid(buf)
+					and vim.fn.bufwinnr(buf) == -1
+					and api.nvim_buf_get_name(buf) == ""
+					and vim.bo[buf].buftype == ""
+					and not vim.bo[buf].modified
+				then
+					pcall(api.nvim_buf_delete, buf, {})
+				end
 			end)
 		end
 	end,
