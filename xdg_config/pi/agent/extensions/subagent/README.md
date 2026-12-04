@@ -23,6 +23,11 @@ The child is one-shot and cannot see the parent conversation:
 - **`cwd` & trust**: Child loads project guidance, `SYSTEM`/`APPEND_SYSTEM.md`, and skills from its effective `cwd`. Same `cwd` inherits parent trust; different `cwd` resolves trust from `<agentDir>/trust.json` (matching ancestor entries), falling back to parent trust only for subdirectories of the parent `cwd` and otherwise defaulting to untrusted.
 - **Handoff limits**: Handoffs over `24,000` UTF-8 bytes or incomplete model responses fail with a child-session reference (`<agentDir>/sessions/subagents/`) rather than silently truncating; error diagnostics do not necessarily match requested output formats.
 
+## Progress widget
+
+- **Display**: In fullscreen TUI mode, top-level `subagent` and `oracle` runs from the current turn appear above the editor: status, title, non-default model, latest child activity, and elapsed time. Finished and failed rows stay until the turn ends. The widget gets at most 5 rows plus an overflow summary, and never takes rows from the existing dock. It is hidden in regular (non-fullscreen) mode. If Pi's fullscreen layout is unrecognized, it stays hidden and warns once.
+- **Configuration (`settings.json`)**: `"subagent": { "widget": false }` disables it (default `true`). Read from the effective (global + project) settings at session start. Unlike `oracle` settings, an invalid value warns and keeps the widget on, because it only affects display.
+
 ## Oracle (`oracle({ task })`)
 
 Read-only expert advisor: `write`, `edit`, `subagent`, and `oracle` are removed; `read`, `grep`, `find`, `ls`, `bash`, and `codemode` (with configured MCP servers) remain under a prompt-enforced read-only contract (no OS sandbox).
