@@ -17,6 +17,7 @@ Ground technical choices in verified system constraints before comparing candida
 ## Shape distinct options
 
 - Include the smallest viable change that satisfies the constraints as a baseline whenever one exists.
+- Require every layer added beyond that baseline—such as a cache, queue, proxy, or adapter—to name the concrete, reproducible problem it solves and the check that confirms the problem disappears.
 - Make additional candidates differ in mechanism, boundary placement, or trade-off rather than phrasing. Drop options that violate hard constraints instead of padding the list; if none satisfies every hard constraint, surface the conflict rather than silently relaxing one.
 - Apply the end-to-end argument when placing boundaries: enforce correctness guarantees at endpoints holding the full context, and treat lower-layer checks or caches strictly as performance optimizations rather than substitutes for end-to-end verification.
 
