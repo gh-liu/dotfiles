@@ -122,7 +122,7 @@ nnoremap <expr> zC printf('<cmd>silent! execute "normal! zC%szz"<cr>', repeat('z
 " zN: If count is given, set foldlevel to count; otherwise restore previous fold state
 nnoremap <expr> zN v:count > 0 ? printf('<Cmd>setlocal foldenable foldlevel=%d<CR>', v:count-1) : '<Cmd>setlocal foldenable<CR>'
 " zm: If foldenable is off, open all folds first, then fold more
-nnoremap <silent> zm :if &foldenable == 0 <bar> execute 'normal! zR' <bar> endif<CR>zm
+nnoremap <expr> zm (!&foldenable ? 'zR' : '') . v:count1 . 'zm'
 noremap z? <cmd> setlocal foldenable?
 \ <bar> setlocal foldlevel?
 \ <bar> setlocal foldmethod?
