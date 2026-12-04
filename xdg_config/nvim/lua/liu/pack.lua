@@ -323,7 +323,7 @@ require("mini.diff").setup({
 -- 3. `:Gvdiffsplit! {rev}` auto-appends current file path (e.g. `origin/master`, `origin/master...HEAD` for merge-base)
 -- 4. `:Git blame %` and `~` could use `CTRL-o``CTRL-i` jump back
 -- NOTE for review workflow
--- Core loop: `Us<CR>` -> (qf `cf`/`cF`) -> `Ud` -> `]c`/`[c` -> `Uq` -> `]q` -> `Ud`
+-- Core loop: `Us<CR>` -> (qf `cf`/`cF`) -> `Ud` -> `]c`/`[c` -> `Uq` -> `]q` -> `@:` / `Ud`
 -- 1. single commit: in commit/blob `Us<CR>` (or `za` patch in commit buffer) -> core loop
 -- 2. PR whole-diff (no checkout): `:G fetch` -> `Us origin/master...origin/feat<CR>` (3 dots = merge-base) -> core loop
 -- 3. PR per-commit / range (no checkout): `1Ul` + `origin/master..origin/feat<CR>` (2 dots) -> qf Normal/Visual `Us<CR>` -> `<` in qf to return
@@ -333,7 +333,7 @@ require("mini.diff").setup({
 -- 4. PR re-review: `Us <last_sha>..origin/feat<CR>` (new commits) or `:G range-diff origin/master...<old> origin/master...origin/feat` (rebased)
 -- 5. self-review: `Us<CR>` (unstaged), `Us --cached<CR>` (staged), `Us HEAD<CR>` (working vs HEAD)
 -- 6. history / graph / conflict / stash: `Ul` (`:0Gclog`), Visual `Ul` (`:Gclog!`), `1Ul` + `-S`/`-G`, `Ug` (`--graph`), conflict `1Us<CR>` (`:G mergetool --name-status`) -> `Ud<CR>` (3-way), `czl` stash -> `Us`
--- `Ud`: with a valid Quickfix peer (including renames and `:Cfilter` entries), auto-opens `:Gvdiffsplit!` directly;
+-- `Ud`: with a valid Quickfix peer (including renames and `:Cfilter` entries), auto-opens `:Gvdiffsplit!` (recorded in `@:` for `@:`/`@@`);
 --       without a peer, opens `:Gvdiffsplit! ` cmdline (press `<CR>` for Fugitive's default); in diff mode, refreshes alignment; `[count]Ud` prefills `@~count`.
 -- NOTE In-place blame:
 -- 1. `:Gedit <commit>:%` open current file at <commit>
@@ -384,7 +384,7 @@ let g:fugitive_summary_format = '%as %<(10,trunc)%an %s%d'
 nnoremap <expr> Ud !v:count && &diff
       \ ? '<Cmd>diffupdate<Bar>echo "diff updated"<CR>'
       \ : v:count ? ':<C-U>Gvdiffsplit! @~' . v:count
-      \ : '<Cmd>call call({t -> empty(t) ? feedkeys(":Gvdiffsplit! ", "ni") : execute("Gvdiffsplit! " . t, "")}, [exists("*FugitiveQfDiffTarget") ? FugitiveQfDiffTarget() : ""])<CR>'
+      \ : '<Cmd>call call({ok -> feedkeys(ok ? ":execute &diff ? ''diffupdate<Bar>echo \"diff updated\"'' : ''Gvdiffsplit! '' . FugitiveQfDiffTarget()\<lt>CR>" : ":Gvdiffsplit! ", ok ? "nti" : "ni")}, [exists("*FugitiveQfDiffTarget") && !empty(FugitiveQfDiffTarget())])<CR>'
 nmap UD Ud
 " Uq: close other diff windows in the current tab and turn diff mode off without touching `:`.
 nnoremap <silent> Uq <cmd>call fugitive#DiffClose()<cr>
