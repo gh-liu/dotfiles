@@ -1,0 +1,289 @@
+-- Run from the repository root:
+-- nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/core-config.lua
+local api = vim.api
+vim.g.mapleader = " "
+vim.g.maplocalleader = " "
+local repo_root = assert(vim.uv.fs_realpath(vim.fn.getcwd()))
+local cfg_root = repo_root .. "/xdg_config/nvim/lua/liu/config"
+
+local tmp = vim.fn.tempname()
+vim.fn.mkdir(tmp, "p")
+tmp = assert(vim.uv.fs_realpath(tmp))
+
+local child = vim.fn.jobstart({ vim.v.progpath, "--headless", "--embed", "--clean", "-i", "NONE", "-n" }, {
+	rpc = true,
+	env = { XDG_STATE_HOME = tmp .. "/state" },
+})
+local function lua(code, ...)
+	return vim.rpcrequest(child, "nvim_exec_lua", code, { ... })
+end
+local function input(keys)
+	vim.rpcrequest(child, "nvim_input", api.nvim_replace_termcodes(keys, true, false, true))
+	vim.wait(40)
+	lua("return true")
+end
+
+local ok, err = pcall(function()
+	lua(
+		[[
+		local cfg_root = ...
+		vim.g.mapleader = " "
+		vim.g.maplocalleader = " "
+		vim.o.timeoutlen = 5000
+		local clip = { ["+"] = {}, ["*"] = {} }
+		vim.g.clipboard = {
+			name = "memory",
+			copy = {
+				["+"] = function(lines) clip["+"] = lines end,
+				["*"] = function(lines) clip["*"] = lines end,
+			},
+			paste = {
+				["+"] = function() return { clip["+"], "v" } end,
+				["*"] = function() return { clip["*"], "v" } end,
+			},
+		}
+		vim.cmd.source(cfg_root .. "/keymaps.vim")
+		vim.cmd.source(cfg_root .. "/commands.vim")
+		dofile(cfg_root .. "/options.lua")
+		dofile(cfg_root .. "/autocmds.lua")
+	]],
+		cfg_root
+	)
+
+	-- 1. options.lua invariants: modelineexpr off, shiftwidth=0, narrowed includeexpr, window-local InsertEnter/Leave.
+	lua([[
+		assert(vim.o.modelineexpr == false, "modelineexpr must stay disabled")
+		assert(vim.o.tabstop == 4 and vim.o.shiftwidth == 0, "shiftwidth must follow tabstop")
+		assert(vim.g.loaded_python_provider == nil, "dead python2 provider guard must be removed")
+		assert(vim.o.foldopen:find("insert", 1, true), "foldopen must include insert")
+		assert(vim.o.foldopen:find("search", 1, true), "foldopen must keep default search")
+
+		local function eval_inc(name)
+			return vim.fn.eval((vim.o.includeexpr:gsub("v:fname", vim.fn.string(name))))
+		end
+		assert(eval_inc("a/pkg/app.go") == "pkg/app.go", "a/ prefix must be stripped")
+		assert(eval_inc("b/pkg/app.go") == "pkg/app.go", "b/ prefix must be stripped")
+		assert(eval_inc("/etc/hosts") == "/etc/hosts", "absolute path must stay intact")
+		assert(eval_inc("pkg/app.go") == "pkg/app.go", "normal relative path must stay intact")
+
+		vim.cmd("tabnew | vsplit")
+		local other_win = vim.api.nvim_get_current_win()
+		vim.cmd("wincmd w")
+		local cur_win = vim.api.nvim_get_current_win()
+		vim.api.nvim_exec_autocmds("InsertEnter", {})
+		assert(vim.wo[cur_win].colorcolumn == "80,120" and vim.wo[cur_win].cursorline == false)
+		assert(vim.go.colorcolumn == "" and vim.go.cursorline == true, "InsertEnter must not mutate global options")
+		assert(vim.wo[other_win].colorcolumn == "" and vim.wo[other_win].cursorline == true, "other window must stay unaffected")
+		local float_buf = vim.api.nvim_create_buf(false, true)
+		local float_win = vim.api.nvim_open_win(float_buf, false, { relative = "editor", row = 1, col = 1, width = 10, height = 3 })
+		assert(vim.wo[float_win].colorcolumn == "", "floating window must not inherit insert colorcolumn")
+		vim.api.nvim_win_close(float_win, true)
+		vim.api.nvim_exec_autocmds("InsertLeave", {})
+		assert(vim.wo[cur_win].colorcolumn == "" and vim.wo[cur_win].cursorline == true)
+		vim.cmd("tabclose!")
+	]])
+
+	-- 2. autocmds.lua: FocusLost single save, BufReadPost excludes gitcommit & background bufload, delete_noname rechecks state.
+	lua(
+		[[
+		local tmp = ...
+		assert(#vim.api.nvim_get_autocmds({ group = "liu/focus", event = "FocusGained" }) == 0, "FocusGained checktime should be removed")
+		assert(#vim.api.nvim_get_autocmds({ group = "liu/focus", event = "FocusLost" }) == 1, "FocusLost must only register once")
+
+		local commit_file = tmp .. "/COMMIT_EDITMSG"
+		vim.fn.writefile({ "", "# comment 1", "# comment 2" }, commit_file)
+		vim.cmd("tabnew " .. vim.fn.fnameescape(commit_file))
+		vim.bo.filetype = "gitcommit"
+		vim.api.nvim_buf_set_mark(0, '"', 3, 0, {})
+		vim.api.nvim_win_set_cursor(0, { 1, 0 })
+		vim.api.nvim_exec_autocmds("BufReadPost", { buffer = 0 })
+		assert(vim.api.nvim_win_get_cursor(0)[1] == 1, "gitcommit must stay on line 1")
+
+		local normal_file = tmp .. "/normal.txt"
+		vim.fn.writefile({ "one", "two", "three" }, normal_file)
+		vim.cmd("edit " .. vim.fn.fnameescape(normal_file))
+		vim.api.nvim_buf_set_mark(0, '"', 3, 0, {})
+		vim.api.nvim_win_set_cursor(0, { 1, 0 })
+		vim.api.nvim_exec_autocmds("BufReadPost", { buffer = 0 })
+		assert(vim.api.nvim_win_get_cursor(0)[1] == 3, "normal file must restore last mark line")
+
+		-- Background bufload must not jump the active window's cursor.
+		local bg_file = tmp .. "/bg.txt"
+		vim.fn.writefile({ "a", "b", "c", "d" }, bg_file)
+		vim.api.nvim_win_set_cursor(0, { 1, 0 })
+		local bg_buf = vim.fn.bufadd(bg_file)
+		vim.fn.bufload(bg_buf)
+		vim.api.nvim_buf_set_mark(bg_buf, '"', 4, 0, {})
+		vim.api.nvim_exec_autocmds("BufReadPost", { buffer = bg_buf })
+		assert(vim.api.nvim_win_get_cursor(0)[1] == 1, "background BufReadPost must not move active window cursor")
+
+		-- Re-shown [No Name] buffer must not be deleted by scheduled BufHidden cleanup.
+		vim.cmd("enew")
+		local noname = vim.api.nvim_get_current_buf()
+		vim.cmd("edit " .. vim.fn.fnameescape(normal_file))
+		vim.cmd("buffer " .. noname)
+		vim.wait(50)
+		assert(vim.api.nvim_buf_is_valid(noname), "re-shown [No Name] buffer must survive BufHidden cleanup")
+		vim.cmd("tabclose!")
+	]],
+		tmp
+	)
+
+	-- 3. commands.vim: :R handles pipes & quotes, :AddModeline omits empty filetype.
+	lua([[
+		vim.cmd("tabnew")
+		vim.cmd('R echo 1 | echo 2')
+		local r_lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+		local r_text = table.concat(r_lines, "\n")
+		assert(r_text:find("1", 1, true) and r_text:find("2", 1, true), ":R with | failed: " .. r_text)
+		vim.cmd('R! echo "hello"')
+		assert(table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n"):find("hello", 1, true))
+
+		vim.cmd("enew")
+		vim.bo.filetype = ""
+		vim.cmd("AddModeline")
+		local m1 = vim.api.nvim_buf_get_lines(0, -2, -1, false)[1]
+		assert(not m1:find("filetype=", 1, true), "empty filetype must be omitted: " .. m1)
+		vim.bo.filetype = "lua"
+		vim.cmd("AddModeline")
+		local m2 = vim.api.nvim_buf_get_lines(0, -2, -1, false)[1]
+		assert(m2:find("filetype=lua", 1, true), "non-empty filetype must be included: " .. m2)
+		vim.cmd("tabclose!")
+	]])
+
+	-- 4. keymaps.vim: cO, 2zm, y<leader>, cdc, cdr (repo + worktree + non-git), d<leader>, gs, yA, Visual [p/]p, yY/gq=.
+	-- cO from col 0 of a matching line jumps to previous matching line.
+	lua([[
+		vim.cmd("tabnew")
+		vim.api.nvim_buf_set_lines(0, 0, -1, false, { "func_a()", "  body", "func_b()" })
+		vim.api.nvim_win_set_cursor(0, { 3, 0 })
+	]])
+	input("cO")
+	assert(lua("return vim.api.nvim_win_get_cursor(0)[1]") == 1, "cO must jump to previous top-level line")
+
+	-- 2zm must not error with E481.
+	lua([[
+		vim.api.nvim_buf_set_lines(0, 0, -1, false, { "a", "  b", "    c", "      d" })
+		vim.wo.foldmethod = "indent"
+		vim.wo.foldenable = false
+		vim.api.nvim_win_set_cursor(0, { 4, 0 })
+	]])
+	input("2zm")
+	assert(lua("return vim.wo.foldenable") == true, "2zm must enable folding cleanly")
+
+	-- y<leader> on regex-metachar directory returns relative path and does not leak g:path.
+	local tricky = tmp .. "/my+dir"
+	local spaced = tmp .. "/dir with space"
+	local git_repo = tmp .. "/my repo"
+	local git_sub = git_repo .. "/sub/dir"
+	local git_wt = tmp .. "/my wt"
+	vim.fn.mkdir(tricky, "p")
+	vim.fn.mkdir(spaced, "p")
+	vim.fn.mkdir(git_repo .. "/.git", "p")
+	vim.fn.mkdir(git_sub, "p")
+	vim.fn.mkdir(git_wt .. "/nested", "p")
+	vim.fn.writefile({ "gitdir: " .. git_repo .. "/.git/worktrees/wt" }, git_wt .. "/.git")
+	vim.fn.writefile({ "hello" }, tricky .. "/file.txt")
+	vim.fn.writefile({ "spaced" }, spaced .. "/note.txt")
+	vim.fn.writefile({ "sub" }, git_sub .. "/a.txt")
+	vim.fn.writefile({ "wt" }, git_wt .. "/nested/b.txt")
+
+	lua("local d, f = ...; vim.cmd.cd(d); vim.cmd.edit(f)", tricky, tricky .. "/file.txt")
+	input("y<leader>")
+	assert(lua("return vim.fn.getreg('+')") == "file.txt", "y<leader> must return relative path in regex-char cwd")
+	assert(lua("return vim.g.path == nil"), "y<leader> must not leak g:path")
+	input("1y<leader>")
+	assert(lua("return vim.fn.getreg('+')") == "file.txt:1", "1y<leader> must append line number")
+
+	-- cdc on path with spaces.
+	lua("vim.cmd.edit(...)", spaced .. "/note.txt")
+	input("cdc")
+	assert(lua("return vim.fn.getcwd(0)") == spaced, "cdc must handle directories with spaces")
+
+	-- cdr on normal git repo, git worktree (.git file), and non-git dir.
+	lua("vim.cmd.edit(...)", git_sub .. "/a.txt")
+	input("cdr")
+	assert(lua("return vim.fn.getcwd(0)") == git_repo, "cdr must cd to git repo root with spaces")
+
+	lua("vim.cmd.edit(...)", git_wt .. "/nested/b.txt")
+	input("cdr")
+	assert(lua("return vim.fn.getcwd(0)") == git_wt, "cdr must cd to git worktree root (.git file)")
+
+	lua("local d, f = ...; vim.cmd.cd(d); vim.cmd.edit(f); vim.cmd('messages clear')", spaced, spaced .. "/note.txt")
+	input("cdr")
+	assert(lua("return vim.fn.getcwd(0)") == spaced, "cdr outside git must leave cwd unchanged")
+	assert(lua("return vim.fn.execute('messages')"):find("Not inside a Git repository", 1, true))
+
+	-- d<leader> refuses modified buffer without switching away, and deletes clean buffer keeping window.
+	lua([[
+		local a, b = ...
+		vim.cmd("tabnew " .. vim.fn.fnameescape(a))
+		vim.cmd("edit " .. vim.fn.fnameescape(b))
+		vim.api.nvim_buf_set_lines(0, 0, -1, false, { "unsaved" })
+		vim.cmd("messages clear")
+	]], tricky .. "/file.txt", spaced .. "/note.txt")
+	local mod_buf = lua("return vim.api.nvim_get_current_buf()")
+	input("d<leader>")
+	assert(lua("return vim.api.nvim_get_current_buf()") == mod_buf, "d<leader> must keep modified buffer in window")
+	assert(lua("return vim.fn.execute('messages')"):find("E89", 1, true), "d<leader> must warn on modified buffer")
+	lua("vim.cmd('edit!')")
+	input("d<leader>")
+	assert(
+		lua("return vim.fn.buflisted(...) == 0 and vim.fn.bufloaded(...) == 0", mod_buf),
+		"d<leader> must unload and unlist clean buffer"
+	)
+	assert(lua("return vim.api.nvim_buf_get_name(0)") == tricky .. "/file.txt", "d<leader> must switch to alternate buffer")
+	lua("vim.cmd('tabclose!')")
+
+	-- Visual gs escapes regex metacharacters.
+	lua([[
+		vim.cmd("tabnew")
+		vim.api.nvim_buf_set_lines(0, 0, -1, false, { "foo.bar[0] fooXbar0" })
+		vim.api.nvim_win_set_cursor(0, { 1, 0 })
+	]])
+	input("v9lgsREPLACED<Esc>")
+	assert(
+		lua("return vim.api.nvim_buf_get_lines(0, 0, 1, false)[1]") == "REPLACED fooXbar0",
+		"Visual gs must escape literal pattern"
+	)
+
+	-- Visual [p / ]p exits Visual mode after pasting.
+	lua([[
+		vim.api.nvim_buf_set_lines(0, 0, -1, false, { "first", "second" })
+		vim.fn.setreg("a", "INSERTED")
+		vim.api.nvim_win_set_cursor(0, { 1, 0 })
+	]])
+	input('v"a]p')
+	assert(lua("return vim.fn.mode()") == "n", "Visual ]p must return to Normal mode")
+	assert(
+		lua("return vim.api.nvim_buf_get_lines(0, 0, -1, false)[2]") == "INSERTED",
+		"Visual ]p must paste specified register"
+	)
+
+	-- yA toggles arglist membership even after :cd changes relative path representation.
+	lua("local d, f = ...; vim.cmd('silent! %argdelete'); vim.cmd.cd(d); vim.cmd.edit(f)", tmp, tricky .. "/file.txt")
+	input("yA")
+	assert(lua("return #vim.fn.argv()") == 1, "yA must add current buffer to arglist")
+	lua("vim.cmd.cd(...)", tricky)
+	input("yA")
+	assert(lua("return #vim.fn.argv()") == 0, "yA must delete current buffer from arglist after :cd")
+
+	-- yY does not move cursor or leak b:_winview.
+	lua([[
+		vim.cmd("enew")
+		vim.api.nvim_buf_set_lines(0, 0, -1, false, { "alpha", "beta" })
+		vim.api.nvim_win_set_cursor(0, { 2, 2 })
+	]])
+	input("yY")
+	assert(lua("return vim.fn.getreg('+')") == "alpha\nbeta\n", "yY must yank whole buffer")
+	assert(lua("return vim.api.nvim_win_get_cursor(0)[1]") == 2, "yY must preserve cursor")
+	assert(lua("return vim.b._winview == nil"), "yY must not leak b:_winview")
+end)
+
+vim.fn.jobstop(child)
+vim.fn.delete(tmp, "rf")
+
+if not ok then
+	error(err)
+end
+print("All core-config tests passed")
