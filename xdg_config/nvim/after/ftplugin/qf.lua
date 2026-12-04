@@ -80,12 +80,12 @@ local qf_mapping_ack_style = vim.g.qf_mapping_ack_style or 1
 
 local ACKMAP = {}
 --[[
-s - open entry in a new horizontal window
-v - open entry in a new vertical window
-t - open entry in a new tab
-o - open entry and come back
-O - open entry and close the location/quickfix window
-p - open entry in a preview window
+g<c-s> - open entry in a new horizontal window
+g<c-v> - open entry in a new vertical window
+g<c-t> - open entry in a new tab
+o      - open entry and come back
+O      - open entry and close the location/quickfix window
+gK     - open entry in a preview window
 ]]
 
 ---@class QFItem
@@ -103,109 +103,126 @@ p - open entry in a preview window
 ---@field vcol integer
 
 function ACKMAP.setup()
-	local function go_to(bufnr, mod, lnum, col)
-		local fname = vim.fn.bufname(bufnr)
-		vim.cmd(string.format("%s +%d %s", mod, lnum, fname))
-	end
-	local function split_go_to(bufnr, lnum, col)
-		local mod = "split"
-		go_to(bufnr, mod, lnum, col)
-	end
-	local function vsplit_go_to(bufnr, lnum, col)
-		local mod = "vsplit"
-		go_to(bufnr, mod, lnum, col)
-	end
-	local function tabedit_go_to(bufnr, lnum, col)
-		local mod = "tabedit"
-		go_to(bufnr, mod, lnum, col)
-	end
-	local function pedit_go_to(bufnr, lnum, col)
-		local mod = "pedit"
-		go_to(bufnr, mod, lnum, col)
-	end
-	local function drop_go_to(bufnr, lnum, col)
-		local mod = "drop"
-		go_to(bufnr, mod, lnum, col)
+	local function go_to(item, mod)
+		if type(item) ~= "table" or not item.bufnr or item.bufnr <= 0 then
+			return false
+		end
+		local fname = vim.fn.bufname(item.bufnr)
+		if fname == "" then
+			return false
+		end
+		local lnum = (item.lnum and item.lnum > 0) and item.lnum or 1
+		vim.cmd(string.format("%s +%d %s", mod, lnum, vim.fn.fnameescape(fname)))
+		if item.col and item.col > 0 then
+			pcall(vim.api.nvim_win_set_cursor, 0, { lnum, item.col - 1 })
+		end
+		return true
 	end
 
-	local function call_in_the_last_accessed_win(fun)
-		-- get the last accessed window
-		local win = vim.fn.win_getid(vim.fn.winnr("#"))
-		vim.api.nvim_win_call(win, function()
-			fun()
-		end)
+	local function resolve_target_win(qf_win)
+		if not vim.api.nvim_win_is_valid(qf_win) then
+			return nil
+		end
+		local tab = vim.api.nvim_win_get_tabpage(qf_win)
+		local tabnr = vim.api.nvim_tabpage_get_number(tab)
+		local prevnr = vim.fn.tabpagewinnr(tabnr, "#")
+		local prev = prevnr > 0 and vim.fn.win_getid(prevnr, tabnr) or 0
+		if prev > 0 and prev ~= qf_win and vim.api.nvim_win_is_valid(prev) and vim.fn.win_gettype(prev) == "" then
+			return prev
+		end
+		for _, w in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+			if w ~= qf_win and vim.fn.win_gettype(w) == "" then
+				return w
+			end
+		end
+		return nil
+	end
+
+	local function call_in_target_win(qf_win, fun)
+		local win = resolve_target_win(qf_win)
+		if not win then
+			return false
+		end
+		return vim.api.nvim_win_call(win, fun)
 	end
 
 	local map = function(lhs, rhs, desc)
-		vim.keymap.set("n", lhs, rhs, { desc = desc, buffer = 0 })
+		vim.keymap.set("n", lhs, rhs, { desc = desc, buf = 0 })
 	end
 
-	---@return QFItem[]
-	local function get_items()
-		if vim.b.qf_is_loclist == 1 then
-			return vim.fn.getloclist(0)
-		end
-		return vim.fn.getqflist()
+	---@return QFItem?
+	local function current_item()
+		local items = vim.b.qf_is_loclist == 1 and vim.fn.getloclist(0) or vim.fn.getqflist()
+		return items[vim.fn.line(".")]
 	end
+
 	map("g<c-s>", function()
-		local items = get_items()
-		local line = vim.fn.line(".")
-		local item = items[line]
+		local item = current_item()
+		local qf_win = vim.api.nvim_get_current_win()
+		if not item then
+			return
+		end
 		vim.schedule(function()
-			call_in_the_last_accessed_win(function()
-				split_go_to(item.bufnr, item.lnum, item.col)
+			call_in_target_win(qf_win, function()
+				go_to(item, "split")
 			end)
 		end)
 	end, "open entry in a new horizontal window")
 	map("g<c-v>", function()
-		local items = get_items()
-		local line = vim.fn.line(".")
-		local item = items[line]
+		local item = current_item()
+		local qf_win = vim.api.nvim_get_current_win()
+		if not item then
+			return
+		end
 		vim.schedule(function()
-			call_in_the_last_accessed_win(function()
-				vsplit_go_to(item.bufnr, item.lnum, item.col)
+			call_in_target_win(qf_win, function()
+				go_to(item, "vsplit")
 			end)
 		end)
 	end, "open entry in a new vertical window")
 	map("g<c-t>", function()
-		local items = get_items()
-		local line = vim.fn.line(".")
-		local item = items[line]
-		tabedit_go_to(item.bufnr, item.lnum, item.col)
+		local item = current_item()
+		if not item then
+			return
+		end
+		go_to(item, "tabedit")
 	end, "open entry in a new tab")
 	map("gK", function()
-		local items = get_items()
-		local line = vim.fn.line(".")
-		local item = items[line]
+		local item = current_item()
+		local qf_win = vim.api.nvim_get_current_win()
+		if not item then
+			return
+		end
 		vim.schedule(function()
-			call_in_the_last_accessed_win(function()
-				pedit_go_to(item.bufnr, item.lnum, item.col)
+			call_in_target_win(qf_win, function()
+				go_to(item, "pedit")
 			end)
 		end)
-	end, "open entry in a preview window ")
+	end, "open entry in a preview window")
 	map("o", function()
-		local items = get_items()
-		local line = vim.fn.line(".")
-		local item = items[line]
+		local item = current_item()
+		local qf_win = vim.api.nvim_get_current_win()
+		if not item then
+			return
+		end
 		vim.schedule(function()
-			call_in_the_last_accessed_win(function()
-				drop_go_to(item.bufnr, item.lnum, item.col)
+			call_in_target_win(qf_win, function()
+				go_to(item, "drop")
 			end)
 		end)
 	end, "open entry and come back")
 	map("O", function()
-		local items = get_items()
-		local line = vim.fn.line(".")
-		local item = items[line]
+		local item = current_item()
+		local qf_win = vim.api.nvim_get_current_win()
+		if not item then
+			return
+		end
 		vim.schedule(function()
-			call_in_the_last_accessed_win(function()
-				drop_go_to(item.bufnr, item.lnum, item.col)
+			local jumped = call_in_target_win(qf_win, function()
+				return go_to(item, "drop")
 			end)
-
-			if vim.b.qf_is_loclist == 1 then
-				vim.cmd.lclose()
-			else
-				vim.cmd.cclose()
+			if jumped and vim.api.nvim_win_is_valid(qf_win) then
+				vim.api.nvim_win_close(qf_win, false)
 			end
 		end)
 	end, "open entry and close the location/quickfix window")
