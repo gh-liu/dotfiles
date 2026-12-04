@@ -114,7 +114,16 @@ function ACKMAP.setup()
 		local lnum = (item.lnum and item.lnum > 0) and item.lnum or 1
 		vim.cmd(string.format("%s +%d %s", mod, lnum, vim.fn.fnameescape(fname)))
 		if item.col and item.col > 0 then
-			pcall(vim.api.nvim_win_set_cursor, 0, { lnum, item.col - 1 })
+			if mod == "pedit" then
+				for _, candidate in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+					if vim.wo[candidate].previewwindow and vim.api.nvim_win_get_buf(candidate) == item.bufnr then
+						pcall(vim.api.nvim_win_set_cursor, candidate, { lnum, item.col - 1 })
+						break
+					end
+				end
+			else
+				pcall(vim.api.nvim_win_set_cursor, 0, { lnum, item.col - 1 })
+			end
 		end
 		return true
 	end

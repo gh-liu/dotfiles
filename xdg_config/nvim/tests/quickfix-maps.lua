@@ -30,6 +30,22 @@ local ok, err = xpcall(function()
 	assert(api.nvim_win_is_valid(qf), "O must preserve the list when the entry cannot be opened")
 
 	api.nvim_win_set_cursor(qf, { 2, 0 })
+	run_mapping("gK")
+	local preview
+	for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+		if vim.wo[win].previewwindow then
+			preview = win
+			break
+		end
+	end
+	assert(
+		preview and vim.deep_equal(api.nvim_win_get_cursor(preview), { 3, 1 }),
+		"gK must position the preview cursor"
+	)
+	assert(vim.deep_equal(api.nvim_win_get_cursor(file_win), { 1, 0 }), "gK must leave the source cursor alone")
+	assert(api.nvim_get_current_win() == qf, "gK must keep focus in the list")
+	vim.cmd.pclose()
+
 	run_mapping("O")
 	assert(not api.nvim_win_is_valid(qf), "O must close the list after a successful jump")
 	assert(vim.deep_equal(api.nvim_win_get_cursor(file_win), { 3, 1 }))
