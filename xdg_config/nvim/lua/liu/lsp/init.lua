@@ -103,26 +103,17 @@ api.nvim_create_autocmd("LspAttach", {
 
 -- on list {{{1
 local function on_list(items)
-	if #items.items == 1 then
-		local bufnr = items.context.bufnr
-		local method = items.context.method
-		local clients = lsp.get_clients({ method = method, bufnr = bufnr })
-		local item = items.items[1]
-		local loc = item.user_data ---@type lsp.Location
-		-- if vim.uri_from_bufnr(bufnr) == loc.uri then
-		-- vim.cmd("vsplit")
-		vim.lsp.util.show_document(loc, clients[1].offset_encoding, { focus = true })
-		return
-		-- end
-	end
-
 	vim.fn.setqflist({}, " ", items)
-	if #items.items > 1 then
-		-- vim.notify("Multiple items found, opening first one", vim.log.levels.INFO)
-		-- vim.cmd.copen()
+	if #items.items == 1 then
+		local win = api.nvim_get_current_win()
+		local from = { api.nvim_get_current_buf(), vim.fn.line("."), vim.fn.col("."), 0 }
+		local ok, tagname = pcall(vim.fn.expand, "<cword>")
+		vim.cmd.cfirst()
+		if ok and tagname ~= "" then
+			vim.fn.settagstack(win, { items = { { tagname = tagname, from = from } } }, "t")
+		end
+	elseif #items.items > 1 then
 		vim.cmd("botright copen")
-		-- vim.cmd.cfirst()
-		vim.cmd("normal zz")
 	end
 end
 -- }}}
