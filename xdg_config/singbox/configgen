@@ -5,6 +5,10 @@ if [ "$#" -ne 0 ]; then
         echo 'usage: configgen' >&2
         exit 2
 fi
+if ! command -v subc >/dev/null 2>&1; then
+        echo 'configgen: subc is required; install it and add it to PATH' >&2
+        exit 1
+fi
 : "${SUB_URL:?SUB_URL is required}"
 
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -39,11 +43,7 @@ tmp=$(mktemp -d "$staging/.singbox.XXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
 
-if command -v subc >/dev/null 2>&1; then
-        subc -T singbox "$SUB_URL" > "$tmp/nodes.json"
-else
-        python3 "$DIR/vless-subscription.py" > "$tmp/nodes.json"
-fi
+subc -T singbox "$SUB_URL" > "$tmp/nodes.json"
 
 python3 "$DIR/verify-node-countries.py" "$SINGBOX_BIN" "$tmp/nodes.json" > "$tmp/verified.json"
 jq -e --arg log_output "${SINGBOX_LOG_OUTPUT:-}" --slurpfile base "$TEMPLATE" \

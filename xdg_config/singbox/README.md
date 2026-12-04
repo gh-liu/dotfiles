@@ -13,7 +13,7 @@ mkdir -p /opt/homebrew/var/log /opt/homebrew/var/lib/sing-box
 brew services info sing-box
 ```
 
-安装和日常刷新都用不带参数的 `configgen`。它只生成配置，不会自行重启。需要 `jq`、`python3`，以及支持 `tools fetch` 的 `sing-box`。安装了 `subc` 就由它读取订阅，否则用 `curl` 和 Python 读取 TCP + VLESS Reality 链接。两种输入走同一套出口验证和分流规则。
+安装和日常刷新都用不带参数的 `configgen`。它只生成配置，不会自行重启。需要 `subc`、`jq`、`python3`，以及支持 `tools fetch` 的 `sing-box`。`configgen` 通过 `subc` 读取订阅；找不到 `subc` 时会报错。
 
 - 路由模板：[singbox.config.json](singbox.config.json)。调整规则后需重新生成配置。
 - 输出位置：检测到 `/opt/homebrew/bin/sing-box` 时默认写入 `/opt/homebrew/etc/sing-box/config.json`，否则默认写入 `~/singbox.config.json`。可以用 `SINGBOX_CONFIG` 显式指定路径。
@@ -40,6 +40,13 @@ curl --proxy socks5h://127.0.0.1:19999 -I https://www.google.com/
 每次生成配置时，脚本从节点的旗帜或名称识别标称国家或地区，再通过该节点访问 Cloudflare Trace，用返回的 `loc` 校验出口。只把校验匹配的节点加入对应的 ISO 国家码组（例如 `US`、`JP`、`GB`）；不匹配和无法确认分别记录并跳过。如果没有通过校验的美国节点，生成失败，保留旧配置。
 
 Google 规则只指向 `US`，其他地区组不会改变默认直连策略。`urltest` 使用 `https://www.gstatic.com/generate_204`，间隔 3 分钟、切换容差 50 ms。**Cloudflare 的国家码不等于 Google 的 API 地区判定**：如果 Cloudflare 认作 `US`、但 `agy` 返回 `Detected location: CN`，该节点仍会通过这里的通用校验。校验只在运行 `configgen` 时执行，不是定时任务。
+
+可用 `SINGBOX_<国家码>_EXCLUDE` 手动排除该组的节点，例如 `SINGBOX_US_EXCLUDE`、`SINGBOX_JP_EXCLUDE` 或 `SINGBOX_GB_EXCLUDE`。值是逗号分隔的完整节点标签（订阅原名或生成后的标签，区分大小写，不支持通配符）。排除项不会探测，也不会写入生成配置；订阅里已不存在的标签没有影响。不设变量则不排除，后续刷新要继续排除时须再次传入或在本机导出。
+
+```bash
+SINGBOX_US_EXCLUDE=US-United-States-03,US-United-States-04 \
+  ./xdg_config/singbox/configgen && brew services restart sing-box
+```
 
 ## 验证与排障
 

@@ -3,6 +3,7 @@
 
 import ipaddress
 import json
+import os
 import re
 import subprocess
 import sys
@@ -88,6 +89,11 @@ def main(binary, source):
             print(f"skip {tag!r}: chained outbounds cannot be probed in isolation", file=sys.stderr)
             continue
         normalized = normalized_tag(tag, country)
+        exclude_var = f"SINGBOX_{country}_EXCLUDE"
+        excluded = {value.strip() for value in os.environ.get(exclude_var, "").split(",")}
+        if tag in excluded or normalized in excluded:
+            print(f"skip {normalized!r}: excluded by {exclude_var}", file=sys.stderr)
+            continue
         if normalized in tags or normalized == country:
             raise ValueError(f"duplicate or reserved outbound tag: {normalized!r}")
         tags.add(normalized)
