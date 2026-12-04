@@ -349,7 +349,7 @@ require("mini.diff").setup({
 vim.pack.add({
 	"https://github.com/tpope/vim-fugitive",
 	"https://github.com/tpope/vim-rhubarb",
-	"https://github.com/shumphrey/fugitive-gitlab.vim"
+	"https://github.com/shumphrey/fugitive-gitlab.vim",
 })
 vim.keymap.set("n", "g<space>", function()
 	for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
@@ -728,8 +728,8 @@ vim.api.nvim_create_autocmd("InsertEnter", {
 						-- for the given list of sources
 						treesitter = { "lsp" },
 						columns = {
-							{ "label",       "label_description", gap = 1 },
-							{ "kind_icon",   "kind",              gap = 1 },
+							{ "label", "label_description", gap = 1 },
+							{ "kind_icon", "kind", gap = 1 },
 							{ "source_name", gap = 1 },
 						},
 						components = {
@@ -1048,10 +1048,8 @@ end, {
 		if not root then
 			return {}
 		end
-		local obj = vim.system(
-			{ "just", "--list", "-u", "--list-prefix", "", "--list-heading", "" },
-			{ cwd = root }
-		):wait()
+		local obj = vim.system({ "just", "--list", "-u", "--list-prefix", "", "--list-heading", "" }, { cwd = root })
+			:wait()
 		if obj.code == 0 then
 			return vim.split(obj.stdout, "\n", { plain = true, trimempty = true })
 		end
