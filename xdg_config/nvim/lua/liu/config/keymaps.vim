@@ -64,8 +64,8 @@ nnoremap <silent> gq= :let b:_winview=winsaveview() <bar> exe 'keepjumps keepmar
 "nnoremap gV `[v`]
 
 " press . to repeat the last change
-nnoremap gs mr:let @/='\<'.expand('<cword>').'\>'<CR>cgn
-xnoremap gs mr"sy:let @/=@s<CR>cgn
+nnoremap gs mr<Cmd>let @/ = '\V\<' . escape(expand('<cword>'), '/\') . '\>'<CR>cgn
+xnoremap gs mr"sy<Cmd>let @/ = '\V' . substitute(escape(@s, '/\'), '\n', '\\n', 'g')<CR>cgn
 
 " }}}
 " tab/win/buffer {{{
