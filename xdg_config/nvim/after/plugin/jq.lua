@@ -31,7 +31,6 @@ vim.api.nvim_create_user_command("FormatJsonText", function(opts)
 	if opts.bang then
 		args[#args + 1] = "-c"
 	end
-	args[#args + 1] = "-r"
 	args[#args + 1] = opts.args ~= "" and opts.args or "."
 	run_jq(args)
 end, { bang = true, nargs = "?" })
