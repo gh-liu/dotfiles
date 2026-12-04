@@ -326,7 +326,7 @@ require("mini.diff").setup({
 -- Core loop: `Us<CR>` -> (qf `cf`/`cF`) -> `Ud` -> `]c`/`[c` -> `Uq` -> `]q` -> `Ud`
 -- 1. single commit: in commit/blob `Us<CR>` (or `za` patch in commit buffer) -> core loop
 -- 2. PR whole-diff (no checkout): `:G fetch` -> `Us origin/master...origin/feat<CR>` (3 dots = merge-base) -> core loop
--- 3. PR per-commit / range (no checkout): `1Ul` + `origin/master..origin/feat<CR>` (2 dots, `--reverse`) -> qf Normal/Visual `Us<CR>` -> `<` in qf to return
+-- 3. PR per-commit / range (no checkout): `1Ul` + `origin/master..origin/feat<CR>` (2 dots) -> qf Normal/Visual `Us<CR>` -> `<` in qf to return
 --    - Visual `Us` on related commits normalizes oldest..newest and includes changes introduced by the oldest selected commit (`base..newest`)
 --    - Visual `Us` on diverged commits compares endpoint snapshots in selection order (`first..last`)
 --    - Location Lists (`:Gllog`) also support `Us` for commit selection, while Quickfix remains the single review data source
@@ -400,10 +400,9 @@ augroup liu.fug.diff
         \| xmap <buffer> US Us
   autocmd User FugitiveCommit,FugitiveBlob nmap <buffer> Us <Plug>(fudiff-commit-difftool)
 augroup END
-" Ul: open :Gclog cmdline (current file via :0Gclog -n 100; with [count], repo log with --reverse).
-" Note: omit --reverse on :0Gclog because git log --follow --reverse drops renamed/single-commit files.
+" Ul: open :Gclog cmdline (current file via :0Gclog -n 100; with [count], repo log).
 nnoremap <expr> Ul v:count
-      \ ? ':<C-U>Gclog --reverse ' . (v:count > 1 ? '-n ' . v:count . ' ' : '')
+      \ ? ':<C-U>Gclog ' . (v:count > 1 ? '-n ' . v:count . ' ' : '')
       \ : ':<C-U>0Gclog -n 100'
 nmap UL Ul
 " Visual Ul: put the selected lines' history in quickfix.
