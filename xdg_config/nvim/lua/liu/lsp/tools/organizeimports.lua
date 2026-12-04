@@ -1,19 +1,29 @@
 local M = {}
 
+
 ---@param client vim.lsp.Client
 ---@param bufnr integer
 ---@param only string[]
 ---@param opts? { title_pattern?: string }
 local apply_code_actions = function(client, bufnr, only, opts)
-	if not client then
+	if not client or client:is_stopped() or not vim.api.nvim_buf_is_valid(bufnr) then
 		return
 	end
 
-	local params = vim.lsp.util.make_range_params(0, client.offset_encoding)
-	-- https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#codeActionContext
-	params.context = {
-		only = only,
-		diagnostics = vim.lsp.diagnostic.from(vim.diagnostic.get(bufnr, {})),
+	local last_line = math.max(0, vim.api.nvim_buf_line_count(bufnr) - 1)
+	local last_text = vim.api.nvim_buf_get_lines(bufnr, last_line, last_line + 1, false)[1] or ""
+	local params = {
+		textDocument = vim.lsp.util.make_text_document_params(bufnr),
+		range = {
+			start = { line = 0, character = 0 },
+			["end"] = { line = last_line, character = vim.str_utfindex(last_text, client.offset_encoding) },
+		},
+		context = {
+			only = only,
+			diagnostics = vim.lsp.diagnostic.from(
+				vim.diagnostic.get(bufnr, { namespace = vim.lsp.diagnostic.get_namespace(client.id) })
+			),
+		},
 	}
 
 	local response = client:request_sync("textDocument/codeAction", params, 1000, bufnr)
@@ -33,7 +43,6 @@ local apply_code_actions = function(client, bufnr, only, opts)
 		if action.edit then
 			vim.lsp.util.apply_workspace_edit(action.edit, client.offset_encoding)
 		end
-
 		if action.command then
 			client:exec_cmd(action.command, { bufnr = bufnr })
 		end
@@ -55,26 +64,36 @@ local servers = {
 	end,
 }
 
-M.setup = function() end
+local function group_name(client_id, bufnr)
+	return string.format("liu/lsp_organizeimports_%d_%d", client_id, bufnr)
+end
 
-vim.api.nvim_create_autocmd("LspAttach", {
-	callback = function(args)
-		local client = vim.lsp.get_client_by_id(args.data.client_id)
-		if not client then
-			return
-		end
-		local organizeimports = servers[client.name]
-		if organizeimports then
-			local bufnr = args.buf
-			vim.api.nvim_create_autocmd("BufWritePre", {
-				desc = string.format("%s organizeimports [%d]", client.name, bufnr),
-				callback = function()
-					organizeimports(client, bufnr)
-				end,
-				buffer = bufnr,
-			})
-		end
-	end,
-})
+---@param client vim.lsp.Client
+---@param bufnr integer
+M.on_attach = function(client, bufnr)
+	local organizeimports = servers[client.name]
+	if not organizeimports then
+		return
+	end
+
+	local group = vim.api.nvim_create_augroup(group_name(client.id, bufnr), { clear = true })
+	vim.api.nvim_create_autocmd("BufWritePre", {
+		group = group,
+		desc = string.format("%s organizeimports [%d]", client.name, bufnr),
+		buf = bufnr,
+		callback = function()
+			organizeimports(client, bufnr)
+		end,
+	})
+	vim.api.nvim_create_autocmd("LspDetach", {
+		group = group,
+		buf = bufnr,
+		callback = function(ev)
+			if ev.data and ev.data.client_id == client.id then
+				pcall(vim.api.nvim_del_augroup_by_name, group_name(client.id, bufnr))
+			end
+		end,
+	})
+end
 
 return M
