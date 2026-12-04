@@ -93,11 +93,32 @@ nnoremap [<tab> <cmd>tabprev<cr>
 nnoremap ]<tab> <cmd>tabnext<cr>
 
 " `bdelete` but keep window
-"nnoremap d<leader> <cmd> if exists("*UserBufDelete") == 1 <bar> call UserBufDelete() <bar> else <bar> exec 'buf#<bar>bd#' <bar> endif <cr>
-nnoremap d<leader> <cmd>if exists('*UserBufDelete') <bar> call UserBufDelete()
-\<bar> elseif buflisted(bufnr('#')) <bar> bp \| bd #
-\<bar> else <bar> enew \| bd #
-\<bar> endif <cr>
+function! s:BufDelete() abort
+  if exists('*UserBufDelete')
+    call UserBufDelete()
+    return
+  endif
+  let cur = bufnr('%')
+  if &modified
+    echohl ErrorMsg | echomsg 'E89: No write since last change for buffer ' . cur | echohl None
+    return
+  endif
+  let alt = bufnr('#')
+  if alt > 0 && alt != cur && buflisted(alt)
+    execute 'buffer ' . alt
+  else
+    let listed = filter(range(1, bufnr('$')), 'v:val != cur && buflisted(v:val)')
+    if !empty(listed)
+      bprevious
+    else
+      enew
+    endif
+  endif
+  if bufexists(cur)
+    execute 'bdelete ' . cur
+  endif
+endfunction
+nnoremap <silent> d<leader> <Cmd>call <SID>BufDelete()<CR>
 " }}}
 " path {{{
 " copy full path
