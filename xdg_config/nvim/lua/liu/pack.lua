@@ -392,7 +392,7 @@ nmap UQ Uq
 " Us: enter a revision range or diff flags to list changed files in quickfix.
 " With no arguments, list unstaged changes; with [count], prefill :G mergetool --name-status.
 nnoremap <expr> Us v:count
-      \ ? ':<C-U>G mergetool --name-status'
+      \ ? ':<C-U>G mergetool --name-status '
       \ : ':<C-U>G difftool --name-status '
 nmap US Us
 augroup liu.fug.diff
@@ -1139,7 +1139,6 @@ vim.cmd([[
 	nnoremap <leader>ac <cmd>AV<cr>
 ]])
 
-
 vim.pack.add({ "https://github.com/numEricL/table.vim" })
 vim.cmd([[
 augroup liu.table
@@ -1197,8 +1196,7 @@ function! s:TboneSendKeys() abort
 endfunction
 xnoremap <silent> gz :<C-U>call <SID>TboneTwrite()<CR>
 xnoremap <silent> gZ :<C-U>call <SID>TboneSendKeys()<CR>
-]]
-)
+]])
 
 vim.pack.add({ "https://github.com/gh-liu/nvim-tester" })
 
