@@ -11,9 +11,11 @@ inoremap <c-r>R <c-o>:<up><home>R! <cr>
 
 " :h modeline
 command! -nargs=0 AddModeline call s:AddModeline()
-function! s:AddModeline()
+function! s:AddModeline() abort
     let options = []
-    call add(options, "filetype=" . &filetype)
+    if !empty(&filetype)
+        call add(options, "filetype=" . &filetype)
+    endif
     call add(options, "tabstop=" . &tabstop)
     call add(options, "shiftwidth=" . &shiftwidth)
     call add(options, (&expandtab ? "" : "no") . "expandtab")
@@ -37,10 +39,10 @@ endfunction
 "
 " see the `--list-languages` and `--list-kinds` options.
 command! -nargs=0 Tags call s:Tags()
-function! s:Tags()
+function! s:Tags() abort
     let excludes = [".git", ".svn", ".hg"]
     let exclude_str = join(map(copy(excludes), {_, v -> "--exclude=" . v}), " ")
-    execute "!ctags " . exclude_str . " --tag-relative=yes -R *"
+    execute "!ctags " . exclude_str . " --tag-relative=yes -R ."
 endfunction
 
 " vim: foldmethod=marker
