@@ -9,7 +9,6 @@ vim.o.title = true
 vim.o.titlestring = vim.iter({
 	[[%{exists('$SSH_TTY')?' <'.hostname().'>':''}]],
 	[[%{v:progname}]],
-	-- [[%{tolower(empty(v:servername)?'':'--servername '.v:servername.' ')}]],
 	[[%{fnamemodify(getcwd(),':~')}]],
 }):join(" ")
 vim.o.number = true
@@ -17,21 +16,16 @@ vim.o.relativenumber = true
 vim.o.signcolumn = "yes"
 vim.o.laststatus = 3
 vim.o.winborder = "single"
--- vim.o.winborder = vim.fn.join({ "┌", "─", "┐", "│", "┘", "─", "└", "│" }, ",")
 vim.o.pumborder = "single"
 vim.o.pumheight = 12
 vim.o.guicursor = vim.iter({
-	-- "a:block",
 	"n-v:block",
 	"o:hor50",
-	"c:ver25",
 	"i-ci-c:ver25",
 	"r-cr:hor20",
 	"t:ver25",
 	"a:blinkwait700-blinkoff400-blinkon250-Cursor",
 }):join(",")
-
-vim.o.messagesopt = "hit-enter,history:500,progress:c"
 
 vim.o.previewpopup = "height:20,width:100"
 
@@ -51,13 +45,10 @@ augroup END
 -- Folding {{{
 -- =============================================================================
 vim.o.foldcolumn = "1"
--- vim.o.foldlevel = 99
 vim.o.foldlevelstart = 99
 vim.o.foldenable = false
 vim.o.foldtext = ""
--- vim.o.foldmethod = "expr"
--- vim.o.foldexpr = "v:lua.vim.treesitter.foldexpr()"
-vim.o.foldopen = "block,hor,insert,mark,percent,quickfix,search,tag,undo"
+vim.opt.foldopen:append("insert")
 -- =============================================================================
 -- }}}
 
@@ -103,13 +94,11 @@ vim.o.matchpairs = vim.iter({
 -- =============================================================================
 vim.o.ignorecase = true -- search case insensitive
 vim.o.smartcase = true  -- search matters if capital letter
--- vim.o.inccommand = "split"
 -- =============================================================================
 -- }}}
 
 -- Time {{{
 -- =============================================================================
--- vim.o.timeout = true
 vim.o.timeoutlen = 300
 vim.o.updatetime = 3000
 -- =============================================================================
@@ -117,8 +106,6 @@ vim.o.updatetime = 3000
 
 -- Tab, Window, Buffer {{{
 -- =============================================================================
--- vim.o.splitright = true
--- vim.o.splitbelow = true
 -- SEE: https://github.com/neovim/neovim/pull/19243
 vim.o.splitkeep = "screen"
 vim.o.tabclose = "uselast"
@@ -149,19 +136,16 @@ set includeexpr=substitute(v:fname,'^[ab]/','','')
 
 -- Jumplist {{{
 -- =============================================================================
--- vim.o.jumpoptions = "stack" -- stack or view
 vim.cmd([[
-"set jumpoptions+=stack
 set jumpoptions+=view
 ]])
 -- =============================================================================
 -- }}}
 
--- Status Persitent {{{
+-- Status Persistent {{{
 -- =============================================================================
 vim.o.swapfile = false
 vim.o.undofile = true
-vim.o.undodir = vim.fn.stdpath("data") .. "/undo"
 vim.o.shada = vim.iter({
 	"rfugitive:",
 	"rterm:",
@@ -171,14 +155,8 @@ vim.o.shada = vim.iter({
 -- =============================================================================
 -- }}}
 
--- Format {{{
--- =============================================================================
--- Format options are set in augroup liu_options_ui (above)
--- =============================================================================
---}}}
-
--- vim.o.clipboard = "unnamedplus"
 vim.api.nvim_create_autocmd("UIEnter", {
+	group = vim.api.nvim_create_augroup("liu/clipboard", { clear = true }),
 	once = true,
 	callback = function()
 		vim.schedule(function()
@@ -187,19 +165,16 @@ vim.api.nvim_create_autocmd("UIEnter", {
 	end,
 })
 
--- Disable providers we do not care a about
+-- Disable providers we do not care about
 vim.g.loaded_ruby_provider = 0    -- disable ruby support
 vim.g.loaded_perl_provider = 0    -- disable perl support
 vim.g.loaded_node_provider = 0    -- disable nodejs support
-vim.g.loaded_python_provider = 0  -- disable python2 support
 vim.g.loaded_python3_provider = 0 -- disable python3 support
--- buildin plugins
--- vim.g.loaded_nvim_dir_plugin = 1    -- builtin plugin: dir
+-- builtin plugins
 vim.g.loaded_netrwPlugin = 1        -- disable netrw
-vim.g.did_install_default_menus = 1 -- avoid stupid menu.vim (saves ~100ms)
+vim.g.did_install_default_menus = 1 -- avoid menu.vim (saves ~100ms)
 
---:h terminal-debugger
--- vim.g.termdebug_wide = 1
+-- :h terminal-debugger
 vim.g.termdebug_config = {
 	wide = 1,
 	sign = "",
@@ -207,9 +182,8 @@ vim.g.termdebug_config = {
 	map_plus = 0,
 }
 
--- Language specified
-vim.g.rst_fold_enabled = 1 -- treesitter not support rst fold
--- vim.g.markdown_folding = 1
+-- Language specific
+vim.g.rst_fold_enabled = 1 -- treesitter does not support rst fold
 -- $VIMRUNTIME/ftplugin/sql.vim
 vim.g.ftplugin_sql_omni_key = "<leader>S"
 
