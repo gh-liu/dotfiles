@@ -173,13 +173,18 @@ nnoremap g: :lua =
 " jump to context
 nnoremap cO m'<cmd>call search('\v^[[:alpha:]$_]', 'b', 1, 100)<cr>
 
-nnoremap <silent> yA
-  \ :execute index(argv(), bufname('%')) >= 0 ?
-  \ 'argdelete %'
-  \ :
-  \ 'argadd % <Bar> argdedupe'
-  \ <Bar>redrawstatus
-  \ <CR>
+function! s:ToggleArg() abort
+  let cur = fnamemodify(expand('%'), ':p')
+  let args = map(argv(), 'fnamemodify(v:val, ":p")')
+  if index(args, cur) >= 0
+    argdelete %
+  else
+    argadd %
+    argdedupe
+  endif
+  redrawstatus
+endfunction
+nnoremap <silent> yA <Cmd>call <SID>ToggleArg()<CR>
 
 noremap <leader>m <cmd>message<cr>
 
