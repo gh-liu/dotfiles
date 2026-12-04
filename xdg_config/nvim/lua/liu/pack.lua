@@ -327,10 +327,14 @@ require("mini.diff").setup({
 -- 1. single commit: in commit/blob `Us<CR>` (or `za` patch in commit buffer) -> core loop
 -- 2. PR whole-diff (no checkout): `:G fetch` -> `Us origin/master...origin/feat<CR>` (3 dots = merge-base) -> core loop
 -- 3. PR per-commit / range (no checkout): `1Ul` + `origin/master..origin/feat<CR>` (2 dots, `--reverse`) -> qf Normal/Visual `Us<CR>` -> `<` in qf to return
+--    - Visual `Us` on related commits normalizes oldest..newest and includes changes introduced by the oldest selected commit (`base..newest`)
+--    - Visual `Us` on diverged commits compares endpoint snapshots in selection order (`first..last`)
+--    - Location Lists (`:Gllog`) also support `Us` for commit selection, while Quickfix remains the single review data source
 -- 4. PR re-review: `Us <last_sha>..origin/feat<CR>` (new commits) or `:G range-diff origin/master...<old> origin/master...origin/feat` (rebased)
 -- 5. self-review: `Us<CR>` (unstaged), `Us --cached<CR>` (staged), `Us HEAD<CR>` (working vs HEAD)
 -- 6. history / graph / conflict / stash: `Ul` (`:0Gclog`), Visual `Ul` (`:Gclog!`), `1Ul` + `-S`/`-G`, `Ug` (`--graph`), conflict `Ud<CR>` (3-way), `czl` stash -> `Us`
--- `Ud` uses the selected quickfix peer, including renames and filtered entries; without a peer, enter a target or press <CR> for Fugitive's default.
+-- `Ud`: with a valid Quickfix peer (including renames and `:Cfilter` entries), auto-opens `:Gvdiffsplit!` directly;
+--       without a peer, opens `:Gvdiffsplit! ` cmdline (press `<CR>` for Fugitive's default); in diff mode, refreshes alignment; `[count]Ud` prefills `@~count`.
 -- NOTE In-place blame:
 -- 1. `:Gedit <commit>:%` open current file at <commit>
 -- 2. `:Git blame` blame that version

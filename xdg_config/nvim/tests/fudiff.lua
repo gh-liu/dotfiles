@@ -40,9 +40,9 @@ local work_link = tmp .. "/repo-link"
 vim.fn.mkdir(work, "p")
 assert(vim.uv.fs_symlink(work, work_link), "Failed to create repo symlink")
 
-local function git(args)
+local function git(args, cwd)
 	local res = vim.system(vim.list_extend({ "git" }, args), {
-		cwd = work,
+		cwd = cwd or work,
 		env = {
 			GIT_AUTHOR_NAME = "Test",
 			GIT_COMMITTER_NAME = "Test",
@@ -56,8 +56,8 @@ local function git(args)
 	return vim.trim(res.stdout or "")
 end
 
-local function write_lines(rel, lines)
-	local full = work .. "/" .. rel
+local function write_lines(rel, lines, root)
+	local full = (root or work) .. "/" .. rel
 	vim.fn.mkdir(vim.fs.dirname(full), "p")
 	vim.fn.writefile(lines, full)
 end
@@ -365,6 +365,198 @@ local ok, err = pcall(function()
 	vim.wait(150)
 	local bname_upper = lua("return vim.api.nvim_buf_get_name(0)")
 	assert(bname_upper:find(root_sha, 1, true), "1UB must jump to introducing commit " .. root_sha .. ", got: " .. bname_upper)
+
+	-- 11. All tracked changes (`HEAD`), uppercase `UD` alias, and `colder`/`cnewer` history navigation.
+	lua("vim.cmd('G difftool --name-status HEAD'); vim.cmd('cfirst')")
+	input("UD")
+	local head_wins = diff_wins()
+	assert(#head_wins == 2, "Expected 2 diff windows for HEAD UD, got " .. vim.inspect(head_wins))
+	assert(head_wins[1]:find(c3_sha .. "/" .. new_rel, 1, true), "HEAD UD left pane must be HEAD commit: " .. head_wins[1])
+	input("Uq")
+	assert(#diff_wins() == 0, "Uq must close HEAD diff")
+
+	lua("vim.cmd('G difftool --name-status ' .. ...)", root_sha .. ".." .. c2_sha)
+	lua("vim.cmd('Cfilter /new/'); vim.cmd('cfirst')")
+	local peer_filtered = lua("return vim.fn.FugitiveQfDiffTarget()")
+	assert(peer_filtered ~= "", "Filtered qf must retain peer")
+	lua("vim.cmd('colder'); vim.cmd('cfirst')")
+	local peer_older = lua("return vim.fn.FugitiveQfDiffTarget()")
+	assert(peer_older ~= "", "colder qf must retain peer")
+	lua("vim.cmd('cnewer'); vim.cmd('cfirst')")
+	local peer_newer = lua("return vim.fn.FugitiveQfDiffTarget()")
+	assert(peer_newer == peer_filtered, "cnewer qf must restore filtered peer")
+
+	-- 12. Added (A), deleted (D), special chars (%, $, !, [, ]), and merge commits.
+	local special_rel = "extra/a%b$c![1].txt"
+	write_lines(special_rel, { "special v1" })
+	write_lines("ephemeral.txt", { "ephemeral" })
+	git({ "add", special_rel, "ephemeral.txt" })
+	git({ "commit", "-m", "add special and ephemeral" })
+	local c4_sha = git({ "rev-parse", "HEAD" })
+
+	write_lines(special_rel, { "special v2" })
+	git({ "rm", "ephemeral.txt" })
+	write_lines("added_later.txt", { "added later" })
+	git({ "add", special_rel, "added_later.txt" })
+	git({ "commit", "-m", "edit special, delete ephemeral, add file" })
+	local c5_sha = git({ "rev-parse", "HEAD" })
+
+	git({ "merge", "--no-ff", "side", "-m", "merge side branch" })
+	local merge_sha = git({ "rev-parse", "HEAD" })
+
+	lua("vim.cmd('G difftool --name-status ' .. ...)", c4_sha .. ".." .. c5_sha)
+	local c5_items = lua("return vim.fn.getqflist()")
+	assert(#c5_items == 3, "Expected 3 items (A/D/M) in c4..c5, got " .. #c5_items)
+	for i = 1, #c5_items do
+		lua("vim.cmd('cc ' .. ...)", i)
+		input("Ud")
+		local dw = diff_wins()
+		assert(#dw == 2, "Expected 2 diff windows for c4..c5 item " .. i .. " (" .. c5_items[i].text .. ")")
+		input("Uq")
+	end
+
+	-- Root commit difftool (`empty_tree..root_sha`) opens cleanly via Ud.
+	lua("vim.cmd('G difftool --name-status ' .. ...)", empty_tree .. ".." .. root_sha)
+	lua("vim.cmd('cfirst')")
+	input("Ud")
+	local root_wins = diff_wins()
+	assert(#root_wins == 2 and root_wins[1]:find(empty_tree, 1, true), "Root commit Ud must diff against empty tree")
+	input("Uq")
+
+	-- Merge commit Us uses first parent (c5_sha..merge_sha), and multi-parent context skips single-peer persistence.
+	lua("vim.cmd('Gedit ' .. ...)", merge_sha)
+	input("Us")
+	assert(
+		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. c5_sha .. ".." .. merge_sha,
+		"Merge commit Us must diff against first parent"
+	)
+	input("<Esc>")
+
+	-- 13. Location Lists (:Gllog) serve as commit selection inputs while Quickfix stays the review source.
+	lua("local f, r = ...; vim.cmd.edit(f); vim.cmd('Gllog --reverse ' .. r); vim.cmd('lopen')", work .. "/" .. special_rel, c3_sha .. ".." .. c5_sha)
+	lua("vim.api.nvim_win_set_cursor(0, { 1, 0 })")
+	input("Us")
+	assert(
+		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. c3_sha .. ".." .. c4_sha,
+		"Location list Normal Us must resolve commit range"
+	)
+	input("<Esc>")
+	lua("vim.api.nvim_win_set_cursor(0, { 1, 0 })")
+	input("VjUs")
+	assert(
+		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. c3_sha .. ".." .. c5_sha,
+		"Location list Visual Us must include oldest selected commit"
+	)
+	input("<Esc>")
+	lua("vim.cmd('lclose')")
+
+	-- 14. Linked Git worktree and multiple repositories.
+	local wt = tmp .. "/worktree-side"
+	git({ "worktree", "add", "-b", "wt-branch", wt, merge_sha })
+	write_lines("added_later.txt", { "worktree change" }, wt)
+	git({ "add", "added_later.txt" }, wt)
+	git({ "commit", "-m", "worktree commit" }, wt)
+	local wt_sha = git({ "rev-parse", "HEAD" }, wt)
+
+	-- With cwd still in main repo `work`, Gclog from linked worktree `wt` must work in qf Us and Ud.
+	lua("local w, f = ...; vim.cmd.cd(w); vim.cmd.edit(f); vim.cmd('Gclog --reverse -n 2'); vim.cmd('copen')", work, wt .. "/added_later.txt")
+	lua("vim.api.nvim_win_set_cursor(0, { 2, 0 })")
+	input("Us")
+	assert(
+		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. merge_sha .. ".." .. wt_sha,
+		"Linked worktree qf Normal Us must succeed when cwd is main repo"
+	)
+	input("<CR>")
+	vim.wait(60)
+	input("Ud")
+	local wt_wins = diff_wins()
+	assert(#wt_wins == 2, "Linked worktree Ud must open 2 diff windows")
+	input("Uq")
+	lua("vim.cmd('cclose')")
+
+	-- Independent second repository: reject cross-repo Visual Us, inactive-repo qf Us, and cross-repo peer metadata.
+	local other = tmp .. "/other-repo"
+	vim.fn.mkdir(other, "p")
+	git({ "init", "-b", "main" }, other)
+	write_lines("other.txt", { "other v1" }, other)
+	git({ "add", "." }, other)
+	git({ "commit", "-m", "other root" }, other)
+	local other_c1 = git({ "rev-parse", "HEAD" }, other)
+	write_lines("other.txt", { "other v2" }, other)
+	git({ "add", "." }, other)
+	git({ "commit", "-m", "other c2" }, other)
+	local other_c2 = git({ "rev-parse", "HEAD" }, other)
+
+	lua([[
+		local work, other, c5, oc2 = ...
+		vim.cmd.cd(work)
+		vim.fn.setqflist({}, " ", {
+			items = {
+				{ filename = "fugitive://" .. work .. "/.git//" .. c5, lnum = 1, text = "main" },
+				{ filename = "fugitive://" .. other .. "/.git//" .. oc2, lnum = 1, text = "other" },
+			},
+		})
+		vim.cmd("copen")
+		vim.api.nvim_win_set_cursor(0, { 1, 0 })
+		vim.cmd("messages clear")
+	]], work, other, c5_sha, other_c2)
+	input("VjUs")
+	local mixed_msg = lua("return vim.fn.execute('messages')")
+	assert(mixed_msg:find("different repositories", 1, true), "Mixed-repo Visual Us must warn: " .. mixed_msg)
+	input("<Esc>")
+
+	lua("vim.api.nvim_win_set_cursor(0, { 2, 0 }); vim.cmd('messages clear')")
+	input("Us")
+	local inactive_msg = lua("return vim.fn.execute('messages')")
+	assert(inactive_msg:find("active repository", 1, true), "Inactive-repo qf Us must warn: " .. inactive_msg)
+	lua("vim.cmd('cclose')")
+
+	-- 15. Missing, malformed, cross-repo, and stale peer metadata handling.
+	lua([[
+		local work, other, c4, c5, oc1, special_rel = ...
+		local target_uri = "fugitive://" .. work .. "/.git//" .. c5 .. "/" .. special_rel
+		local valid_peer = "fugitive://" .. work .. "/.git//" .. c4 .. "/" .. special_rel
+		local cross_peer = "fugitive://" .. other .. "/.git//" .. oc1 .. "/other.txt"
+		vim.cmd("Gedit " .. c5 .. ":" .. vim.fn.fnameescape(special_rel))
+
+		-- Malformed user_data (string), malformed URI (newline), and cross-repo peer must all return empty.
+		for _, ud in ipairs({ "not-a-dict", { fugitive_peer = valid_peer .. "\nrm" }, { fugitive_peer = cross_peer } }) do
+			vim.fn.setqflist({}, " ", {
+				items = { { filename = target_uri, lnum = 1, valid = 1, user_data = ud } },
+			})
+			vim.cmd("cfirst")
+			assert(vim.fn.FugitiveQfDiffTarget() == "", "Invalid/cross-repo peer must be rejected: " .. vim.inspect(ud))
+		end
+
+		-- Authoritative qf.context mismatch / cleared entry must block stale user_data and clear it on PersistDifftoolPeers.
+		vim.fn.setqflist({}, " ", {
+			context = { items = { { diff = { { filename = valid_peer } } } } },
+			items = { { filename = target_uri, lnum = 1, valid = 1, user_data = { keep = 1, fugitive_peer = valid_peer } } },
+		})
+		vim.cmd("cfirst")
+		assert(vim.fn.FugitiveQfDiffTarget() ~= "", "Matching authoritative context must resolve peer")
+
+		-- Clear context diff (e.g., became a 2-parent merge or non-diff item) while stale user_data remains.
+		local q = vim.fn.getqflist({ id = 0, idx = 0, items = 1 })
+		vim.fn.setqflist({}, "r", { id = q.id, idx = q.idx, context = { items = { {} } }, items = q.items })
+		assert(vim.fn.FugitiveQfDiffTarget() == "", "Stale user_data must not override cleared authoritative context")
+		vim.cmd("doautocmd QuickFixCmdPost cfugitive-difftool")
+		local refreshed = vim.fn.getqflist({ items = 1 }).items[1]
+		assert(refreshed.user_data.keep == 1 and refreshed.user_data.fugitive_peer == nil,
+			"PersistDifftoolPeers must clear stale fugitive_peer while preserving other user_data keys")
+
+		-- Context length mismatch must also block and clear stale user_data.
+		vim.fn.setqflist({}, "r", {
+			id = q.id, idx = q.idx,
+			context = { items = { { diff = { { filename = valid_peer } } }, {} } },
+			items = { { filename = target_uri, lnum = 1, valid = 1, user_data = { fugitive_peer = valid_peer } } },
+		})
+		assert(vim.fn.FugitiveQfDiffTarget() == "", "Context length mismatch must reject stale peer")
+		vim.cmd("doautocmd QuickFixCmdPost cfugitive-difftool")
+		local cleared = vim.fn.getqflist({ items = 1 }).items[1]
+		assert(type(cleared.user_data) ~= "table" or cleared.user_data.fugitive_peer == nil,
+			"PersistDifftoolPeers must clear stale peer on context length mismatch")
+	]], work, other, c4_sha, c5_sha, other_c1, special_rel)
 end)
 
 pcall(vim.fn.jobstop, child)
