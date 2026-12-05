@@ -1071,18 +1071,6 @@ vim.cmd([[
 	  \   let b:start = '-wait=always ' . b:dispatch |
 	  \ endif
 	augroup END
-
-	function! DispatchJustComplete(arglead, cmdline, cursorpos) abort
-	  if !executable('just')
-	    return []
-	  endif
-	  let out = system('just --summary --unsorted')
-	  if v:shell_error
-	    return []
-	  endif
-	  return filter(split(out), 'stridx(v:val, a:arglead) == 0')
-	endfunction
-	command! -nargs=+ -complete=customlist,DispatchJustComplete Just Dispatch just <args>
 ]])
 
 vim.pack.add({ "https://github.com/tpope/vim-sleuth" })

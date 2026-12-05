@@ -1,0 +1,17 @@
+" Run Just recipes through vim-dispatch.
+if exists(':Dispatch') != 2
+  finish
+endif
+
+function! s:CompleteRecipe(arglead, cmdline, cursorpos) abort
+  if !executable('just')
+    return []
+  endif
+  let out = system('just --summary --unsorted')
+  if v:shell_error
+    return []
+  endif
+  return filter(split(out), 'stridx(v:val, a:arglead) == 0')
+endfunction
+
+command! -nargs=+ -complete=customlist,s:CompleteRecipe Just Dispatch just <args>
