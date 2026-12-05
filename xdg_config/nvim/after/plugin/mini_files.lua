@@ -1,0 +1,127 @@
+-- mini.files workflow extensions (bookmarks live in after/plugin/mini_files_bookmarks.lua).
+-- Base setup lives in lua/liu/pack.lua.
+
+local api = vim.api
+local aug_files = api.nvim_create_augroup("liu/mini_files", { clear = true })
+
+local function real_bufname(bufnr)
+	local bufname = api.nvim_buf_get_name(bufnr)
+	local namespace = bufname:match("^(%a%a+):")
+	if not namespace then
+		return bufname
+	end
+	local real_fn = namespace:sub(1, 1):upper() .. namespace:sub(2) .. "Real"
+	if vim.fn.exists("*" .. real_fn) == 0 then
+		return bufname
+	end
+	local ok, real = pcall(vim.fn[real_fn], bufname)
+	return (ok and type(real) == "string" and #real > 0) and real or bufname
+end
+
+local argv_set = {}
+api.nvim_create_autocmd("User", {
+	group = aug_files,
+	pattern = "MiniFilesExplorerOpen",
+	callback = function()
+		argv_set = {}
+		if vim.fn.argc() > 0 then
+			for _, arg in ipairs(vim.fn.argv()) do
+				argv_set[vim.fs.abspath(arg)] = true
+			end
+		end
+	end,
+})
+
+local ok, MiniFiles = pcall(require, "mini.files")
+if ok then
+	MiniFiles.config.content.highlight = function(fs_entry)
+		if fs_entry.fs_type == "file" and argv_set[fs_entry.path] then
+			return "Todo"
+		end
+		return MiniFiles.default_highlight(fs_entry)
+	end
+end
+
+api.nvim_create_autocmd("User", {
+	group = aug_files,
+	pattern = "MiniFilesBufferCreate",
+	callback = function(args)
+		local mf = require("mini.files")
+		local buf = args.data.buf_id
+		vim.b[buf].completion = false
+
+		vim.keymap.set("n", "gx", function()
+			local entry = mf.get_fs_entry()
+			if entry and entry.path then
+				vim.ui.open(entry.path)
+			end
+		end, { buf = buf, desc = "OS open" })
+
+		vim.keymap.set("n", "`-", function()
+			local entry = mf.get_fs_entry()
+			if not entry or not entry.path then
+				return
+			end
+			local dir = vim.fs.dirname(entry.path)
+			mf.close()
+			vim.cmd("bo new | lcd " .. vim.fn.fnameescape(dir) .. " | terminal")
+		end, { buf = buf, desc = "Open terminal in current dir" })
+
+		vim.keymap.set("n", "<CR>", function()
+			mf.go_in({ close_on_file = true })
+		end, { buf = buf, desc = "Go in (close on file)" })
+
+		vim.keymap.set("n", "<leader><CR>", mf.synchronize, { buf = buf, desc = "Synchronize changes" })
+	end,
+})
+
+api.nvim_create_autocmd("User", {
+	group = aug_files,
+	pattern = "MiniFilesWindowOpen",
+	callback = function(args)
+		vim.wo[args.data.win_id][0].signcolumn = "no"
+	end,
+})
+
+api.nvim_create_autocmd("User", {
+	group = aug_files,
+	pattern = "MiniFilesActionDelete",
+	callback = function(args)
+		local buf = vim.fn.bufnr(args.data.from)
+		if api.nvim_buf_is_valid(buf) then
+			require("mini.bufremove").delete(buf, false)
+		end
+	end,
+})
+
+vim.keymap.set("n", "<leader>E", function()
+	local mf = require("mini.files")
+	if not mf.close() then
+		mf.open(vim.fn.getcwd())
+	end
+end)
+
+vim.keymap.set("n", "<leader>e", function()
+	local mf = require("mini.files")
+	if mf.close() then
+		return
+	end
+	local bufname = real_bufname(0)
+	local is_dir = vim.fn.isdirectory(bufname) == 1
+	local dirs = {}
+	if is_dir then
+		dirs[1] = bufname
+	elseif bufname == "" or vim.fn.filereadable(bufname) == 0 then
+		bufname = vim.fs.normalize(vim.fn.getcwd())
+		dirs[1] = bufname
+	end
+	for dir in vim.fs.parents(bufname) do
+		dirs[#dirs + 1] = dir
+	end
+	local count = vim.v.count1
+	mf.open((count == 1 and vim.fn.isdirectory(bufname) == 0) and bufname or dirs[count])
+end)
+
+api.nvim_create_user_command("DirOpen", function(opts)
+	require("mini.files").open(opts.args)
+end, { complete = "dir", nargs = 1 })
