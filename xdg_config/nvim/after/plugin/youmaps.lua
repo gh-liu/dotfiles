@@ -1,19 +1,14 @@
 vim.keymap.set("n", "yuq", function()
-	local get = function()
-		for _, win in pairs(vim.fn.getwininfo()) do
-			if win["quickfix"] == 1 then
-				return true
-			end
+	local tab = vim.fn.tabpagenr()
+	for _, win in ipairs(vim.fn.getwininfo()) do
+		if win.tabnr == tab and win.quickfix == 1 and win.loclist == 0 then
+			vim.cmd("cclose")
+			return
 		end
-		return false
 	end
-
-	if get() then
-		vim.cmd("cclose")
-	else
-		vim.cmd("copen")
-	end
+	vim.cmd("copen")
 end)
+
 vim.keymap.set("n", "yoz", function()
 	local option_name = "foldmethod"
 	local option_values = { "manual", "indent", "expr", "marker", "syntax", "diff" }
@@ -30,14 +25,33 @@ vim.keymap.set("n", "yoz", function()
 	vim.cmd([[setlocal ]] .. option_name .. "?")
 end)
 
-local toggle = function(key, option)
-	vim.keymap.set("n", "yo" .. key, string.format("<cmd>setlocal %s! | setlocal %s? <cr>", option, option))
+local toggle_local = function(key, option)
+	vim.keymap.set("n", "yo" .. key, string.format("<cmd>setlocal %s! | setlocal %s?<cr>", option, option))
 end
-toggle("s", "spell")
-toggle("w", "wrap")
-toggle("d", "diff")
-toggle("h", "hlsearch")
-toggle("l", "list")
-toggle("p", "previewwindow")
-toggle("i", "ignorecase")
-toggle("f", "winfixbuf")
+local toggle_global = function(key, option)
+	vim.keymap.set("n", "yo" .. key, string.format("<cmd>set %s! | set %s?<cr>", option, option))
+end
+
+toggle_local("s", "spell")
+toggle_local("w", "wrap")
+vim.keymap.set("n", "yod", function()
+	if vim.wo.diff then
+		vim.cmd("diffoff")
+	else
+		vim.cmd("diffthis")
+	end
+	vim.cmd("setlocal diff?")
+end)
+toggle_global("h", "hlsearch")
+toggle_local("l", "list")
+vim.keymap.set("n", "yop", function()
+	if vim.wo.previewwindow then
+		vim.wo[0][0].previewwindow = false
+	else
+		vim.cmd("pclose")
+		vim.wo[0][0].previewwindow = true
+	end
+	vim.cmd("setlocal previewwindow?")
+end)
+toggle_global("i", "ignorecase")
+toggle_local("f", "winfixbuf")
