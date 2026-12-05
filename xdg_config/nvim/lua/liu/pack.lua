@@ -1017,7 +1017,6 @@ vim.g.dispatch_handlers = {
 	"job",
 	"terminal",
 }
-vim.g.dispatch_no_maps = false
 vim.g.dispatch_compilers = {
 	-- python
 	["uv run"] = "python",
@@ -1044,28 +1043,23 @@ vim.cmd([[
 
 	  autocmd FileType python
 	  \ if getline(1) =~# '^# /// script' |
-	  \   let b:dispatch = 'uv run --script %' |
+	  \   let b:dispatch = 'uv run --script %:S' |
 	  \   let b:start = '-wait=always ' . b:dispatch |
 	  \ endif
 	augroup END
+
+	function! DispatchJustComplete(arglead, cmdline, cursorpos) abort
+	  if !executable('just')
+	    return []
+	  endif
+	  let out = system('just --summary --unsorted')
+	  if v:shell_error
+	    return []
+	  endif
+	  return filter(split(out), 'stridx(v:val, a:arglead) == 0')
+	endfunction
+	command! -nargs=+ -complete=customlist,DispatchJustComplete Just Dispatch just <args>
 ]])
-vim.api.nvim_create_user_command("Just", function(args)
-	vim.cmd.Dispatch("just " .. args.args)
-end, {
-	nargs = "+",
-	complete = function()
-		local root = vim.fs.root(0, { ".justfile", "justfile", "Justfile" })
-		if not root then
-			return {}
-		end
-		local obj = vim.system({ "just", "--list", "-u", "--list-prefix", "", "--list-heading", "" }, { cwd = root })
-			:wait()
-		if obj.code == 0 then
-			return vim.split(obj.stdout, "\n", { plain = true, trimempty = true })
-		end
-		return {}
-	end,
-})
 
 vim.pack.add({ "https://github.com/tpope/vim-sleuth" })
 vim.pack.add({ "https://github.com/tpope/vim-eunuch" })
