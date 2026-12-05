@@ -192,7 +192,7 @@ end
 local old_references = vim.lsp.buf.references
 ---@diagnostic disable-next-line: duplicate-set-field
 vim.lsp.buf.references = function(ctx, opts)
-	old_references(ctx, vim.tbl_deep_extend("force", opts or {}, { on_list = on_list }))
+	old_references(ctx, vim.tbl_deep_extend("force", { on_list = on_list }, opts or {}))
 end
 
 vim.lsp.buf.implementation = with(vim.lsp.buf.implementation, { on_list = on_list })
