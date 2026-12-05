@@ -1,4 +1,5 @@
 " Diff/conflict hunk navigation and textobject (adapted from tpope/vim-unimpaired).
+" Intentionally overrides Neovim 0.13 Visual [n/]n treesitter sibling selection.
 nnoremap <silent> [n :<C-U>call <SID>Context(1)<CR>
 nnoremap <silent> ]n :<C-U>call <SID>Context(0)<CR>
 xnoremap <silent> [n :<C-U>exe 'normal! gv'<Bar>call <SID>Context(1)<CR>
@@ -7,7 +8,9 @@ onoremap <silent> [n :<C-U>call <SID>ContextMotion(1)<CR>
 onoremap <silent> ]n :<C-U>call <SID>ContextMotion(0)<CR>
 
 function! s:Context(reverse) abort
-  call search('^\(@@ .* @@\|[<=>|]\{7}[<=>|]\@!\)', a:reverse ? 'bW' : 'W')
+  for _ in range(v:count1)
+    call search('^\(@@ .* @@\|[<=>|]\{7}[<=>|]\@!\)', a:reverse ? 'bW' : 'W')
+  endfor
 endfunction
 
 function! s:ContextMotion(reverse) abort
@@ -28,7 +31,7 @@ function! s:ContextMotion(reverse) abort
   else
     return
   endif
-  if end < 0
+  if end <= 0
     let end = line('$')
   endif
   if end > line('.')
