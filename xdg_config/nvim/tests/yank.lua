@@ -9,4 +9,18 @@ assert(vim.fn.getreg("1") == "second\n" and vim.fn.getregtype("1") == "V")
 assert(vim.fn.getreg("2") == "first\n" and vim.fn.getregtype("2") == "V")
 vim.cmd.normal({ args = { "p" }, bang = true })
 assert(vim.api.nvim_get_current_line() == "third")
+
+-- keep_pos_yankpost must not jump to a previous buffer's row after switching buffers.
+local b1 = vim.api.nvim_create_buf(true, true)
+vim.api.nvim_buf_set_lines(b1, 0, -1, false, { "a1", "a2", "a3", "a4", "a5" })
+local b2 = vim.api.nvim_create_buf(true, true)
+vim.api.nvim_buf_set_lines(b2, 0, -1, false, { "b1", "b2", "b3", "b4", "b5" })
+vim.api.nvim_set_current_buf(b1)
+vim.api.nvim_win_set_cursor(0, { 5, 0 })
+vim.api.nvim_exec_autocmds("CursorMoved", {})
+vim.api.nvim_set_current_buf(b2)
+vim.api.nvim_win_set_cursor(0, { 1, 0 })
+vim.cmd.normal({ args = { "yy" }, bang = true })
+assert(vim.api.nvim_win_get_cursor(0)[1] == 1, "yank snapped cursor to previous buffer row")
+
 print("Yank history and unnamed register tests passed")
