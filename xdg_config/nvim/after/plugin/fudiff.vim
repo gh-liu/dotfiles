@@ -1,17 +1,14 @@
 " fudiff.vim - Difftool/log quickfix helpers for vim-fugitive
-" 1. Copies Fugitive's list-level context.items[].diff into per-item user_data
-"    so peers survive :Cfilter, exposing FugitiveQfDiffTarget() for Ud.
-" 2. Exposes <Plug>(fudiff-qf-difftool) and <Plug>(fudiff-commit-difftool) to prefill
-"    :G difftool --name-status for the selected commit or commit range.
-" 3. Shows commit, stage (index/conflict), and worktree sides of a Fugitive diff.
-" 4. Remaps DiffAdd/DiffTextAdd on the older pane of a 2-way Fugitive diff so
-"    deletions render red on the old side and additions render green on the new side.
+" 1. Persists Fugitive's difftool peers into per-item user_data so they survive :Cfilter.
+" 2. Exposes <Plug>(fudiff-qf-difftool) & <Plug>(fudiff-commit-difftool) to prefill :G difftool.
+" 3. Shows commit/stage/worktree sides in flagship statusline and highlights the older diff pane.
 
 if exists('g:loaded_fudiff') || !exists('*FugitiveGitDir')
   finish
 endif
 let g:loaded_fudiff = 1
 let s:sid = expand('<SID>')
+let s:sha_pat = '^\%(\x\{40}\|\x\{64}\)'
 
 function! s:RepoId(dir) abort
   return empty(a:dir) ? '' : resolve(FugitiveCommonDir(a:dir))
@@ -25,15 +22,12 @@ function! s:ParsePeer(peer) abort
     let [object, dir] = fugitive#Parse(a:peer)
     if empty(dir)
       return ['', '']
-    endif
-    if object =~# '^\%(\x\{40}\|\x\{64}\):.'
+    elseif object =~# s:sha_pat . ':.'
       return ['commit', dir]
     elseif object =~# '^:0:.'
       return ['stage', dir]
     endif
-    return ['', '']
-  endif
-  if a:peer =~# '^\%(/\|\a:[/\\]\)' && !isdirectory(a:peer)
+  elseif a:peer =~# '^\%(/\|\a:[/\\]\)' && !isdirectory(a:peer)
     let dir = FugitiveExtractGitDir(a:peer)
     return empty(dir) ? ['', ''] : ['worktree', dir]
   endif
@@ -42,10 +36,7 @@ endfunction
 
 function! s:ContextPeer(entry) abort
   let diff = type(a:entry) == v:t_dict ? get(a:entry, 'diff', []) : []
-  if type(diff) != v:t_list || len(diff) != 1 || type(diff[0]) != v:t_dict
-    return ''
-  endif
-  if get(diff[0], 'text', '') ==# 'U'
+  if type(diff) != v:t_list || len(diff) != 1 || type(diff[0]) != v:t_dict || get(diff[0], 'text', '') ==# 'U'
     return ''
   endif
   let peer = get(diff[0], 'filename', '')
@@ -130,8 +121,7 @@ function! FugitiveQfDiffTarget() abort
   if empty(item_dir)
     return ''
   endif
-  let item_is_commit = item_name =~# '^fugitive://'
-        \ && fugitive#Parse(item_name)[0] =~# '^\%(\x\{40}\|\x\{64}\):.'
+  let item_is_commit = item_name =~# '^fugitive://' && fugitive#Parse(item_name)[0] =~# s:sha_pat . ':.'
   let same_repo = peer_kind ==# 'stage' || (peer_kind ==# 'worktree' && !item_is_commit)
         \ ? resolve(item_dir) ==# resolve(peer_dir)
         \ : s:RepoId(item_dir) ==# s:RepoId(peer_dir)
@@ -149,15 +139,12 @@ endfunction
 
 function! s:QfCommit(items, lnum) abort
   let bufnr = get(get(a:items, a:lnum - 1, {}), 'bufnr', 0)
-  if bufnr <= 0
-    return ['', '']
-  endif
-  let name = bufname(bufnr)
+  let name = bufnr > 0 ? bufname(bufnr) : ''
   if name !~# '^fugitive://'
     return ['', '']
   endif
   let [object, dir] = fugitive#Parse(name)
-  let hash = matchstr(object, '^\%(\x\{40}\|\x\{64}\)\ze\%(:\|$\)')
+  let hash = matchstr(object, s:sha_pat . '\ze\%(:\|$\)')
   return empty(hash) || empty(dir) ? ['', ''] : [hash, dir]
 endfunction
 
@@ -178,26 +165,23 @@ function! s:ReviewBase(commit, dir) abort
   return tree.exit_status == 0 ? get(tree.stdout, 0, '') : ''
 endfunction
 
+function! s:EchoRangeError(message) abort
+  echohl WarningMsg | echomsg 'fudiff: ' . a:message | echohl None
+endfunction
+
+function! s:RangeError(message, visual) abort
+  return (a:visual ? "\<Esc>" : '') . "\<Cmd>call " . s:sid . 'EchoRangeError(' . string(a:message) . ")\<CR>"
+endfunction
+
 function! s:CommitDifftoolCmd() abort
   let cmd = ":\<C-U>G difftool --name-status "
   let [object, dir] = fugitive#Parse(@%)
-  let commit = matchstr(object, '^\%(\x\{40}\|\x\{64}\)\ze\%(:\|$\)')
+  let commit = matchstr(object, s:sha_pat . '\ze\%(:\|$\)')
   if empty(commit) || empty(dir)
     return cmd
   endif
   let base = s:ReviewBase(commit, dir)
   return empty(base) ? s:RangeError('could not resolve the comparison base', 0) : cmd . base . '..' . commit
-endfunction
-
-function! s:EchoRangeError(message) abort
-  echohl WarningMsg
-  echomsg 'fudiff: ' . a:message
-  echohl None
-endfunction
-
-function! s:RangeError(message, visual) abort
-  return (a:visual ? "\<Esc>" : '')
-        \ . "\<Cmd>call " . s:sid . 'EchoRangeError(' . string(a:message) . ")\<CR>"
 endfunction
 
 function! s:QfDifftoolCmd(visual) abort
@@ -211,19 +195,16 @@ function! s:QfDifftoolCmd(visual) abort
   let repo = s:RepoId(first_dir)
   if empty(repo) || repo !=# s:RepoId(last_dir)
     return s:RangeError('selected commits belong to different repositories', a:visual)
-  endif
-  if repo !=# s:RepoId(FugitiveGitDir())
+  elseif repo !=# s:RepoId(FugitiveGitDir())
     return s:RangeError('selected commits do not belong to the active repository', a:visual)
   endif
-  let dir = first_dir
   if first !=# last
-    let forward = fugitive#Execute([{'git_dir': dir}, 'merge-base', '--is-ancestor', first, last]).exit_status
+    let forward = fugitive#Execute([{'git_dir': first_dir}, 'merge-base', '--is-ancestor', first, last]).exit_status
     if forward == 1
-      let reverse = fugitive#Execute([{'git_dir': dir}, 'merge-base', '--is-ancestor', last, first]).exit_status
+      let reverse = fugitive#Execute([{'git_dir': first_dir}, 'merge-base', '--is-ancestor', last, first]).exit_status
       if reverse == 0
         let [first, last] = [last, first]
       elseif reverse == 1
-        " Diverged histories: compare the selected endpoints in selection order.
         return cmd . first . '..' . last
       else
         return s:RangeError('could not determine commit ancestry', a:visual)
@@ -232,19 +213,15 @@ function! s:QfDifftoolCmd(visual) abort
       return s:RangeError('could not determine commit ancestry', a:visual)
     endif
   endif
-  let base = s:ReviewBase(first, dir)
+  let base = s:ReviewBase(first, first_dir)
   return empty(base) ? s:RangeError('could not resolve the comparison base', a:visual) : cmd . base . '..' . last
 endfunction
 
-let s:stage_labels = {
-      \ ':0': 'INDEX',
-      \ ':1': 'BASE',
-      \ ':2': 'TARGET',
-      \ ':3': 'MERGE',
-      \ }
-
+let s:stage_labels = {':0': 'INDEX', ':1': 'BASE', ':2': 'TARGET', ':3': 'MERGE'}
 let s:ref_cache = {}
 let s:ref_cache_ttl = 5.0
+let s:old_side_hl = ['DiffAdd:DiffDeleteLine', 'DiffTextAdd:DiffTextDelete']
+let s:old_hl_wins = {}
 
 function! s:ClearRefCache() abort
   let s:ref_cache = {}
@@ -267,23 +244,19 @@ function! s:RepoRefs(dir) abort
   let best = {}
   let has_head_branch = 0
   let res = fugitive#Execute([
-        \ {'git_dir': a:dir},
-        \ 'for-each-ref',
+        \ {'git_dir': a:dir}, 'for-each-ref',
         \ '--format=%(HEAD)%09%(objectname)%09%(*objectname)%09%(symref)%09%(refname)',
         \ 'refs/heads', 'refs/tags', 'refs/remotes', 'refs/stash',
         \ ])
   if res.exit_status == 0
     for line in res.stdout
       let parts = split(line, "\t", 1)
-      if len(parts) < 5
+      if len(parts) < 5 || !empty(parts[3])
         continue
       endif
-      let [head, obj, peeled, symref, refname] = parts[:4]
-      if !empty(symref)
-        continue
-      endif
+      let [head, obj, peeled, _, refname] = parts[:4]
       let sha = empty(peeled) ? obj : peeled
-      if sha !~# '^\%(\x\{40}\|\x\{64}\)$'
+      if sha !~# s:sha_pat . '$'
         continue
       endif
       if refname =~# '^refs/heads/'
@@ -291,14 +264,11 @@ function! s:RepoRefs(dir) abort
         let has_head_branch = has_head_branch || prio == 1
         let name = refname[11:]
       elseif refname =~# '^refs/tags/'
-        let prio = 3
-        let name = refname[10:]
+        let [prio, name] = [3, refname[10:]]
       elseif refname =~# '^refs/remotes/'
-        let prio = 4
-        let name = refname[13:]
+        let [prio, name] = [4, refname[13:]]
       elseif refname ==# 'refs/stash'
-        let prio = 6
-        let name = 'stash'
+        let [prio, name] = [6, 'stash']
       else
         continue
       endif
@@ -310,11 +280,9 @@ function! s:RepoRefs(dir) abort
 
   if !has_head_branch
     let head_res = fugitive#Execute([{'git_dir': a:dir}, 'rev-parse', '-q', '--verify', 'HEAD^{commit}'])
-    if head_res.exit_status == 0
-      let head_sha = get(head_res.stdout, 0, '')
-      if head_sha =~# '^\%(\x\{40}\|\x\{64}\)$' && (!has_key(best, head_sha) || 5 < best[head_sha][0])
-        let best[head_sha] = [5, 'HEAD']
-      endif
+    let head_sha = head_res.exit_status == 0 ? get(head_res.stdout, 0, '') : ''
+    if head_sha =~# s:sha_pat . '$' && (!has_key(best, head_sha) || 5 < best[head_sha][0])
+      let best[head_sha] = [5, 'HEAD']
     endif
   endif
 
@@ -329,53 +297,37 @@ function! s:CommitLabel(rev, dir) abort
   return empty(ref) ? short : substitute(ref, '%', '%%', 'g') . '(' . short . ')'
 endfunction
 
-let s:old_side_hl = ['DiffAdd:DiffDeleteLine', 'DiffTextAdd:DiffTextDelete']
-
 function! s:DiffPanes(exclude_winid, with_labels) abort
-  let panes = []
-  let repo_id = ''
-  let has_fugitive = 0
-  let has_stage = 0
-  let local_dirs = []
-  let winids = get(gettabinfo(tabpagenr()), 0, {})
-  for winid in get(winids, 'windows', [])
+  let [panes, repo_id, has_fugitive, has_stage, local_dirs] = [[], '', 0, 0, []]
+  for winid in get(get(gettabinfo(tabpagenr()), 0, {}), 'windows', [])
     if winid == a:exclude_winid || !getwinvar(winid, '&diff')
       continue
     endif
     let bufnr = winbufnr(winid)
     let name = bufname(bufnr)
     let dir = getbufvar(bufnr, 'git_dir', '')
-    let kind = ''
-    let rev = ''
-    let label = ''
+    let [kind, rev, label] = ['', '', '']
     if name =~# '^fugitive://'
       let [object, parsed_dir] = fugitive#Parse(name)
       let rev = matchstr(object, '^\%(\x\{40}\|\x\{64}\|:[0-3]\)\ze:.')
-      if empty(rev)
-        return []
-      endif
       let side_dir = empty(dir) ? parsed_dir : dir
-      let side_repo = s:RepoId(side_dir)
+      let side_repo = empty(rev) ? '' : s:RepoId(side_dir)
       if empty(side_repo)
         return []
       endif
       let has_fugitive = 1
       if has_key(s:stage_labels, rev)
-        let kind = 'stage'
-        let label = a:with_labels ? s:stage_labels[rev] : ''
-        let has_stage = 1
+        let [kind, label, has_stage] = ['stage', a:with_labels ? s:stage_labels[rev] : '', 1]
         call add(local_dirs, resolve(side_dir))
       else
-        let kind = 'commit'
-        let label = a:with_labels ? s:CommitLabel(rev, side_dir) : ''
+        let [kind, label] = ['commit', a:with_labels ? s:CommitLabel(rev, side_dir) : '']
       endif
     elseif !empty(name) && name !~# '://' && !empty(dir) && empty(getbufvar(bufnr, '&buftype'))
       let side_repo = s:RepoId(dir)
       if empty(side_repo)
         return []
       endif
-      let kind = 'worktree'
-      let label = a:with_labels ? 'WORKTREE' : ''
+      let [kind, label] = ['worktree', a:with_labels ? 'WORKTREE' : '']
       call add(local_dirs, resolve(dir))
     else
       return []
@@ -385,22 +337,14 @@ function! s:DiffPanes(exclude_winid, with_labels) abort
     elseif repo_id !=# side_repo
       return []
     endif
-    call add(panes, {
-          \ 'winid': winid,
-          \ 'kind': kind,
-          \ 'rev': rev,
-          \ 'label': label,
-          \ })
+    call add(panes, {'winid': winid, 'kind': kind, 'rev': rev, 'label': label})
   endfor
-  " Require at least two diff panes with a Fugitive revision/stage from the same repo,
-  " and when any stage is present, require all stage/worktree panes to share one worktree git_dir.
   if len(panes) < 2 || !has_fugitive
     return []
   endif
   if has_stage && len(local_dirs) > 1
-    let expected_dir = local_dirs[0]
     for side_dir in local_dirs[1:]
-      if side_dir !=# expected_dir
+      if side_dir !=# local_dirs[0]
         return []
       endif
     endfor
@@ -435,6 +379,9 @@ function! s:SetOldSideWinHighlight(winid, enable) abort
   let entries = filter(split(cur, ','), '!empty(v:val) && index(s:old_side_hl, v:val) < 0')
   if a:enable
     call extend(entries, s:old_side_hl)
+    let s:old_hl_wins[a:winid] = 1
+  else
+    silent! call remove(s:old_hl_wins, a:winid)
   endif
   let updated = join(entries, ',')
   if updated !=# cur
@@ -449,14 +396,13 @@ endfunction
 
 function! s:SyncDiffWinHighlight(...) abort
   let exclude = a:0 ? a:1 : 0
+  if exclude
+    silent! call remove(s:old_hl_wins, exclude)
+  endif
   let winids = get(get(gettabinfo(tabpagenr()), 0, {}), 'windows', [])
   let active = 0
   for winid in winids
-    if winid == exclude
-      continue
-    endif
-    if getwinvar(winid, '&diff')
-          \ || getwinvar(winid, '&winhighlight', '') =~# 'DiffAdd:DiffDeleteLine\|DiffTextAdd:DiffTextDelete'
+    if winid != exclude && (getwinvar(winid, '&diff') || has_key(s:old_hl_wins, winid))
       let active = 1
       break
     endif
@@ -465,8 +411,7 @@ function! s:SyncDiffWinHighlight(...) abort
     return
   endif
   let old_winid = s:HasDiffBg('DiffDeleteLine') && s:HasDiffBg('DiffTextDelete')
-        \ ? s:OldDiffWinId(s:DiffPanes(exclude, 0))
-        \ : 0
+        \ ? s:OldDiffWinId(s:DiffPanes(exclude, 0)) : 0
   for winid in winids
     if winid != exclude
       call s:SetOldSideWinHighlight(winid, winid == old_winid)
@@ -478,15 +423,13 @@ function! s:DiffFlag() abort
   if !&diff
     return ''
   endif
-
   let panes = s:DiffPanes(0, 1)
   if empty(panes)
     return ''
   endif
   let current = win_getid()
   let labels = map(panes, {_, p -> p.winid == current ? '%#Title#' . p.label . '%*' : p.label})
-  let sep = len(labels) == 2 ? '->' : '|'
-  return '[' . join(labels, sep) . ']'
+  return '[' . join(labels, len(labels) == 2 ? '->' : '|') . ']'
 endfunction
 
 nnoremap <expr> <Plug>(fudiff-qf-difftool) <SID>QfDifftoolCmd(0)
@@ -495,8 +438,7 @@ nnoremap <expr> <Plug>(fudiff-commit-difftool) <SID>CommitDifftoolCmd()
 
 augroup Fudiff
   autocmd!
-  autocmd QuickFixCmdPost cfugitive-difftool,cfugitive-log call <SID>ClearRefCache()
-  autocmd QuickFixCmdPost cfugitive-difftool,cfugitive-log call <SID>PersistDifftoolPeers()
+  autocmd QuickFixCmdPost cfugitive-difftool,cfugitive-log call <SID>ClearRefCache() | call <SID>PersistDifftoolPeers()
   autocmd User FugitiveChanged call <SID>ClearRefCache()
   autocmd FocusGained,ShellCmdPost * call <SID>ClearRefCache()
   autocmd OptionSet diff call <SID>OnDiffOption()
