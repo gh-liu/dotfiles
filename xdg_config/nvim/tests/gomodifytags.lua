@@ -11,9 +11,11 @@ local ok, err = xpcall(function()
 		"package sample",
 		"",
 		"type Embedded struct{}",
+		"type BrokenTag struct{}",
 		"",
 		"type First struct {",
 		[[    Embedded `validate:"value=\"quoted\"" gorm:"not null"`]],
+		[[    BrokenTag `json:"unterminated`]],
 		"    Value int",
 		"}",
 		"",
@@ -28,11 +30,15 @@ local ok, err = xpcall(function()
 	vim.cmd.edit(path)
 	vim.bo.filetype = "go"
 	vim.cmd("Gomodifytags -all -skip-unexported=false -add-tags=json")
-	assert(vim.wait(3000, function()
-		return vim.bo.modified
-	end), "gomodifytags did not update the buffer")
+	assert(
+		vim.wait(3000, function()
+			return vim.bo.modified
+		end),
+		"gomodifytags did not update the buffer"
+	)
 	local text = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
 	assert(text:find([[Embedded `validate:"value=\"quoted\"" gorm:"not null" json:"embedded"`]], 1, true), text)
+	assert(text:find([[BrokenTag `json:"unterminated`]], 1, true), text)
 	assert(not text:find([[json:"return"]], 1, true), text)
 	assert(text:find([[json:"other"]], 1, true), text)
 	local formatted = vim.system({ "gofmt" }, { stdin = text }):wait()
