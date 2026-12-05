@@ -43,6 +43,22 @@ local ok, err = xpcall(function()
 	assert(text:find([[json:"other"]], 1, true), text)
 	local formatted = vim.system({ "gofmt" }, { stdin = text }):wait()
 	assert(formatted.code == 0, formatted.stderr)
+
+	local function expect_embedded_tag(cmd, tag)
+		vim.cmd(cmd)
+		assert(
+			vim.wait(3000, function()
+				local line = api.nvim_buf_get_lines(0, 6, 7, false)[1]
+				return line:find(tag .. "`", 1, true) ~= nil
+			end),
+			"embedded field did not receive " .. tag
+		)
+	end
+	expect_embedded_tag(
+		"Gomodifytags! -struct First -add-tags=json -template=cfg_{field} -add-options=json=omitempty",
+		[[json:"cfg_embedded,omitempty"]]
+	)
+	expect_embedded_tag("Gomodifytags -struct First -remove-options=json=omitempty", [[json:"cfg_embedded"]])
 end, debug.traceback)
 fn.delete(path)
 assert(ok, err)

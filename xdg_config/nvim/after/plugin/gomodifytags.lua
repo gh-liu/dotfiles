@@ -141,42 +141,73 @@ local function transform_embedded_name(field_expr, transform)
 	return table.concat(words, "_")
 end
 
-local function parse_embedded_add_tags(fargs, cfg, bang)
-	local transform = cfg.transform
-	local sort = cfg.sort
-	local add_tags = nil
+local tag_flags = {
+	["-transform"] = "transform",
+	["-template"] = "template",
+	["-add-tags"] = "add_tags",
+	["-add-options"] = "add_options",
+	["-remove-options"] = "remove_options",
+}
 
-	for _, arg in ipairs(fargs) do
-		local value = arg:match("^%-transform=(.+)$")
-		if value then
-			transform = value
-		end
-
-		value = arg:match("^%-add%-tags=(.+)$")
-		if value then
-			add_tags = split_csv(value)
-		end
-
-		if arg == "-sort" then
-			sort = true
+local function parse_tag_options(value)
+	local options = {}
+	for _, item in ipairs(split_csv(value or "")) do
+		local key, name = item:match("^([^=]+)=(.+)$")
+		if key then
+			options[key] = options[key] or {}
+			table.insert(options[key], name)
 		end
 	end
+	return options
+end
 
-	if not add_tags or #add_tags == 0 then
-		return nil
-	end
-
-	return {
-		transform = transform,
-		sort = sort,
+local function parse_embedded_actions(argv, cfg, bang)
+	local actions = {
+		transform = cfg.transform,
+		sort = cfg.sort,
+		skip_unexported = cfg.skip_unexported,
 		override = bang,
-		add_tags = add_tags,
 	}
+	local i = 1
+	while i <= #argv do
+		local arg = argv[i]
+		local flag, value = arg:match("^([^=]+)=(.*)$")
+		flag = flag or arg
+		if tag_flags[flag] then
+			if value == nil then
+				i = i + 1
+				value = argv[i]
+			end
+			actions[tag_flags[flag]] = value
+		elseif flag == "-sort" then
+			actions.sort = value ~= "false"
+		elseif flag == "-skip-unexported" then
+			actions.skip_unexported = value ~= "false"
+		elseif flag == "-override" then
+			actions.override = value ~= "false"
+		elseif flag == "-clear-options" then
+			actions.clear_options = value ~= "false"
+		end
+		i = i + 1
+	end
+
+	actions.add_tags = split_csv(actions.add_tags or "")
+	actions.add_options = parse_tag_options(actions.add_options)
+	actions.remove_options = parse_tag_options(actions.remove_options)
+	if #actions.add_tags > 0 or next(actions.add_options) or next(actions.remove_options) or actions.clear_options then
+		return actions
+	end
+end
+
+local function is_exported_embedded(field_expr)
+	local name = field_expr:gsub("^%s+", ""):gsub("%s+$", ""):gsub("^%*", ""):gsub("%b[]", "")
+	name = name:match("([^.]+)$") or name
+	return name:match("^%u") ~= nil
 end
 
 local function apply_embedded_add_tags(line, actions)
 	local indent, body = line:match("^(%s*)(.*)$")
-	if not body or body == "" or body:match("^//") then
+	if not body or body == "" or body:match("^//") or body:match("^/%*") then
 		return line
 	end
 
@@ -194,38 +225,61 @@ local function apply_embedded_add_tags(line, actions)
 	if field_expr == "" or field_expr == "}" or field_expr:find("%s") then
 		return line
 	end
+	if actions.skip_unexported and not is_exported_embedded(field_expr) then
+		return line
+	end
 
 	local transformed_name = transform_embedded_name(field_expr, actions.transform)
 	if not transformed_name then
 		return line
 	end
 
+	if actions.template and actions.template ~= "" then
+		local placeholder = actions.template:find("{field}", 1, true) and "{field}" or "%$field"
+		transformed_name = actions.template:gsub(placeholder, function()
+			return transformed_name
+		end)
+	end
 	local order, tags, valid = parse_struct_tags(tag_string)
 	if not valid then
 		return line
 	end
-
-	for _, key in ipairs(actions.add_tags) do
+	local existing_options = {}
+	for _, key in ipairs(order) do
+		local parts = vim.split(tags[key], ",", { plain = true })
+		tags[key] = table.remove(parts, 1)
+		local remove = actions.remove_options[key] or {}
+		existing_options[key] = not actions.clear_options and vim.tbl_filter(function(option)
+			return not vim.list_contains(remove, option)
+		end, parts) or {}
+	end
+	for _, tag in ipairs(actions.add_tags) do
+		local key, name = tag:match("^([^:]+):(.*)$")
+		key, name = key or tag, name or transformed_name
 		if tags[key] == nil then
 			table.insert(order, key)
-			tags[key] = transformed_name
-		elseif actions.override then
-			tags[key] = transformed_name
+			existing_options[key] = {}
+		elseif not actions.override then
+			goto continue
 		end
+		tags[key] = vim.json.encode(name):sub(2, -2):gsub("`", "\\x60")
+		::continue::
 	end
 
-	local keys = {}
-	for _, key in ipairs(order) do
-		if tags[key] ~= nil then
-			table.insert(keys, key)
-		end
-	end
+	local keys = order
 	if actions.sort then
 		table.sort(keys)
 	end
 	local parts = {}
 	for _, key in ipairs(keys) do
-		table.insert(parts, string.format('%s:"%s"', key, tags[key]))
+		local options = existing_options[key]
+		for _, option in ipairs(actions.add_options[key] or {}) do
+			if not vim.list_contains(options, option) then
+				table.insert(options, option)
+			end
+		end
+		local suffix_opts = #options > 0 and "," .. table.concat(options, ",") or ""
+		table.insert(parts, string.format('%s:"%s%s"', key, tags[key], suffix_opts))
 	end
 	local formatted = table.concat(parts, " ")
 	if formatted == "" then
@@ -234,8 +288,8 @@ local function apply_embedded_add_tags(line, actions)
 	return indent .. field_expr .. " `" .. formatted .. "`" .. suffix
 end
 
-local function apply_embedded_field_fallback(bufnr, start, finish, lines, fargs, cfg, bang)
-	local actions = parse_embedded_add_tags(fargs, cfg, bang)
+local function apply_embedded_field_fallback(bufnr, start, finish, lines, argv, cfg, bang)
+	local actions = parse_embedded_actions(argv, cfg, bang)
 	if not actions then
 		return lines
 	end
@@ -267,11 +321,20 @@ vim.api.nvim_create_user_command("Gomodifytags", function(args)
 		vim.notify("Gomodifytags: requires Go filetype", vim.log.levels.WARN)
 		return
 	end
+	if vim.fn.executable("gomodifytags") == 0 then
+		vim.notify("Gomodifytags: gomodifytags executable not found", vim.log.levels.ERROR)
+		return
+	end
 
 	local bufnr = vim.api.nvim_get_current_buf()
+	local filename = vim.api.nvim_buf_get_name(bufnr)
+	if filename == "" then
+		vim.notify("Gomodifytags: buffer has no filename", vim.log.levels.WARN)
+		return
+	end
 	local changedtick = vim.b[bufnr].changedtick
 	local cfg = get_config()
-	local cmd = { "gomodifytags", "-file", vim.api.nvim_buf_get_name(bufnr), "-format", "json" }
+	local cmd = { "gomodifytags", "-file", filename, "-format", "json" }
 
 	-- Check if user provided target selector (-struct, -offset, -field, -all)
 	local has_target = false
@@ -360,7 +423,7 @@ vim.api.nvim_create_user_command("Gomodifytags", function(args)
 	vim.system(cmd, { text = true, stdin = stdin_data }, function(out)
 		if out.code ~= 0 then
 			vim.schedule(function()
-				local msg = out.stderr or "unknown error"
+				local msg = (out.stderr and out.stderr ~= "" and vim.trim(out.stderr)) or "unknown error"
 				vim.notify("Gomodifytags: " .. msg, vim.log.levels.ERROR)
 			end)
 			return
@@ -389,7 +452,7 @@ vim.api.nvim_create_user_command("Gomodifytags", function(args)
 				end
 				local start = result.start or 1
 				local finish = result["end"] or start
-				local lines = apply_embedded_field_fallback(bufnr, start, finish, result.lines, args.fargs, cfg, args.bang)
+				local lines = apply_embedded_field_fallback(bufnr, start, finish, result.lines, cmd, cfg, args.bang)
 				vim.api.nvim_buf_set_lines(bufnr, start - 1, finish, false, lines)
 			end)
 		end
@@ -402,30 +465,19 @@ end, {
 		local cfg = get_config()
 		local start_line = vim.fn.line(".")
 		local end_line = vim.fn.line(".")
-		local mode = vim.fn.mode()
-		if mode == "v" or mode == "V" or mode == "\22" then
+		if cmdLine:match("^%s*'<,'>") then
 			start_line = vim.fn.line("'<")
 			end_line = vim.fn.line("'>")
 		end
 
-		-- Extract existing tags and options from code
+		local function filter_prefix(list)
+			return vim.tbl_filter(function(item)
+				return vim.startswith(item, argLead)
+			end, list)
+		end
+
 		local function get_tags_in_selection()
-			local tags = {}
-			for linenr = start_line, end_line do
-				local line = vim.fn.getline(linenr)
-				local gotagstr = line:match("`([^`]*)`")
-				if gotagstr then
-					for gotag in gotagstr:gmatch("%S+") do
-						if not string.match(gotag, ':"-"$') then
-							local tag = gotag:match("^([^:]+)")
-							if tag and not vim.tbl_contains(tags, tag) then
-								table.insert(tags, tag)
-							end
-						end
-					end
-				end
-			end
-			return tags
+			return extract_tags_from_lines(start_line, end_line)
 		end
 
 		local function get_options_in_selection()
@@ -434,15 +486,13 @@ end, {
 				local line = vim.fn.getline(linenr)
 				local gotagstr = line:match("`([^`]*)`")
 				if gotagstr then
-					for gotag in gotagstr:gmatch("%S+") do
-						local tag, optstr = gotag:match("^([^:]+):([^:]+)$")
-						if optstr then
-							local clean_opts = optstr:match('^"(.*)"$') or optstr
-							for opt in clean_opts:gmatch("[^,]+") do
-								local key = tag .. "=" .. opt
-								if not vim.tbl_contains(opts, key) then
-									table.insert(opts, key)
-								end
+					local order, tags = parse_struct_tags(gotagstr)
+					for _, tag in ipairs(order) do
+						local parts = vim.split(tags[tag], ",", { plain = true, trimempty = true })
+						for idx = 2, #parts do
+							local key = tag .. "=" .. parts[idx]
+							if not vim.tbl_contains(opts, key) then
+								table.insert(opts, key)
 							end
 						end
 					end
@@ -452,31 +502,29 @@ end, {
 		end
 
 		-- Completion for -add-tags=
-			if argLead:match("^%-add%-tags=") then
-				local tags_in_code = get_tags_in_selection()
-				local existing_str = argLead:match("%-add%-tags=(.*)$")
-				local existing_tags = vim.split(existing_str:gsub(",$", ""), ",", { plain = true, trimempty = true })
+		if argLead:match("^%-add%-tags=") then
+			local existing_str = argLead:match("^%-add%-tags=(.*)$") or ""
+			local prefix_part = existing_str:match("^(.*,)") or ""
+			local existing_tags = vim.split(prefix_part, ",", { plain = true, trimempty = true })
 
-				local candidates = {}
+			local candidates = {}
 			for _, tag in ipairs(cfg.default_tags) do
 				if not vim.tbl_contains(existing_tags, tag) then
-					table.insert(candidates, "-add-tags=" .. tag)
+					table.insert(candidates, "-add-tags=" .. prefix_part .. tag)
 				end
 			end
-			return candidates
+			return filter_prefix(candidates)
 		end
 
 		-- Completion for -remove-tags=
 		if argLead:match("^%-remove%-tags=") then
 			local tags = get_tags_in_selection()
-			if argLead == "-remove-tags=" or argLead == "-remove-tags=" then
-				local result = {}
-				for _, tag in ipairs(tags) do
-					table.insert(result, "-remove-tags=" .. tag)
-				end
-				table.insert(result, "-remove-tags=all")
-				return result
+			local result = {}
+			for _, tag in ipairs(tags) do
+				table.insert(result, "-remove-tags=" .. tag)
 			end
+			table.insert(result, "-remove-tags=all")
+			return filter_prefix(result)
 		end
 
 		-- Completion for -add-options=
