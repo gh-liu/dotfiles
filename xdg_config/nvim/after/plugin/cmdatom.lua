@@ -1,6 +1,8 @@
 -- CmdAtom-driven enhancements.
 -- See |CmdAtom| and the worked examples in |repeat.txt|.
 
+local aug = vim.api.nvim_create_augroup("liu.cmdatom", { clear = true })
+
 -- ====================================================================
 -- 1. "." in operator-pending mode repeats the last motion, so "d.",
 --    "y.", "c." operate on the repeated motion (motion-repeat in
@@ -23,6 +25,7 @@ local function remember_motion(atom)
 	end
 end
 vim.api.nvim_create_autocmd("CmdAtom", {
+	group = aug,
 	pattern = { "motion", "mapping" },
 	callback = function(ev)
 		remember_motion(ev.data)
@@ -50,20 +53,19 @@ end, { expr = true })
 local undo_ns = vim.api.nvim_create_namespace("liu.undo_diff")
 
 local function attach_undo_tracker(buf)
-	if vim.b[buf]._undodiff_attached then
+	if not vim.api.nvim_buf_is_loaded(buf) or vim.b[buf]._undodiff_attached then
 		return
 	end
-	vim.b[buf]._undodiff_attached = true
-	local ok, err = pcall(vim.api.nvim_buf_attach, buf, false, {
-		on_bytes = function(_, _, _, start_row, start_col, _, old_end_row, old_end_col, _, new_end_row, new_end_col, _)
+	local ok, attached = pcall(vim.api.nvim_buf_attach, buf, false, {
+		on_bytes = function(_, b, _, start_row, start_col, _, old_end_row, old_end_col, _, new_end_row, new_end_col, _)
 			if old_end_row == 0 and new_end_row == 0 then
 				-- In-line change: char-accurate region in the post-change buffer.
 				-- Cols are offsets from start_col when end row is 0 (see
 				-- |nvim_buf_attach()|), and the region is end-exclusive.
 				local len = math.max(old_end_col, new_end_col)
 				local dir = old_end_col < new_end_col and "add" or (old_end_col > new_end_col and "del" or "chg")
-				vim.b[buf]._undodiff_last_change =
-				{ start_row, start_col, start_row, start_col + math.max(len, 1), dir }
+				vim.b[b]._undodiff_last_change =
+					{ start_row, start_col, start_row, start_col + math.max(len, 1), dir }
 			else
 				-- Multi-line change: fall back to linewise region.
 				local change_end = start_row + math.max(old_end_row, new_end_row)
@@ -71,23 +73,29 @@ local function attach_undo_tracker(buf)
 					change_end = start_row + 1
 				end
 				local dir = new_end_row > old_end_row and "add" or (old_end_row > new_end_row and "del" or "chg")
-				vim.b[buf]._undodiff_last_change = { start_row, 0, change_end, 0, dir }
+				vim.b[b]._undodiff_last_change = { start_row, 0, change_end, 0, dir }
+			end
+		end,
+		on_detach = function(_, b)
+			if vim.api.nvim_buf_is_valid(b) then
+				vim.b[b]._undodiff_attached = nil
 			end
 		end,
 	})
+	if ok and attached then
+		vim.b[buf]._undodiff_attached = true
+	end
 end
-vim.api.nvim_create_autocmd({ "BufEnter", "BufNewFile", "BufRead" }, {
+vim.api.nvim_create_autocmd({ "BufEnter", "BufNewFile", "BufReadPost" }, {
+	group = aug,
 	callback = function(ev)
 		attach_undo_tracker(ev.buf)
 	end,
 })
--- Plugin loaders (pack's VimEnter hooks) can reload buffers and detach
--- attaches made earlier; re-attach everything after VimEnter. BufEnter may
--- also fire before this module is sourced (`nvim file`), hence the sweep.
 vim.api.nvim_create_autocmd("VimEnter", {
+	group = aug,
 	callback = function()
 		for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-			vim.b[buf]._undodiff_attached = nil -- force re-attach
 			attach_undo_tracker(buf)
 		end
 	end,
@@ -109,14 +117,18 @@ local is_undo_atom = function(d)
 end
 
 vim.api.nvim_create_autocmd("CmdAtom", {
+	group = aug,
 	callback = function(ev)
 		local d = ev.data
 		if not is_undo_atom(d) then
 			return
 		end
 		local buf = ev.buf
-		local r = vim.b[buf] and vim.b[buf]._undodiff_last_change
-		if not (r and vim.api.nvim_buf_is_valid(buf)) then
+		if not vim.api.nvim_buf_is_valid(buf) then
+			return
+		end
+		local r = vim.b[buf]._undodiff_last_change
+		if not r then
 			return
 		end
 		local n = vim.api.nvim_buf_line_count(buf)
@@ -152,6 +164,7 @@ vim.api.nvim_create_autocmd("CmdAtom", {
 local atom_ring = {}
 local macro_lhs = vim.keycode("<leader>@")
 vim.api.nvim_create_autocmd("CmdAtom", {
+	group = aug,
 	callback = function(ev)
 		local atom = ev.data
 		if
