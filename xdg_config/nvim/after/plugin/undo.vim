@@ -15,7 +15,7 @@ function! s:IsUndoFile(path) abort
     try
         " Vim and Neovim share this magic; the format version follows it.
         return readblob(a:path, 0, 9) == 0z56696D9F556E446FE5
-    catch /^Vim\%((\a\+)\)\=:E485:/
+    catch /^Vim\%((\a\+)\)\=:E48[45]:/
         return v:false
     endtry
 endfunction
@@ -35,8 +35,9 @@ function! s:UndoWipe(arg) abort
             if s:IsUndoFile(l:f)
                 if delete(l:f) != 0
                     echoerr 'UndoWipe: could not delete ' . l:f
+                else
+                    let l:n += 1
                 endif
-                let l:n += 1
             endif
         endfor
         echo printf('UndoWipe: removed %d file(s) under %s', l:n, l:dir)
@@ -53,11 +54,15 @@ function! s:UndoWipe(arg) abort
         return
     endif
     let l:old = &l:undolevels
+    let l:was_modified = &l:modified
     try
         setlocal undolevels=-1
-        execute "normal! a \<BS>\<Esc>"
+        noautocmd silent execute "normal! a \<BS>\<Esc>"
     finally
         let &l:undolevels = l:old
+        if !l:was_modified
+            setlocal nomodified
+        endif
     endtry
 
     let l:path = expand('%:p')

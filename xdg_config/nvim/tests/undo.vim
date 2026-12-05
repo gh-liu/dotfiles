@@ -45,6 +45,12 @@ try
     setlocal modifiable
     UndoWipe
     call assert_equal('', getftype(s:undo))
+
+    " Clean buffer must stay nomodified after :UndoWipe.
+    edit! ordinary.txt
+    call assert_false(&modified)
+    UndoWipe
+    call assert_false(&modified)
 finally
     execute 'cd ' . fnameescape(s:cwd)
     call delete(s:tmp, 'rf')
