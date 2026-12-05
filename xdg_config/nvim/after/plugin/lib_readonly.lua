@@ -1,82 +1,108 @@
----@param cmd string[]
----@param parse fun(stdout: string): string?
----@return fun(): string?
-local function cached_stdlib(cmd, parse)
-	local done = false
-	local result = nil
-	return function()
-		if not done then
-			done = true
-			if vim.fn.executable(cmd[1]) == 1 then
-				local ok, obj = pcall(function()
-					return vim.system(cmd, { text = true }):wait()
-				end)
-				if ok and obj and obj.code == 0 and obj.stdout then
-					result = parse(obj.stdout)
-				end
-			end
+local api = vim.api
+local g = api.nvim_create_augroup("liu/lib_readonly", { clear = true })
+
+---@type { prefix: string, ext?: string }[]
+local readonly_rules = {}
+local registered_keys = {}
+local bufread_registered = false
+
+local function matches_rule(bufname, rule)
+	return vim.startswith(bufname, rule.prefix) and (not rule.ext or vim.endswith(bufname, rule.ext))
+end
+
+local function apply_if_readonly(buf)
+	if not api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then
+		return
+	end
+	local bufname = api.nvim_buf_get_name(buf)
+	if bufname == "" then
+		return
+	end
+	for _, rule in ipairs(readonly_rules) do
+		if matches_rule(bufname, rule) then
+			vim.bo[buf].readonly = true
+			vim.bo[buf].modifiable = false
+			return
 		end
-		return result
 	end
 end
 
-local ft_specs = {
+local function register_rule(prefix, ext, trigger_buf)
+	if not prefix or prefix == "" then
+		return
+	end
+	if not vim.endswith(prefix, "/") then
+		prefix = prefix .. "/"
+	end
+	local key = prefix .. "\0" .. (ext or "")
+	if not registered_keys[key] then
+		registered_keys[key] = true
+		readonly_rules[#readonly_rules + 1] = { prefix = prefix, ext = ext }
+		if not bufread_registered then
+			bufread_registered = true
+			api.nvim_create_autocmd("BufRead", {
+				group = g,
+				callback = function(ev)
+					apply_if_readonly(ev.buf)
+				end,
+			})
+		end
+	end
+	apply_if_readonly(trigger_buf)
+end
+
+local async_specs = {
 	rust = {
-		once = true,
-		pattern_fn = cached_stdlib({ "rustc", "--print", "sysroot" }, function(s)
+		cmd = { "rustc", "--print", "sysroot" },
+		ext = ".rs",
+		parse = function(s)
 			local root = vim.trim(s)
-			return root ~= "" and (root .. "/lib/rustlib/src/rust/*.rs") or nil
-		end),
+			return root ~= "" and (root .. "/lib/rustlib/src/rust") or nil
+		end,
 	},
 	zig = {
-		once = true,
-		pattern_fn = cached_stdlib({ "zig", "env" }, function(s)
-			local dir = s:match([[%.std_dir = "([^"]+)"]])
-			return dir and (dir .. "/*.zig") or nil
-		end),
+		cmd = { "zig", "env" },
+		ext = ".zig",
+		parse = function(s)
+			return s:match([[%.std_dir = "([^"]+)"]])
+		end,
 	},
 	go = {
-		once = true,
-		pattern_fn = cached_stdlib({ "go", "env", "GOROOT" }, function(s)
+		cmd = { "go", "env", "GOROOT" },
+		ext = ".go",
+		parse = function(s)
 			local root = vim.trim(s)
-			return root ~= "" and (root .. "/src/*.go") or nil
-		end),
-	},
-	python = {
-		once = false,
-		pattern_fn = function(buf)
-			local root = vim.fs.root(buf, { ".venv" })
-			return root and (root .. "/.venv/lib/*") or nil
+			return root ~= "" and (root .. "/src") or nil
 		end,
 	},
 }
 
-local g = vim.api.nvim_create_augroup("liu/lib_readonly", { clear = true })
-local registered_patterns = {}
-
-for lang, spec in pairs(ft_specs) do
-	vim.api.nvim_create_autocmd("FileType", {
+for lang, spec in pairs(async_specs) do
+	api.nvim_create_autocmd("FileType", {
 		group = g,
 		pattern = lang,
-		once = spec.once,
+		once = true,
 		callback = function(ev)
-			local pattern = spec.pattern_fn(ev.buf)
-			if not pattern then
+			if vim.fn.executable(spec.cmd[1]) == 0 then
 				return
 			end
-			if not registered_patterns[pattern] then
-				registered_patterns[pattern] = true
-				vim.api.nvim_create_autocmd("BufRead", {
-					group = g,
-					pattern = pattern,
-					command = "setlocal readonly | setlocal nomodifiable",
-				})
-			end
-			local bufname = vim.api.nvim_buf_get_name(ev.buf)
-			if bufname ~= "" and vim.fn.matchstr(bufname, vim.fn.glob2regpat(pattern)) ~= "" then
-				vim.bo[ev.buf].readonly = true
-				vim.bo[ev.buf].modifiable = false
-			end
+			local buf = ev.buf
+			pcall(vim.system, spec.cmd, { text = true }, vim.schedule_wrap(function(obj)
+				if obj and obj.code == 0 and obj.stdout then
+					register_rule(spec.parse(obj.stdout), spec.ext, buf)
+				end
+			end))
 		end,
 	})
 end
+
+api.nvim_create_autocmd("FileType", {
+	group = g,
+	pattern = "python",
+	callback = function(ev)
+		local root = vim.fs.root(ev.buf, { ".venv" })
+		if root then
+			register_rule(root .. "/.venv/lib", nil, ev.buf)
+		end
+	end,
+})
