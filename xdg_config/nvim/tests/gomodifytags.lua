@@ -13,7 +13,7 @@ local ok, err = xpcall(function()
 		"type Embedded struct{}",
 		"",
 		"type First struct {",
-		[[    Embedded `gorm:"indexed"`]],
+		[[    Embedded `validate:"value=\"quoted\"" gorm:"not null"`]],
 		"    Value int",
 		"}",
 		"",
@@ -32,7 +32,7 @@ local ok, err = xpcall(function()
 		return vim.bo.modified
 	end), "gomodifytags did not update the buffer")
 	local text = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
-	assert(text:find([[Embedded `gorm:"indexed" json:"embedded"`]], 1, true), text)
+	assert(text:find([[Embedded `validate:"value=\"quoted\"" gorm:"not null" json:"embedded"`]], 1, true), text)
 	assert(not text:find([[json:"return"]], 1, true), text)
 	assert(text:find([[json:"other"]], 1, true), text)
 	local formatted = vim.system({ "gofmt" }, { stdin = text }):wait()
@@ -40,4 +40,4 @@ local ok, err = xpcall(function()
 end, debug.traceback)
 fn.delete(path)
 assert(ok, err)
-print("Go struct tag scope tests passed")
+print("Go struct tag quoting and scope tests passed")

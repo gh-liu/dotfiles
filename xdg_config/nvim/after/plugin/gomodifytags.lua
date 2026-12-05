@@ -30,19 +30,39 @@ local function get_config()
 	}
 end
 
+local lpeg = vim.lpeg
+local P, S, C = lpeg.P, lpeg.S, lpeg.C
+local tag_space = S(" \t\r\n") ^ 0
+local tag_value = (P("\\") * P(1) + (1 - S('"\\'))) ^ 0
+local tag_pair = tag_space * C((1 - S(' \t\r\n:"')) ^ 1) * P(':"') * C(tag_value) * P('"') * lpeg.Cp()
+
+local function parse_struct_tags(tag_string)
+	local order, tags = {}, {}
+	local text = tag_string or ""
+	local pos = 1
+	while true do
+		local key, value, next_pos = tag_pair:match(text, pos)
+		if not key then
+			return order, tags, text:sub(pos):match("^%s*$") ~= nil
+		end
+		if tags[key] == nil then
+			order[#order + 1] = key
+		end
+		tags[key] = value
+		pos = next_pos
+	end
+end
+
 local function extract_tags_from_lines(start_line, end_line)
 	local tags_set = {}
 	for linenr = start_line, end_line do
 		local line = vim.fn.getline(linenr)
-		local gotagstr = string.match(line, "`(.*)`")
+		local gotagstr = line:match("`([^`]*)`")
 		if gotagstr then
-			for gotag in gotagstr:gmatch("%S+") do
-				-- Skip tags with "-" value (ignored fields)
-				if not string.match(gotag, ':"-"$') then
-					local tag = gotag:match("^([^:]+)")
-					if tag then
-						tags_set[tag] = true
-					end
+			local order, tags = parse_struct_tags(gotagstr)
+			for _, key in ipairs(order) do
+				if tags[key] ~= "-" then
+					tags_set[key] = true
 				end
 			end
 		end
@@ -180,25 +200,16 @@ local function apply_embedded_add_tags(line, actions)
 		return line
 	end
 
-	local order, tags = {}, {}
-	for item in (tag_string or ""):gmatch("%S+") do
-		local key, value = item:match('^([^:]+):"(.*)"$')
-		if key then
-			table.insert(order, key)
-			tags[key] = value
-		end
-	end
-	local seen = {}
-	for _, key in ipairs(order) do
-		seen[key] = true
+	local order, tags, valid = parse_struct_tags(tag_string)
+	if not valid then
+		return line
 	end
 
 	for _, key in ipairs(actions.add_tags) do
 		if tags[key] == nil then
 			table.insert(order, key)
-			seen[key] = true
-		end
-		if actions.override or tags[key] == nil then
+			tags[key] = transformed_name
+		elseif actions.override then
 			tags[key] = transformed_name
 		end
 	end
