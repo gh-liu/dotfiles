@@ -76,7 +76,10 @@ vim.keymap.set("n", ">", function()
 end, { desc = "Go to next quickfix in history", nowait = true, buffer = 0 })
 
 -- ack maps {{{1
-local qf_mapping_ack_style = vim.g.qf_mapping_ack_style or 1
+local qf_mapping_ack_style = vim.g.qf_mapping_ack_style
+if qf_mapping_ack_style == nil then
+	qf_mapping_ack_style = 1
+end
 
 local ACKMAP = {}
 --[[
@@ -237,7 +240,7 @@ function ACKMAP.setup()
 	end, "open entry and close the location/quickfix window")
 end
 
-if qf_mapping_ack_style then
+if qf_mapping_ack_style and qf_mapping_ack_style ~= 0 then
 	ACKMAP.setup()
 end
 -- }}}
