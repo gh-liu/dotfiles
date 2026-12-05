@@ -875,7 +875,13 @@ local lint_initialized = false
 vim.api.nvim_create_autocmd({ "BufReadPost", "BufWritePost" }, {
 	group = aug_lint,
 	callback = function(ev)
-		if not linters_by_ft[vim.bo[ev.buf].filetype] then
+		local buf = ev.buf
+		if
+			vim.bo[buf].buftype ~= ""
+			or vim.b[buf].fugitive_type
+			or vim.startswith(vim.api.nvim_buf_get_name(buf), "fugitive://")
+			or not linters_by_ft[vim.bo[buf].filetype]
+		then
 			return
 		end
 		local lint = require("lint")
@@ -883,7 +889,9 @@ vim.api.nvim_create_autocmd({ "BufReadPost", "BufWritePost" }, {
 			lint.linters_by_ft = linters_by_ft
 			lint_initialized = true
 		end
-		lint.try_lint()
+		vim.api.nvim_buf_call(buf, function()
+			lint.try_lint()
+		end)
 	end,
 })
 
