@@ -7,36 +7,64 @@ local config = {
 
 local M = {}
 local utils = require("liu.utils")
+local highlight_method = "textDocument/documentHighlight"
+local pending_update
 
 M.is_enabled = function(buf)
 	buf = buf or vim.api.nvim_get_current_buf()
 	local clients = vim.lsp.get_clients({ bufnr = buf })
 	clients = vim.tbl_filter(function(client)
-		return client:supports_method("textDocument/documentHighlight", buf)
+		return client:supports_method(highlight_method, buf)
 	end, clients)
 	return #clients > 0
 end
 
-M.clear = function()
-	vim.lsp.buf.clear_references()
+M.clear = function(buf)
+	if pending_update and pending_update.buf == buf then
+		pending_update = nil
+	end
+	vim.lsp.util.buf_clear_references(buf)
 end
 
-local debounced_update = utils.debounce(config.debounce, function()
-	local buf = vim.api.nvim_get_current_buf()
-	if not vim.api.nvim_buf_is_valid(buf) then
+local function is_current(update)
+	return pending_update == update
+		and vim.api.nvim_get_current_win() == update.win
+		and vim.api.nvim_get_current_buf() == update.buf
+		and vim.api.nvim_buf_get_changedtick(update.buf) == update.tick
+		and vim.deep_equal(vim.api.nvim_win_get_cursor(update.win), update.cursor)
+end
+
+local debounced_update = utils.debounce(config.debounce, function(update)
+	if not is_current(update) or not M.is_enabled(update.buf) then
 		return
 	end
-	vim.api.nvim_buf_call(buf, function()
-		if not M.is_enabled() then
+	vim.lsp.buf_request(update.buf, highlight_method, function(client)
+		return {
+			textDocument = vim.lsp.util.make_text_document_params(update.buf),
+			position = vim.pos.cursor(update.buf, update.cursor):to_lsp(client.offset_encoding),
+		}
+	end, function(err, result, ctx, handler_config)
+		if not is_current(update) then
 			return
 		end
-		vim.lsp.buf.document_highlight()
-		M.clear()
-	end)
+		local client = vim.lsp.get_client_by_id(ctx.client_id)
+		if client and client.attached_buffers[update.buf] then
+			local handler = client.handlers[highlight_method] or vim.lsp.handlers[highlight_method]
+			handler(err, result, ctx, handler_config)
+		end
+	end, function() end)
 end)
 
-M.update = function()
-	debounced_update()
+M.update = function(buf)
+	local win = vim.api.nvim_get_current_win()
+	M.clear(buf)
+	pending_update = {
+		buf = buf,
+		win = win,
+		cursor = vim.api.nvim_win_get_cursor(win),
+		tick = vim.api.nvim_buf_get_changedtick(buf),
+	}
+	debounced_update(pending_update)
 end
 
 ---@alias LspWord {from:{[1]:number, [2]:number}, to:{[1]:number, [2]:number}} 1-0 indexed
@@ -93,6 +121,9 @@ end
 
 return {
 	on_attach = function(client, buf)
+		if not client or not client:supports_method(highlight_method, buf) then
+			return
+		end
 		local group = vim.api.nvim_create_augroup("liu/lsp_doc_hi" .. buf, { clear = true })
 
 		-- CmdAtom is global (its pattern is the atom type), so filter by buffer.
@@ -113,21 +144,16 @@ return {
 					return
 				end
 				local type = ev.data.type
-				if
-					type ~= "motion"
-					and type ~= "jump"
-					and type ~= "visual"
-					and type ~= "insert"
-				then
+				if type ~= "motion" and type ~= "jump" and type ~= "visual" and type ~= "insert" then
 					return
 				end
 
-				if not M.is_enabled() then
-					M.clear()
+				if not M.is_enabled(buf) then
+					M.clear(buf)
 					return
 				end
 				if not ({ M.get() })[2] then
-					M.update()
+					M.update(buf)
 				end
 			end,
 		})
@@ -140,16 +166,30 @@ return {
 			callback = function()
 				local mode = vim.api.nvim_get_mode().mode
 				if mode:sub(1, 1) == "i" or mode:sub(1, 1) == "R" then
-					M.clear()
+					M.clear(buf)
 				end
 			end,
 		})
+		vim.api.nvim_create_autocmd("BufLeave", {
+			group = group,
+			buffer = buf,
+			callback = function()
+				M.clear(buf)
+			end,
+		})
 
-		-- CmdAtom autocmds are global; drop them with the augroup on detach.
+		-- CmdAtom autocmds are global; drop them with the augroup once no supporting client remains.
 		vim.api.nvim_create_autocmd("LspDetach", {
 			group = group,
 			callback = function(args)
-				if args.buf == buf then
+				if args.buf ~= buf then
+					return
+				end
+				local remaining = vim.tbl_filter(function(c)
+					return c.id ~= args.data.client_id and c:supports_method(highlight_method, buf)
+				end, vim.lsp.get_clients({ bufnr = buf }))
+				if #remaining == 0 then
+					M.clear(buf)
 					pcall(vim.api.nvim_del_augroup_by_name, "liu/lsp_doc_hi" .. buf)
 				end
 			end,
@@ -157,9 +197,9 @@ return {
 
 		vim.keymap.set({ "n" }, "]w", function()
 			M.jump(vim.v.count1, true)
-		end, { buffer = buf })
+		end, { buf = buf })
 		vim.keymap.set({ "n" }, "[w", function()
 			M.jump(-vim.v.count1, true)
-		end, { buffer = buf })
+		end, { buf = buf })
 	end,
 }
