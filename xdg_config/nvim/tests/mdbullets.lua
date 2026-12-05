@@ -7,7 +7,11 @@ local function open_list(lines)
 	vim.cmd.enew({ bang = true })
 	api.nvim_buf_set_lines(0, 0, -1, false, lines)
 	vim.bo.filetype = "markdown"
-	api.nvim_win_set_cursor(0, { 2, 3 })
+	if #lines >= 2 then
+		api.nvim_win_set_cursor(0, { 2, 3 })
+	else
+		api.nvim_win_set_cursor(0, { 1, 0 })
+	end
 end
 
 local function text_changed()
@@ -33,4 +37,42 @@ assert_lines({ "1. first", "2. third", "3. fourth" })
 vim.cmd.undo()
 text_changed()
 assert_lines({ "1. first", "2. second", "3. third", "4. fourth" })
+
+-- Non-line-1 ordered list first-item deletion should renumber from 1.
+open_list({ "# Title", "", "1. a", "2. b", "3. c" })
+api.nvim_win_set_cursor(0, { 3, 0 })
+vim.bo.undolevels = vim.bo.undolevels
+vim.cmd.normal({ args = { "dd" }, bang = true })
+text_changed()
+assert_lines({ "# Title", "", "1. b", "2. c" })
+
+-- Fast Insert <CR> continuation without waiting for debounce.
+open_list({ "- first" })
+api.nvim_win_set_cursor(0, { 1, 7 })
+vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("a<CR>second<Esc>", true, false, true), "tx", false)
+assert_lines({ "- first", "- second" })
+
+-- Second <CR> on empty bullet cancels bullet immediately even with fast <Esc>.
+vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("A<CR><CR><Esc>", true, false, true), "tx", false)
+assert_lines({ "- first", "- second", "" })
+
+-- Rapid jjo on unordered list should open bullet cleanly.
+open_list({ "# Heading", "- a", "- b" })
+api.nvim_win_set_cursor(0, { 1, 0 })
+vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("jjoitem<Esc>", true, false, true), "tx", false)
+assert_lines({ "# Heading", "- a", "- b", "- item" })
+
+-- O on first line must not read row -1 or insert a bullet.
+open_list({ "- first" })
+api.nvim_win_set_cursor(0, { 1, 0 })
+vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("Otop<Esc>", true, false, true), "tx", false)
+assert_lines({ "top", "- first" })
+
+-- Changing filetype off markdown disables mdbullets.
+open_list({ "- first" })
+vim.bo.filetype = "text"
+api.nvim_win_set_cursor(0, { 1, 7 })
+vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("a<CR>plain<Esc>", true, false, true), "tx", false)
+assert_lines({ "- first", "plain" })
+
 print("Markdown list edit and deletion tests passed")

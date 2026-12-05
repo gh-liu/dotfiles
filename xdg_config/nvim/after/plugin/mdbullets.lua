@@ -6,11 +6,9 @@ local augroup = api.nvim_create_augroup("liu/mdbullets", { clear = true })
 
 local BULLETS = { "-", "*", "+" }
 local MAX_RENUMBER_LINES = 200
-local DEBOUNCE_MS = 80
 
 -- Per-buffer Lua state (avoids high-frequency vim.b bridge writes).
 local buf_states = {}
-local cmdatom_registered = false
 
 local function get_line(buf, row)
 	return api.nvim_buf_get_lines(buf, row, row + 1, false)[1] or ""
@@ -122,7 +120,7 @@ local function renumber_ordered(buf, start_row, indent, delim, start_num)
 			if not ind or ind ~= indent or line_delim ~= delim then
 				break
 			end
-			local rest = line:gsub("^%s*%d+[%.%),]%s+", "")
+			local rest = line:gsub("^%s*%d+[%.%)]%s+", "")
 			local new_line = indent .. num .. delim .. " " .. rest
 			if new_line ~= line then
 				api.nvim_buf_set_lines(buf, row, row + 1, false, { new_line })
@@ -133,128 +131,91 @@ local function renumber_ordered(buf, start_row, indent, delim, start_num)
 	end
 end
 
-local function run_bullets(buf, state)
-	if api.nvim_get_current_buf() ~= buf then
-		return
-	end
-	local row = api.nvim_win_get_cursor(0)[1] - 1
-	local line = get_line(buf, row)
-	if in_fenced_code(buf, row) then
-		return
-	end
-
-	local last_row = state.last_row
-	state.last_row = row
-	local newline = last_row ~= nil and row > last_row
-
-	-- Non-newline edit: adjust bullet marker after Tab / Shift-Tab indent change.
-	if not newline then
-		if state.last_generated_row == row and row > 0 then
-			local prev = get_line(buf, row - 1)
-			if not (is_blocked(line) or is_blocked(prev)) then
-				local cur_indent, cur_bullet = line:match("^(%s*)([-*+])%s*")
-				local prev_indent, prev_bullet = parse_unordered(prev)
-				if cur_bullet and prev_bullet then
-					state.indent_stack = state.indent_stack or {}
-					local bullet = compute_unordered_bullet(state.indent_stack, #prev_indent, #cur_indent, prev_bullet)
-					if bullet ~= cur_bullet then
-						set_line_and_cursor(buf, row, cur_indent .. bullet .. line:sub(#cur_indent + 2))
-					end
-				end
-			end
-		end
-		return
-	end
-
-	if not is_empty(line) or row <= 0 then
-		return
-	end
-	local prev = get_line(buf, row - 1)
-	if is_blocked(line) or is_blocked(prev) then
-		return
-	end
-
-	-- Second newline on an empty list item: cancel the generated marker and exit list.
-	if is_empty_list_item(prev) then
-		local indent = prev:match("^(%s*)") or ""
-		api.nvim_buf_set_lines(buf, row - 1, row + 1, false, { indent })
-		api.nvim_win_set_cursor(0, { row, #indent })
-		state.last_generated_row = nil
-		state.indent_stack = nil
-		state.last_row = row - 1
-		return
-	end
-
-	-- Ordered list continuation.
-	local o_indent, o_num, o_delim = parse_ordered(prev)
+--- Compute the list item that should follow `ref` (same indent), or nil if `ref` does not continue.
+---@return string? next_line, table? ordered  -- ordered = { indent, delim, next_num }
+local function continuation(state, ref)
+	local o_indent, o_num, o_delim = parse_ordered(ref)
 	if o_num then
 		local next_num = tonumber(o_num) + 1
-		set_line_and_cursor(buf, row, o_indent .. next_num .. o_delim .. " ")
-		renumber_ordered(buf, row + 1, o_indent, o_delim, next_num + 1)
-		state.last_generated_row = row
-		return
+		return o_indent .. next_num .. o_delim .. " ", { indent = o_indent, delim = o_delim, next_num = next_num }
 	end
-
-	-- Task list or unordered list continuation.
-	local t_indent, t_bullet = prev:match("^(%s*)([-*+])%s+%[[ xX]%]%s+")
+	local t_indent, t_bullet = ref:match("^(%s*)([-*+])%s+%[[ xX]%]%s+")
 	local u_indent, u_bullet = t_indent, t_bullet
 	if not u_bullet then
-		u_indent, u_bullet = parse_unordered(prev)
+		u_indent, u_bullet = parse_unordered(ref)
 	end
 	if u_bullet then
-		local cur_indent = line:match("^(%s*)") or ""
 		state.indent_stack = state.indent_stack or {}
-		local use = compute_unordered_bullet(state.indent_stack, #u_indent, #cur_indent, u_bullet)
-		set_line_and_cursor(buf, row, cur_indent .. use .. (t_bullet and " [ ] " or " "))
-		state.last_generated_row = row
+		local use = compute_unordered_bullet(state.indent_stack, #u_indent, #u_indent, u_bullet)
+		return u_indent .. use .. (t_bullet and " [ ] " or " ")
 	end
 end
 
-local function md_bullets(buf)
+local function can_continue(buf, ref, ref_row)
+	return ref_row >= 0
+		and is_list_item(ref)
+		and not is_blocked(ref)
+		and not in_fenced_code(buf, ref_row)
+end
+
+--- Insert `next_line` at `insert_row` (0-based), place the cursor at its end and renumber below.
+local function insert_item(buf, state, insert_row, next_line, ordered)
+	api.nvim_buf_set_lines(buf, insert_row, insert_row, false, { next_line })
+	api.nvim_win_set_cursor(0, { insert_row + 1, #next_line })
+	if ordered then
+		renumber_ordered(buf, insert_row + 1, ordered.indent, ordered.delim, ordered.next_num + 1)
+	end
+	state.last_generated_row = insert_row
+	state.last_generated_indent = #(next_line:match("^(%s*)") or "")
+end
+
+local function handle_indent_rotation(buf, state, row)
+	if state.last_generated_row ~= row or row <= 0 then
+		return
+	end
+	local line = get_line(buf, row)
+	if not is_empty_list_item(line) then
+		return
+	end
+	local cur_indent, cur_bullet = parse_unordered(line)
+	if not cur_bullet or #cur_indent == state.last_generated_indent then
+		return
+	end
+	local prev = get_line(buf, row - 1)
+	local prev_indent, prev_bullet = parse_unordered(prev)
+	if not prev_bullet or is_blocked(prev) or in_fenced_code(buf, row) then
+		return
+	end
+	state.indent_stack = state.indent_stack or {}
+	local bullet = compute_unordered_bullet(state.indent_stack, #prev_indent, #cur_indent, prev_bullet)
+	state.last_generated_indent = #cur_indent
+	if bullet ~= cur_bullet then
+		local col = api.nvim_win_get_cursor(0)[2]
+		local updated = cur_indent .. bullet .. line:sub(#cur_indent + 2)
+		api.nvim_buf_set_lines(buf, row, row + 1, false, { updated })
+		api.nvim_win_set_cursor(0, { row + 1, math.min(col, #updated) })
+	end
+end
+
+local function guarded(buf, fn, ...)
 	local state = buf_states[buf]
-	if not state or state.guard or not api.nvim_buf_is_valid(buf) then
+	if not state or state.guard or not api.nvim_buf_is_valid(buf) or vim.bo[buf].filetype ~= "markdown" then
 		return
 	end
 	state.guard = true
-	local ok, err = pcall(run_bullets, buf, state)
+	local ok, err = pcall(fn, buf, state, ...)
 	state.guard = false
 	if not ok then
 		vim.notify("mdbullets: " .. tostring(err), vim.log.levels.DEBUG)
 	end
 end
 
-local function handle_insert_enter(buf, row, state)
-	local line_count = api.nvim_buf_line_count(buf)
-	local is_open_line = state.last_normal_row ~= nil
-		and state.last_normal_tick ~= nil
-		and state.last_normal_line_count ~= nil
-		and vim.b[buf].changedtick ~= state.last_normal_tick
-		and line_count == state.last_normal_line_count + 1
-		and (row == state.last_normal_row or row == state.last_normal_row + 1)
-	if not is_open_line or row < 0 or not is_empty(get_line(buf, row)) then
-		return
-	end
-
-	local prev = get_line(buf, row - 1)
-	if not is_list_item(prev) or in_fenced_code(buf, row) then
-		return
-	end
-	pcall(vim.cmd, "undojoin")
-	state.last_row = row - 1
-	md_bullets(buf)
-	vim.schedule(function()
-		if api.nvim_get_current_buf() == buf and api.nvim_win_get_cursor(0)[1] - 1 == row then
-			api.nvim_win_set_cursor(0, { row + 1, #get_line(buf, row) })
-		end
-	end)
-end
-
 local function renumber_ordered_after_deletion(buf, row)
-	if row < 0 or in_fenced_code(buf, row) then
+	if row < 0 or vim.bo[buf].filetype ~= "markdown" then
 		return
 	end
 	local cur_indent, cur_num, cur_delim = parse_ordered(get_line(buf, row))
-	if not cur_num then
+	if not cur_num or in_fenced_code(buf, row) then
 		return
 	end
 	local prev = row > 0 and get_line(buf, row - 1) or ""
@@ -265,85 +226,89 @@ local function renumber_ordered_after_deletion(buf, row)
 			pcall(vim.cmd, "undojoin")
 			renumber_ordered(buf, row, cur_indent, cur_delim, expected)
 		end
-	elseif row == 0 and tonumber(cur_num) > 1 then
+	elseif (row == 0 or is_empty(prev)) and tonumber(cur_num) > 1 then
 		pcall(vim.cmd, "undojoin")
 		renumber_ordered(buf, row, cur_indent, cur_delim, 1)
 	end
-end
-
-local function cancel_debounce(state)
-	local timer = state and state.timer
-	if timer then
-		if not timer:is_closing() then
-			timer:stop()
-			timer:close()
-		end
-		state.timer = nil
-	end
-end
-
-local function remember_normal_state(buf, state)
-	if api.nvim_buf_is_valid(buf) then
-		state.last_normal_row = api.nvim_win_get_cursor(0)[1] - 1
-		state.last_normal_tick = vim.b[buf].changedtick
-		state.last_normal_line_count = api.nvim_buf_line_count(buf)
-	end
-end
-
-local function ensure_cmdatom()
-	if cmdatom_registered then
-		return
-	end
-	cmdatom_registered = true
-	api.nvim_create_autocmd("CmdAtom", {
-		group = augroup,
-		callback = function(ev)
-			local state = buf_states[ev.buf]
-			if not state or (ev.data and ev.data.type == "insert") then
-				return
-			end
-			if api.nvim_get_current_buf() == ev.buf then
-				remember_normal_state(ev.buf, state)
-			end
-		end,
-	})
 end
 
 local function setup_buf(buf)
 	if buf_states[buf] then
 		return
 	end
-	ensure_cmdatom()
 	local state = { line_count = api.nvim_buf_line_count(buf) }
 	buf_states[buf] = state
 
-	api.nvim_create_autocmd("InsertEnter", {
+	-- o / O: open a continued list item synchronously (no CmdAtom/InsertEnter guessing).
+	local function open_line(below)
+		local key = below and "o" or "O"
+		if vim.bo[buf].filetype ~= "markdown" or vim.v.count > 1 then
+			return api.nvim_feedkeys(vim.v.count > 1 and (vim.v.count .. key) or key, "ni", false)
+		end
+		local row = api.nvim_win_get_cursor(0)[1] - 1
+		local ref_row = below and row or row - 1
+		local ref = ref_row >= 0 and get_line(buf, ref_row) or ""
+		if not can_continue(buf, ref, ref_row) or is_empty_list_item(ref) then
+			return api.nvim_feedkeys(key, "ni", false)
+		end
+		guarded(buf, function(b, st)
+			local next_line, ordered = continuation(st, ref)
+			if not next_line then
+				return api.nvim_feedkeys(key, "ni", false)
+			end
+			insert_item(b, st, below and row + 1 or row, next_line, ordered)
+			vim.cmd("startinsert!")
+		end)
+	end
+	vim.keymap.set("n", "o", function()
+		open_line(true)
+	end, { buffer = buf, desc = "Open line below (mdbullets)" })
+	vim.keymap.set("n", "O", function()
+		open_line(false)
+	end, { buffer = buf, desc = "Open line above (mdbullets)" })
+
+	-- <CR> at end of a list item: continue it; on an empty item: exit the list.
+	local cr_key = api.nvim_replace_termcodes("<CR>", true, false, true)
+	vim.keymap.set("i", "<CR>", function()
+		if vim.bo[buf].filetype ~= "markdown" or vim.fn.pumvisible() ~= 0 then
+			return api.nvim_feedkeys(cr_key, "ni", false)
+		end
+		local pos = api.nvim_win_get_cursor(0)
+		local row, col = pos[1] - 1, pos[2]
+		local line = get_line(buf, row)
+		if col < #line or not can_continue(buf, line, row) then
+			return api.nvim_feedkeys(cr_key, "ni", false)
+		end
+		guarded(buf, function(b, st)
+			if is_empty_list_item(line) then
+				set_line_and_cursor(b, row, line:match("^(%s*)") or "")
+				st.last_generated_row = nil
+				st.last_generated_indent = nil
+				st.indent_stack = nil
+				return
+			end
+			local next_line, ordered = continuation(st, line)
+			if not next_line then
+				return api.nvim_feedkeys(cr_key, "ni", false)
+			end
+			insert_item(b, st, row + 1, next_line, ordered)
+		end)
+	end, { buffer = buf, desc = "Continue or exit markdown list (mdbullets)" })
+
+	-- Tab / S-Tab on a freshly generated empty item rotates the bullet marker.
+	api.nvim_create_autocmd("TextChangedI", {
 		group = augroup,
 		buffer = buf,
 		callback = function()
 			if api.nvim_get_current_buf() == buf then
-				local row = api.nvim_win_get_cursor(0)[1] - 1
-				state.last_row = row
-				handle_insert_enter(buf, row, state)
+				guarded(buf, handle_indent_rotation, api.nvim_win_get_cursor(0)[1] - 1)
 			end
 		end,
 	})
-	api.nvim_create_autocmd("TextChangedI", {
-		group = augroup,
-		buf = buf,
-		callback = function()
-			cancel_debounce(state)
-			state.timer = vim.defer_fn(function()
-				state.timer = nil
-				if api.nvim_buf_is_valid(buf) and api.nvim_get_mode().mode:sub(1, 1) == "i" then
-					md_bullets(buf)
-				end
-			end, DEBOUNCE_MS)
-		end,
-	})
+
 	api.nvim_create_autocmd("TextChanged", {
 		group = augroup,
-		buf = buf,
+		buffer = buf,
 		callback = function()
 			local prev_count = state.line_count
 			state.line_count = api.nvim_buf_line_count(buf)
@@ -357,31 +322,22 @@ local function setup_buf(buf)
 			renumber_ordered_after_deletion(buf, api.nvim_win_get_cursor(0)[1] - 1)
 		end,
 	})
+
 	api.nvim_create_autocmd({ "BufEnter", "InsertLeave" }, {
 		group = augroup,
-		buf = buf,
-		callback = function(opts)
-			state.line_count = api.nvim_buf_line_count(buf)
-			if opts.event == "InsertLeave" then
-				cancel_debounce(state)
-			end
-			if api.nvim_get_current_buf() == buf then
-				remember_normal_state(buf, state)
-			end
-		end,
-	})
-	api.nvim_create_autocmd("BufWipeout", {
-		group = augroup,
-		buf = buf,
+		buffer = buf,
 		callback = function()
-			cancel_debounce(state)
-			buf_states[buf] = nil
+			state.line_count = api.nvim_buf_line_count(buf)
 		end,
 	})
 
-	if api.nvim_get_current_buf() == buf then
-		remember_normal_state(buf, state)
-	end
+	api.nvim_create_autocmd("BufWipeout", {
+		group = augroup,
+		buffer = buf,
+		callback = function()
+			buf_states[buf] = nil
+		end,
+	})
 end
 
 api.nvim_create_autocmd("FileType", {
