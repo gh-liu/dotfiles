@@ -1,39 +1,51 @@
 local M = {}
 
+local function workspace_folder(client, path)
+	for _, folder in ipairs(client.workspace_folders or {}) do
+		if vim.fs.normalize(folder.name) == path then
+			return folder.name
+		end
+	end
+end
+
 M.setup = function()
 	vim.api.nvim_create_user_command("LspWorkspace", function(opts)
 		local subcmd = opts.fargs[1] or "list"
 
-		if subcmd == "add" then
+		if subcmd == "add" or subcmd == "delete" then
 			local path = opts.fargs[2]
 			if not path or path == "" then
-				vim.notify("LspWorkspace add requires a path", vim.log.levels.WARN)
+				vim.notify("LspWorkspace " .. subcmd .. " requires a path", vim.log.levels.WARN)
+				return
+			end
+			local clients = vim.lsp.get_clients({ bufnr = 0, method = "workspace/didChangeWorkspaceFolders" })
+			if #clients == 0 then
+				vim.notify("No LSP client supports workspace folders", vim.log.levels.WARN)
 				return
 			end
 			local full_path = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
-			vim.lsp.buf.add_workspace_folder(full_path)
-			vim.notify("Added workspace folder: " .. full_path, vim.log.levels.INFO)
-			return
-		end
-
-		if subcmd == "delete" then
-			local path = opts.fargs[2]
-			if not path or path == "" then
-				vim.notify("LspWorkspace delete requires a path", vim.log.levels.WARN)
+			if subcmd == "add" and vim.fn.isdirectory(full_path) == 0 then
+				vim.notify("Workspace folder is not a directory: " .. full_path, vim.log.levels.WARN)
 				return
 			end
-
-			local full_path = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
-			local folders = vim.lsp.buf.list_workspace_folders()
-			local target = path
-			for _, folder in ipairs(folders) do
-				if vim.fs.normalize(folder) == full_path then
-					target = folder
-					break
+			local changed = false
+			for _, client in ipairs(clients) do
+				local current = workspace_folder(client, full_path)
+				if subcmd == "add" and not current then
+					client:_add_workspace_folder(full_path)
+					changed = true
+				elseif subcmd == "delete" and current then
+					client:_remove_workspace_folder(current)
+					changed = true
 				end
 			end
-			vim.lsp.buf.remove_workspace_folder(target)
-			vim.notify("Removed workspace folder: " .. target, vim.log.levels.INFO)
+			if changed then
+				local action = subcmd == "add" and "Added" or "Removed"
+				vim.notify(action .. " workspace folder: " .. full_path, vim.log.levels.INFO)
+			else
+				local reason = subcmd == "add" and "Workspace folder already exists: " or "Workspace folder not found: "
+				vim.notify(reason .. full_path, vim.log.levels.WARN)
+			end
 			return
 		end
 
