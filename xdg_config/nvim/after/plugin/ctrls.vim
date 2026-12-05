@@ -5,6 +5,17 @@
 let s:term_buf = -1
 let s:prevwid = 0
 
+func! s:IsAlive(b) abort
+  if a:b <= 0 || !bufexists(a:b)
+    return v:false
+  endif
+  if has('nvim')
+    let l:jid = getbufvar(a:b, 'terminal_job_id', -1)
+    return l:jid > 0 && jobwait([l:jid], 0)[0] == -1
+  endif
+  return term_getstatus(a:b) =~# 'running'
+endfunc
+
 " Open a new window for :shell. cnt==0 -> new tab; otherwise full-width
 " N-line split anchored to the bottom of the screen.
 func! s:OpenWin(cnt) abort
@@ -34,12 +45,20 @@ endfunc
 " Jump to an existing :shell buffer; open a new window if not displayed.
 " Returns v:true when handled.
 func! s:JumpTo(b, cnt) abort
-  if a:b <= 0 || !bufexists(a:b)
+  if !s:IsAlive(a:b)
     return v:false
   endif
   let ws = win_findbuf(a:b)
   if !empty(ws) && a:cnt == 0
-    call win_gotoid(ws[0])
+    let cur_tab = tabpagenr()
+    let target = ws[0]
+    for w in ws
+      if win_id2tabwin(w)[0] == cur_tab
+        let target = w
+        break
+      endif
+    endfor
+    call win_gotoid(target)
   else
     call s:OpenWin(a:cnt)
     exe 'buffer' a:b
@@ -49,12 +68,18 @@ endfunc
 
 " Create a new :shell terminal.
 func! s:Create(cnt) abort
+  let stale = bufnr('^:shell$')
+  if stale > 0 && !s:IsAlive(stale)
+    silent! execute 'bwipeout!' stale
+  endif
   call s:OpenWin(a:cnt)
   if has('nvim')
     terminal
     setlocal scrollback=-1 nobuflisted statusline=%f
     file :shell
-    bwipeout! #
+    if bufname('#') =~# '^term://'
+      bwipeout! #
+    endif
   else
     terminal ++curwin
     setlocal nobuflisted statusline=%f
@@ -65,8 +90,9 @@ func! s:Create(cnt) abort
 endfunc
 
 func! s:CtrlS(cnt) abort
-  if s:term_buf > 0 && !bufexists(s:term_buf)
-    let s:term_buf = -1
+  if !s:IsAlive(s:term_buf)
+    let existing = bufnr('^:shell$')
+    let s:term_buf = s:IsAlive(existing) ? existing : -1
   endif
 
   if s:JumpBack(s:term_buf)
