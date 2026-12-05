@@ -55,14 +55,19 @@ end
 ---@return vim.Diagnostic[]
 local function filter_diagnostic_at_cursor(diagnostics, line, col)
 	return vim.iter(diagnostics)
-		:map(function(diag)
+		:filter(function(diag)
 			local end_lnum = diag.end_lnum or diag.lnum
 			local end_col = diag.end_col or diag.col
-			if diag.lnum <= line and line <= end_lnum then
-				if diag.col <= col and col <= end_col then
-					return diag
-				end
+			if line < diag.lnum or line > end_lnum then
+				return false
 			end
+			if line == diag.lnum and col < diag.col then
+				return false
+			end
+			if line == end_lnum and col > end_col then
+				return false
+			end
+			return true
 		end)
 		:totable()
 end
@@ -96,19 +101,17 @@ local function render(update)
 			range = { start = position, ["end"] = position },
 		}
 
-		local diagnostics = {}
-		for _, ns in pairs(vim.diagnostic.get_namespaces()) do
-			if ns.name and ns.name:find("nvim.lsp." .. client.name .. "." .. client.id, 1, true) then
-				vim.list_extend(diagnostics, vim.diagnostic.get(buf, { namespace = ns.id, lnum = line }))
-			end
-		end
+		local ns_id = lsp.diagnostic.get_namespace(client.id)
+		local diagnostics = vim.diagnostic.get(buf, { namespace = ns_id })
+		client:_provider_foreach("textDocument/diagnostic", function(cap)
+			local namespace = lsp.diagnostic.get_namespace(client.id, true, cap.identifier)
+			vim.list_extend(diagnostics, vim.diagnostic.get(buf, { namespace = namespace }))
+		end)
 		diagnostics = filter_diagnostic_at_cursor(diagnostics, line, col)
 
 		local extra_param = {
 			context = {
-				diagnostics = vim.tbl_map(function(diagnostic)
-					return diagnostic.user_data and diagnostic.user_data.lsp or diagnostic
-				end, diagnostics),
+				diagnostics = lsp.diagnostic.from(diagnostics),
 				triggerKind = lsp.protocol.CodeActionTriggerKind.Automatic,
 			},
 		}

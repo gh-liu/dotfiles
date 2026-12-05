@@ -12,6 +12,11 @@ local client = {
 	offset_encoding = "utf-16",
 	attached_buffers = { [buf] = true, [other] = true },
 	handlers = {},
+	_provider_foreach = function(_, method, callback)
+		if method == "textDocument/diagnostic" then
+			callback({ identifier = "feedback-test" })
+		end
+	end,
 	supports_method = function()
 		return true
 	end,
@@ -77,9 +82,19 @@ local ok, err = xpcall(function()
 
 	local lightbulb = require("liu.lsp.tools.lightbulb")
 	lightbulb.on_attach(client, buf)
+	local push = vim.lsp.diagnostic.get_namespace(client.id)
+	local pull = vim.lsp.diagnostic.get_namespace(client.id, true, "feedback-test")
+	local unrelated = api.nvim_create_namespace("unrelated diagnostics")
+	vim.diagnostic.set(push, buf, { { lnum = 0, col = 0, end_col = 5, message = "push" } })
+	vim.diagnostic.set(pull, buf, { { lnum = 0, col = 0, end_col = 5, message = "pull" } })
+	vim.diagnostic.set(unrelated, buf, { { lnum = 0, col = 0, end_col = 5, message = "unrelated" } })
 	api.nvim_exec_autocmds("CursorHold", { buf = buf })
 	local action = wait_for_request("textDocument/codeAction")
 	assert(action.params.range.start.character == 0)
+	local messages = vim.tbl_map(function(diag)
+		return diag.message
+	end, action.params.context.diagnostics)
+	assert(vim.deep_equal(messages, { "push", "pull" }), vim.inspect(messages))
 	motion(6)
 	action.reply(nil, { { title = "Action for previous word" } })
 	assert(count_marks("liu/lsp_lightbulb") == 0, "Late action painted a lightbulb at a different column")
