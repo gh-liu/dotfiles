@@ -64,7 +64,10 @@ vim.api.nvim_create_autocmd("User", {
 		if previous ~= nil and previous ~= file and not (session and session.reset) then
 			-- Explorer history is keyed by anchor, not cwd. Discard another project's marks.
 			bookmark_sessions[tab] = { reset = true }
-			MiniFiles.open(anchor, false)
+			local ok = pcall(MiniFiles.open, anchor, false)
+			if not ok and bookmark_sessions[tab] and bookmark_sessions[tab].reset then
+				bookmark_sessions[tab] = nil
+			end
 			return
 		end
 		local bookmarks = read_bookmarks(file)
@@ -83,38 +86,58 @@ vim.api.nvim_create_autocmd("User", {
 		MiniFiles.set_bookmark("C", vim.fn.stdpath("config"), { desc = "nvim Config directory" })
 		MiniFiles.set_bookmark("w", vim.fn.getcwd, { desc = "Working directory" })
 		MiniFiles.set_bookmark("r", function()
-			return vim.fs.root(0, { ".git" }) or vim.fn.getcwd()
+			local st = MiniFiles.get_explorer_state()
+			local cur = st and st.branch and st.branch[st.depth_focus] or (st and st.anchor) or vim.fn.getcwd()
+			return vim.fs.root(cur, { ".git" }) or vim.fn.getcwd()
 		end, { desc = "Root directory" })
 	end,
 })
 
+local function save_current_explorer(ev)
+	local tab = vim.api.nvim_get_current_tabpage()
+	local session = bookmark_sessions[tab]
+	if session == nil or session.reset then
+		if ev.event == "TabClosedPre" then
+			bookmark_sessions[tab] = nil
+		end
+		return
+	end
+	bookmark_sessions[tab] = nil
+	local state = require("mini.files").get_explorer_state()
+	if state == nil then
+		return
+	end
+	if ev.event == "User" then
+		-- mini.files records this explorer as anchor history after the close event.
+		bookmark_projects[state.anchor] = session.file
+	end
+	if session.baseline == nil then
+		return
+	end
+	local bookmarks = read_bookmarks(session.file)
+	if bookmarks == nil then
+		return
+	end
+	-- Merge only local edits; unchanged snapshots must not undo another explorer's edits.
+	local changed = false
+	for id, bookmark in pairs(persistent_bookmarks(state.bookmarks)) do
+		if not vim.deep_equal(bookmark, session.baseline[id]) then
+			bookmarks[id] = bookmark
+			changed = true
+		end
+	end
+	if changed or (next(bookmarks) ~= nil and vim.uv.fs_stat(session.file) ~= nil) then
+		write_bookmarks(session.file, bookmarks)
+	end
+end
+
 vim.api.nvim_create_autocmd("User", {
 	group = augroup,
 	pattern = "MiniFilesExplorerClose",
-	callback = function()
-		local MiniFiles = require("mini.files")
-		local tab = vim.api.nvim_get_current_tabpage()
-		local session = bookmark_sessions[tab]
-		if session == nil or session.reset then
-			return
-		end
-		bookmark_sessions[tab] = nil
-		local state = MiniFiles.get_explorer_state()
-		-- mini.files records this exact explorer as anchor history after the close event.
-		bookmark_projects[state.anchor] = session.file
-		if session.baseline == nil then
-			return
-		end
-		local bookmarks = read_bookmarks(session.file)
-		if bookmarks == nil then
-			return
-		end
-		-- Merge only local edits; unchanged snapshots must not undo another explorer's edits.
-		for id, bookmark in pairs(persistent_bookmarks(state.bookmarks)) do
-			if not vim.deep_equal(bookmark, session.baseline[id]) then
-				bookmarks[id] = bookmark
-			end
-		end
-		write_bookmarks(session.file, bookmarks)
-	end,
+	callback = save_current_explorer,
+})
+
+vim.api.nvim_create_autocmd("TabClosedPre", {
+	group = augroup,
+	callback = save_current_explorer,
 })

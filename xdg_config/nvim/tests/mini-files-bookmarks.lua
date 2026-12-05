@@ -112,6 +112,17 @@ local function run()
 	assert(read(a).a == nil and read(a).C == nil and read(a).F == nil)
 	assert(read(b).M == nil)
 
+	-- A tab can close without MiniFiles emitting its own close event.
+	vim.cmd.tabnew()
+	local closing = vim.api.nvim_get_current_tabpage()
+	vim.cmd.tcd(a)
+	MiniFiles.open(a .. "/src")
+	MiniFiles.set_bookmark("T", a .. "/src")
+	vim.api.nvim_set_current_tabpage(tab1)
+	vim.cmd(vim.api.nvim_tabpage_get_number(closing) .. "tabclose")
+	assert(not vim.api.nvim_tabpage_is_valid(closing))
+	assert(read(a).T.path == a .. "/src", "Closing a background tab lost its new bookmark")
+
 	local path = temporary .. "/state/mini-files-bookmarks/" .. vim.fn.sha256(b) .. ".json"
 	vim.fn.writefile({ vim.json.encode({ Y = { path = temporary .. "/missing" } }) }, path)
 	MiniFiles.open(b, false)
