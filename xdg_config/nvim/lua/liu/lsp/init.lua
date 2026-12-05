@@ -296,7 +296,10 @@ local lsp_events_group = api.nvim_create_augroup("liu/lsp_events", { clear = tru
 vim.api.nvim_create_autocmd("LspProgress", {
 	group = lsp_events_group,
 	callback = function(ev)
-		local value = ev.data.params.value
+		local value = ev.data and ev.data.params and ev.data.params.value
+		if type(value) ~= "table" then
+			return
+		end
 		if value.kind == "begin" then
 			vim.api.nvim_ui_send("\027]9;4;1;0\027\\")
 		elseif value.kind == "end" then
@@ -308,10 +311,16 @@ vim.api.nvim_create_autocmd("LspProgress", {
 })
 
 vim.api.nvim_create_autocmd("LspProgress", {
+	group = lsp_events_group,
 	callback = function(ev)
-		local value = ev.data.params.value
+		local params = ev.data and ev.data.params
+		local value = params and params.value
+		if type(value) ~= "table" then
+			return
+		end
+		local progress_id = "lsp." .. tostring(ev.data.client_id) .. "." .. tostring(params.token)
 		vim.api.nvim_echo({ { value.message or "done" } }, false, {
-			id = ev.data.id,
+			id = progress_id,
 			source = "vim.lsp",
 			kind = "progress",
 			title = value.title,
