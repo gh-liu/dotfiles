@@ -42,6 +42,15 @@ require("mini.pairs").setup({
 })
 -- vim.pack.add({ "https://github.com/nvim-mini/mini.ai" })
 do
+	-- Disable Neovim's built-in LSP selectionRange `in`/`an` before mini.ai registers its own.
+	for _, lhs in ipairs({ "in", "an" }) do
+		for _, mode in ipairs({ "x", "o" }) do
+			if vim.fn.maparg(lhs, mode) ~= "" then
+				vim.keymap.del(mode, lhs)
+			end
+		end
+	end
+
 	local mini_ai_gen = require("mini.ai").gen_spec
 	local mini_ai_ts_gen = mini_ai_gen.treesitter
 	require("mini.ai").setup({
