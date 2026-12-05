@@ -33,25 +33,40 @@ end
 local debounce = function(ms, fn, opts)
 	opts = opts or {}
 	local timer = vim.uv.new_timer()
-	local is_pending = false
+	local gen = 0
+	local closed = false
 
 	local debounced = function(...)
+		if closed or not timer or timer:is_closing() then
+			return
+		end
+		local argc = select("#", ...)
 		local argv = { ... }
+		gen = gen + 1
+		local call_gen = gen
 		timer:stop()
-		is_pending = true
 		timer:start(ms, 0, function()
+			if closed or call_gen ~= gen then
+				return
+			end
 			timer:stop()
-			is_pending = false
-			vim.schedule_wrap(fn)(unpack(argv))
+			vim.schedule(function()
+				if closed or call_gen ~= gen then
+					return
+				end
+				fn(unpack(argv, 1, argc))
+			end)
 		end)
 	end
 
 	if opts.cleanup then
 		local cleanup = function()
-			if is_pending then
+			closed = true
+			gen = gen + 1
+			if timer and not timer:is_closing() then
 				timer:stop()
+				timer:close()
 			end
-			timer:close()
 		end
 		return debounced, cleanup
 	end
