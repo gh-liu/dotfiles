@@ -70,19 +70,32 @@ end
 ---@param row integer
 ---@return boolean
 local function in_fenced_code(buf, row)
+	if row < 0 then
+		return false
+	end
+	local lines = api.nvim_buf_get_lines(buf, 0, row + 1, false)
 	local fenced = false
-	local fence
-	for i = 0, row do
-		local line = get_line(buf, i)
-		local marker = line:match("^%s*([`~][`~][`~]+)")
+	local fence_char
+	local fence_len = 0
+	for _, line in ipairs(lines) do
+		local marker, rest = line:match("^%s*(`%`%`+)(.*)$")
+		if not marker then
+			marker, rest = line:match("^%s*(~~~+)(.*)$")
+		end
 		if marker then
-			local cur_fence = marker:sub(1, 1)
+			local ch = marker:sub(1, 1)
+			local len = #marker
 			if not fenced then
-				fenced = true
-				fence = cur_fence
-			elseif fence == cur_fence then
+				-- Inline code spans like ```foo``` on a single line are not fenced blocks.
+				if ch ~= "`" or not rest:find("`", 1, true) then
+					fenced = true
+					fence_char = ch
+					fence_len = len
+				end
+			elseif ch == fence_char and len >= fence_len and rest:match("^%s*$") then
 				fenced = false
-				fence = nil
+				fence_char = nil
+				fence_len = 0
 			end
 		end
 	end
@@ -92,7 +105,7 @@ end
 ---@param line string
 ---@return boolean
 local function is_list_item(line)
-	return line:match("^%s*[-*+]") ~= nil or line:match("^%s*%d+[%.%),]") ~= nil
+	return line:match("^%s*[-*+]%s+") ~= nil or line:match("^%s*%d+[%.%)]%s+") ~= nil
 end
 
 ---@param line string
@@ -106,7 +119,7 @@ end
 local function is_empty_list_item(line)
 	return line:match("^%s*[-*+]%s*$") ~= nil
 		or line:match("^%s*[-*+]%s+%[[ xX]%]%s*$") ~= nil
-		or line:match("^%s*%d+[%.%),]%s*$") ~= nil
+		or line:match("^%s*%d+[%.%)]%s*$") ~= nil
 end
 
 ---@param line string
@@ -118,7 +131,7 @@ end
 ---@param line string
 ---@return string indent, string|nil num, string|nil delim
 local function parse_ordered(line)
-	return line:match("^(%s*)(%d+)([%.%),])%s+")
+	return line:match("^(%s*)(%d+)([%.%)])%s+")
 end
 
 ---@param a string
@@ -500,13 +513,24 @@ local function handle_insert_enter(buf, row)
 	end
 end
 
+local function cancel_debounce(buf)
+	local timer = debounce_timers[buf]
+	if timer then
+		if not timer:is_closing() then
+			timer:stop()
+			timer:close()
+		end
+		debounce_timers[buf] = nil
+	end
+end
+
 ---@param buf integer
 ---@param row integer
 local function renumber_ordered_after_deletion(buf, row)
-	local line = get_line(buf, row)
-	if row < 0 then
+	if row < 0 or in_fenced_code(buf, row) then
 		return
 	end
+	local line = get_line(buf, row)
 
 	-- Trigger when numbering jumps (current > prev + 1), indicating rows were deleted
 	local cur_indent, cur_num, cur_delim = parse_ordered(line)
@@ -536,14 +560,10 @@ end
 -- ====================================================================
 
 local function debounce(buf, fn)
-	local timer = debounce_timers[buf]
-	if timer then
-		timer:stop()
-		timer:close()
-	end
+	cancel_debounce(buf)
 	debounce_timers[buf] = vim.defer_fn(function()
 		debounce_timers[buf] = nil
-		if api.nvim_buf_is_valid(buf) then
+		if api.nvim_buf_is_valid(buf) and api.nvim_get_mode().mode:sub(1, 1) == "i" then
 			fn()
 		end
 	end, DEBOUNCE_MS)
@@ -583,10 +603,16 @@ local function setup_buf(buf)
 
 	api.nvim_create_autocmd("TextChangedI", {
 		group = augroup,
-		buffer = buf,
+		buf = buf,
 		callback = function(opts)
 			debounce(opts.buf, function()
-				md_bullets(opts.buf)
+				local ok, err = pcall(md_bullets, opts.buf)
+				if not ok then
+					if api.nvim_buf_is_valid(opts.buf) then
+						vim.b[opts.buf]._md_list_guard = false
+					end
+					vim.notify("mdbullets: " .. tostring(err), vim.log.levels.DEBUG)
+				end
 			end)
 		end,
 	})
@@ -612,9 +638,12 @@ local function setup_buf(buf)
 
 	api.nvim_create_autocmd({ "BufEnter", "InsertLeave" }, {
 		group = augroup,
-		buffer = buf,
+		buf = buf,
 		callback = function(opts)
 			line_count = api.nvim_buf_line_count(opts.buf)
+			if opts.event == "InsertLeave" then
+				cancel_debounce(opts.buf)
+			end
 			if api.nvim_get_current_buf() == opts.buf then
 				remember_normal_state(opts.buf)
 			end
@@ -623,14 +652,9 @@ local function setup_buf(buf)
 
 	api.nvim_create_autocmd("BufWipeout", {
 		group = augroup,
-		buffer = buf,
+		buf = buf,
 		callback = function(opts)
-			local timer = debounce_timers[opts.buf]
-			if timer then
-				timer:stop()
-				timer:close()
-				debounce_timers[opts.buf] = nil
-			end
+			cancel_debounce(opts.buf)
 		end,
 	})
 
@@ -643,18 +667,20 @@ end
 -- Entry Point
 -- ====================================================================
 
--- Track cursor position on typed motions only. CmdAtom is global (its pattern
--- is the atom type); programmatic moves (`:normal`, API) and intra-insert moves
--- never fire, so `_md_last_normal_row` stays in sync with real user motion.
+-- Track cursor position across Normal-mode atoms (motions, jumps, edits) so
+-- `_md_last_normal_row` stays in sync before `o`/`O` enters Insert mode.
 api.nvim_create_autocmd("CmdAtom", {
 	group = augroup,
-	pattern = "motion",
 	callback = function(ev)
 		local buf = ev.buf
-		if vim.b[buf] and vim.b[buf]._md_bullets_setup then
-			if api.nvim_get_current_buf() == buf then
-				remember_normal_state(buf)
-			end
+		if not api.nvim_buf_is_valid(buf) or not vim.b[buf]._md_bullets_setup then
+			return
+		end
+		if ev.data and ev.data.type == "insert" then
+			return
+		end
+		if api.nvim_get_current_buf() == buf then
+			remember_normal_state(buf)
 		end
 	end,
 })
