@@ -6,7 +6,7 @@
 --    fugitive_difftool, lsp, default.
 
 local api, fn = vim.api, vim.fn
-local HOME = vim.env.HOME
+local HOME = vim.env.HOME and vim.env.HOME:gsub("/+$", "") or nil
 
 local STAGE_LABELS = { ["0"] = "INDEX", ["1"] = "BASE", ["2"] = "TARGET", ["3"] = "MERGE" }
 local STATUS_HL = {
@@ -31,7 +31,7 @@ local BASE_PRIO = vim.hl.priorities.syntax + 5
 local DETAIL_PRIO = vim.hl.priorities.syntax + 10
 
 local function shorten_home(path)
-	if HOME and HOME ~= "" and vim.startswith(path, HOME) then
+	if HOME and HOME ~= "" and (path == HOME or vim.startswith(path, HOME .. "/")) then
 		return "~" .. path:sub(#HOME + 1)
 	end
 	return path
@@ -94,7 +94,7 @@ local function tail_by_width(str, target_width)
 	if target_width <= 0 then
 		return ""
 	end
-	if #str == api.nvim_strwidth(str) then
+	if str:match("^[ -~]*$") then
 		return str:sub(-target_width)
 	end
 	local pos, width, start_byte = #str, 0, #str + 1
@@ -355,7 +355,11 @@ local function get_bufname(cache, bufnr)
 end
 
 local function analyze_list(qf, bufnames)
+	local items = qf.items or {}
 	local ctx_items = type(qf.context) == "table" and type(qf.context.items) == "table" and qf.context.items or nil
+	if ctx_items and #ctx_items ~= #items then
+		ctx_items = nil
+	end
 	local scan = {
 		title = type(qf.title) == "string" and qf.title or "",
 		ctx_items = ctx_items,
@@ -478,24 +482,29 @@ end
 
 local function render_range(items, start_idx, end_idx, meta, bufnames)
 	local mods, fnames = {}, {}
-	local mod_max, fname_max, lnum_max, col_max = 0, 0, 1, 1
+	local lnum_max, col_max = 1, 1
 	for i = start_idx, end_idx do
 		local item = items[i]
-		lnum_max = math.max(lnum_max, #tostring(item.lnum))
-		col_max = math.max(col_max, #tostring(item.col))
+		local lnum = item.lnum > 99999 and -1 or item.lnum
+		local col = item.col > 999 and -1 or item.col
+		lnum_max = math.max(lnum_max, #tostring(lnum))
+		col_max = math.max(col_max, #tostring(col))
 		local m, f = resolve_prefixes(item, meta, bufnames)
-		if m then
-			mods[i], mod_max = m, math.max(mod_max, api.nvim_strwidth(m.full))
-		end
-		if f then
-			fnames[i], fname_max = f, math.max(fname_max, api.nvim_strwidth(f.full))
-		end
+		mods[i], fnames[i] = m, f
 	end
 
 	local show_mod, show_fname = next(mods) ~= nil, next(fnames) ~= nil
-	local max_w = show_mod and mod_max or fname_max
-	local limit
+	local max_w = 0
 	if show_mod or show_fname then
+		for i = start_idx, end_idx do
+			local p = (show_mod and mods[i]) or fnames[i]
+			if p then
+				max_w = math.max(max_w, api.nvim_strwidth(p.full))
+			end
+		end
+	end
+	local limit
+	if max_w > 0 then
 		limit = math.min(math.max(20, math.floor(vim.o.columns * 0.3)), max_w)
 		if limit > 31 then
 			limit = math.min(66, max_w)
@@ -656,7 +665,7 @@ local function ensure_provider()
 end
 
 -- :h quickfix-window-function
-function quickfixTextFunc(info)
+local function quickfixTextFunc(info)
 	ensure_provider()
 	local is_loclist = info.quickfix == 0
 	local qf = get_list(is_loclist, info.winid, { id = info.id, changedtick = 1, title = 1, context = 1, items = 1 })
@@ -669,11 +678,18 @@ function quickfixTextFunc(info)
 end
 
 -- Register provider lazily on first qf window (or immediately if reloading while qf is open).
+local qf_group = api.nvim_create_augroup("liu/quickfixtextfunc", { clear = true })
 api.nvim_create_autocmd("FileType", {
-	group = api.nvim_create_augroup("liu/quickfixtextfunc", { clear = true }),
+	group = qf_group,
 	pattern = "qf",
 	once = true,
 	callback = ensure_provider,
+})
+api.nvim_create_autocmd("WinClosed", {
+	group = qf_group,
+	callback = function(ev)
+		rendered[tonumber(ev.match)] = nil
+	end,
 })
 for _, w in ipairs(api.nvim_list_wins()) do
 	if vim.bo[api.nvim_win_get_buf(w)].buftype == "quickfix" then
