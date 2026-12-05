@@ -7,7 +7,11 @@ function! s:CompleteRecipe(arglead, cmdline, cursorpos) abort
   if !executable('just')
     return []
   endif
-  let out = system('just --summary --unsorted')
+  let before = strpart(a:cmdline, 0, a:cursorpos)
+  if len(split(before, '\s\+', 1)) > 2
+    return []
+  endif
+  let out = system(['just', '--summary', '--unsorted'])
   if v:shell_error
     return []
   endif
