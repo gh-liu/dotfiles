@@ -1,7 +1,9 @@
 -- nvim --headless -u NONE -i NONE -n -l xdg_config/nvim/tests/gopls-interactive.lua
 local root = vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))
-vim.cmd.source(root .. "/after/plugin/ex_gopls.lua")
-local run = vim.lsp.config.gopls.commands["gopls.modify_tags"]
+vim.opt.runtimepath:prepend(root)
+local cfg = vim.lsp.config.gopls
+assert(vim.tbl_get(cfg, "capabilities", "experimental", "interactiveResolve") ~= nil)
+local run = cfg.commands["gopls.modify_tags"]
 local bufnr = vim.api.nvim_get_current_buf()
 local resolve_count, executed = 0, nil
 local client = {

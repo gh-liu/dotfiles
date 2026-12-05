@@ -1,4 +1,6 @@
 -- https://github.com/neovim/nvim-lspconfig/blob/master/doc/configs.md#gopls
+local gopls = require("liu.lsp.servers.gopls")
+
 return {
 	-- https://github.com/golang/tools/blob/master/gopls/doc/settings.md
 	settings = {
@@ -33,7 +35,14 @@ return {
 			analysisProgressReporting = false,
 		},
 	},
-	on_attach = function(client, bufnr)
-		require("liu.lsp.servers.gopls").on_attach(client, bufnr)
-	end,
+	capabilities = {
+		experimental = {
+			interactiveResolve = { inputTypes = { "string", "enum", "bool", "number" } },
+		},
+	},
+	commands = {
+		["gopls.implement_interface"] = gopls.interactive_command,
+		["gopls.modify_tags"] = gopls.interactive_command,
+	},
+	on_attach = gopls.on_attach,
 }

@@ -295,6 +295,4 @@ lsp.enable({
 })
 -- }}}
 
-api.nvim_exec_autocmds("User", { pattern = "LiuLspLoaded", modeline = false })
-
 -- vim: foldmethod=marker
