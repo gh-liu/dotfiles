@@ -542,9 +542,9 @@ end
 vim.pack.add({ "https://github.com/neovim/nvim-lspconfig" })
 vim.pack.add({ "https://github.com/gh-liu/nvim-peek" })
 vim.api.nvim_create_autocmd("LspAttach", {
+	group = vim.api.nvim_create_augroup("liu.peek", { clear = true }),
 	callback = function(args)
-		local bufnr = args.buf
-		vim.keymap.set("n", "grp", require("peek").peek_definition, { buffer = bufnr })
+		vim.keymap.set("n", "grp", require("peek").peek_definition, { buf = args.buf })
 	end,
 })
 
