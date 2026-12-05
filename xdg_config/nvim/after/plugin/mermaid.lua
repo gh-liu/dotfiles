@@ -151,8 +151,10 @@ local function show_preview(png_bytes)
 	local has_frame = border ~= "none" and border ~= "shadow"
 	local pad_w = has_frame and 2 or (border == "shadow" and 1 or 0)
 	local pad_h = has_frame and 2 or (border == "shadow" and 1 or 0)
-	local max_cols = math.max(10, math.floor(vim.o.columns * 0.85) - pad_w)
-	local max_rows = math.max(5, math.floor((vim.o.lines - vim.o.cmdheight - 2) * 0.85) - pad_h)
+	local avail_cols = math.max(1, vim.o.columns - pad_w)
+	local avail_rows = math.max(1, vim.o.lines - vim.o.cmdheight - 2 - pad_h)
+	local max_cols = math.min(avail_cols, math.max(10, math.floor(vim.o.columns * 0.85) - pad_w))
+	local max_rows = math.min(avail_rows, math.max(5, math.floor((vim.o.lines - vim.o.cmdheight - 2) * 0.85) - pad_h))
 	local cols, rows = fit_cells(px_w, px_h, max_cols, max_rows)
 
 	local buf = api.nvim_create_buf(false, true)
@@ -177,8 +179,13 @@ local function show_preview(png_bytes)
 		win_opts.footer_pos = "center"
 	end
 
-	local win = api.nvim_open_win(buf, true, win_opts)
-	vim.wo[win].winhl = "Normal:NormalFloat,FloatBorder:FloatBorder"
+	local ok_win, win = pcall(api.nvim_open_win, buf, true, win_opts)
+	if not ok_win then
+		pcall(api.nvim_buf_delete, buf, { force = true })
+		vim.notify("Failed to open Mermaid preview window: " .. tostring(win), vim.log.levels.ERROR)
+		return false
+	end
+	vim.wo[win][0].winhl = "Normal:NormalFloat,FloatBorder:FloatBorder"
 
 	vim.cmd("redraw")
 	local pos = vim.fn.screenpos(win, 1, 1)
@@ -203,7 +210,7 @@ local function show_preview(png_bytes)
 	active_preview = { win = win, buf = buf, img_id = img_id }
 
 	for _, lhs in ipairs({ "q", "<Esc>" }) do
-		vim.keymap.set("n", lhs, close_preview, { buffer = buf, nowait = true, silent = true })
+		vim.keymap.set("n", lhs, close_preview, { buf = buf, nowait = true, silent = true })
 	end
 
 	api.nvim_clear_autocmds({ group = preview_group })
@@ -234,14 +241,17 @@ local function block_at_cursor(buf, row)
 	end
 end
 
+local active_job = nil
+
 local function preview_current()
 	if not vim.ui.img then
 		vim.notify("vim.ui.img is not available in this Neovim version", vim.log.levels.ERROR)
 		return
 	end
 
+	local origin_win = api.nvim_get_current_win()
 	local buf = api.nvim_get_current_buf()
-	local row = api.nvim_win_get_cursor(0)[1] - 1
+	local row = api.nvim_win_get_cursor(origin_win)[1] - 1
 	local block = block_at_cursor(buf, row)
 	if not block then
 		vim.notify("Cursor is not inside a Mermaid code block", vim.log.levels.WARN)
@@ -252,6 +262,10 @@ local function preview_current()
 	local cache_key = vim.fn.sha256(theme .. "\0" .. block.code)
 	request_seq = request_seq + 1
 	local seq = request_seq
+	if active_job then
+		pcall(active_job.kill, active_job, 15)
+		active_job = nil
+	end
 
 	local cached = png_cache[cache_key]
 	if cached then
@@ -264,11 +278,15 @@ local function preview_current()
 		return
 	end
 
-	vim.system(
+	active_job = vim.system(
 		{ "selkie", "-i", "-", "-o", "-", "-e", "png", "-t", theme, "-q" },
-		{ stdin = block.code, text = false },
+		{ stdin = block.code, text = false, timeout = 10000 },
 		vim.schedule_wrap(function(obj)
 			if seq ~= request_seq then
+				return
+			end
+			active_job = nil
+			if api.nvim_get_current_win() ~= origin_win or api.nvim_get_current_buf() ~= buf then
 				return
 			end
 			if obj.code ~= 0 then
