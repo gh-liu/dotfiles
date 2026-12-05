@@ -16,3 +16,5 @@ Output:
 - Call out any exposed production defects and any behavior still lacking automated coverage or safe verification (omit if none).
 
 Boundary: Modify only test files and fixtures for the behavior under test; do not change production code, add tests for unrelated behavior, or mutate external state.
+
+Continuation: If a valid test fails and the task includes diagnosis, investigate the failure without editing production code. Otherwise, report the failing case.

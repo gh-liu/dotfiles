@@ -14,3 +14,5 @@ Output:
 - Ground current behavior with concise file:line references for key nodes or edges, explicitly label planned or unverified elements, and list any open gaps requiring runtime checks (omit if none).
 
 Boundary: Read-only; do not modify files or propose an implementation redesign.
+
+Continuation: If the diagram answers an open question in a requested review or plan, use that evidence to continue the review or plan.

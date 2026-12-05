@@ -18,3 +18,5 @@ Output:
 - Persisted artifacts for future use: exact on-disk paths, what each provides or how to reuse it, and persistence state (committed, uncommitted, or temporary/untracked); explicitly note if nothing reusable was persisted beyond code changes or if key conclusions remain session-only.
 
 Boundary: Read-only; do not modify files, run verification commands (tests, builds, or linters), or sign off on acceptance for the user.
+
+Continuation: Stop after reporting acceptance status unless the user requested a specific follow-up. Report stale checks as gaps; do not rerun them as part of reporting.

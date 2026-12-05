@@ -16,3 +16,5 @@ Output:
 - Note any out-of-scope docs or contracts that need updating to match the change (omit if none).
 
 Boundary: Modify only what the agreed scope requires.
+
+Continuation: If verification passes and the task includes an acceptance handoff, prepare the report from those results without rerunning checks.

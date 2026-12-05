@@ -16,3 +16,5 @@ Output:
 - Unresolved questions affecting scope or direction (omit if none).
 
 Boundary: Summarize only; do not modify files or investigate beyond cited references.
+
+Continuation: If the user requested a plan and the recap confirms an agreed direction, proceed to planning without asking for the same decision again.

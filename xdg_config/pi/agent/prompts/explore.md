@@ -15,3 +15,5 @@ Output:
 - When options differ in component boundaries, data flow, or control flow, include a minimal diagram contrasting the structural differences (omit when differences are local or purely parametric).
 
 Boundary: Leave the choice to the user; do not recommend an option, modify files, or implement it.
+
+Continuation: If the user requested scores and at least two viable options remain, compare them using the scoring criteria. Leave the selection to the user.

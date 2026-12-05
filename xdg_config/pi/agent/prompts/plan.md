@@ -17,3 +17,5 @@ Output:
 - When the change crosses component boundaries, alters control or data flow, or introduces state transitions, include a minimal diagram showing the planned structure or flow and distinguishing planned elements from current behavior (omit for localized changes).
 
 Boundary: Read-only; do not modify files or implement the plan.
+
+Continuation: If the user requested both a plan and implementation, proceed with the agreed change once the plan has no blocking decisions or conflicts. Otherwise, stop at the plan.
