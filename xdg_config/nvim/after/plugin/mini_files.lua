@@ -18,25 +18,28 @@ local function real_bufname(bufnr)
 	return (ok and type(real) == "string" and #real > 0) and real or bufname
 end
 
-local argv_set = {}
+local argv_set
 api.nvim_create_autocmd("User", {
 	group = aug_files,
-	pattern = "MiniFilesExplorerOpen",
+	pattern = "MiniFilesExplorerClose",
 	callback = function()
-		argv_set = {}
-		if vim.fn.argc() > 0 then
-			for _, arg in ipairs(vim.fn.argv()) do
-				argv_set[vim.fs.abspath(arg)] = true
-			end
-		end
+		argv_set = nil
 	end,
 })
 
 local ok, MiniFiles = pcall(require, "mini.files")
 if ok then
 	MiniFiles.config.content.highlight = function(fs_entry)
-		if fs_entry.fs_type == "file" and argv_set[fs_entry.path] then
-			return "Todo"
+		if fs_entry.fs_type == "file" then
+			if not argv_set then
+				argv_set = {}
+				for _, arg in ipairs(vim.fn.argv()) do
+					argv_set[vim.fs.abspath(arg)] = true
+				end
+			end
+			if argv_set[fs_entry.path] then
+				return "Todo"
+			end
 		end
 		return MiniFiles.default_highlight(fs_entry)
 	end
@@ -77,9 +80,21 @@ api.nvim_create_autocmd("User", {
 
 api.nvim_create_autocmd("User", {
 	group = aug_files,
-	pattern = "MiniFilesWindowOpen",
+	pattern = "MiniFilesWindowUpdate",
 	callback = function(args)
-		vim.wo[args.data.win_id][0].signcolumn = "no"
+		local win = args.data.win_id
+		local buf = args.data.buf_id
+		if vim.wo[win][0].signcolumn ~= "no" then
+			vim.wo[win][0].signcolumn = "no"
+		end
+		-- mini.files resizes a reused float before switching its buffer, so
+		-- jumpoptions+=view can restore a stale topline that hides top entries.
+		local max_top = math.max(1, api.nvim_buf_line_count(buf) - api.nvim_win_get_height(win) + 1)
+		api.nvim_win_call(win, function()
+			if vim.fn.winsaveview().topline > max_top then
+				vim.fn.winrestview({ topline = max_top })
+			end
+		end)
 	end,
 })
 

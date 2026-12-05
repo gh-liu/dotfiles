@@ -220,9 +220,9 @@ end
 require("mini.files").setup({
 	mappings = {
 		go_in = "<c-l>",
-		go_out = "<c-h>",
+		go_out = "",
 		go_in_plus = "",
-		go_out_plus = "",
+		go_out_plus = "<c-h>",
 		mark_set = "m",
 		mark_goto = "`",
 	},
