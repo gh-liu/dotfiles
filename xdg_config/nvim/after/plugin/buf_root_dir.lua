@@ -1,5 +1,3 @@
-vim.o.autochdir = false
-
 local default_markers = {
 	".git",
 	"go.mod",
@@ -26,7 +24,7 @@ vim.keymap.set("n", "cD", function()
 	if root then
 		chdir_to_root(root)
 	end
-end)
+end, { desc = "Chdir tabpage to project root" })
 
 vim.api.nvim_create_autocmd("VimEnter", {
 	group = vim.api.nvim_create_augroup("liu/auto_root", { clear = true }),
