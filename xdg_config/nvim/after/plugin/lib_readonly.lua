@@ -1,55 +1,82 @@
 ---@param cmd string[]
----@param parse fun(stdout: string): string
----@return fun(): string
+---@param parse fun(stdout: string): string?
+---@return fun(): string?
 local function cached_stdlib(cmd, parse)
-	local result
+	local done = false
+	local result = nil
 	return function()
-		if not result then
-			local obj = vim.system(cmd, { text = true }):wait()
-			result = parse(obj.stdout)
+		if not done then
+			done = true
+			if vim.fn.executable(cmd[1]) == 1 then
+				local ok, obj = pcall(function()
+					return vim.system(cmd, { text = true }):wait()
+				end)
+				if ok and obj and obj.code == 0 and obj.stdout then
+					result = parse(obj.stdout)
+				end
+			end
 		end
 		return result
 	end
 end
 
-local ft_lib_pattern_fns = {
-	rust = cached_stdlib({ "rustc", "--print", "sysroot" }, function(s)
-		return vim.trim(s) .. "/lib/rustlib/src/rust*rs"
-	end),
-	zig = cached_stdlib({ "zig", "env" }, function(s)
-		return s:match([[%.std_dir = "([^"]+)"]]) .. "*zig"
-	end),
-	go = cached_stdlib({ "go", "env", "GOROOT" }, function(s)
-		return vim.trim(s) .. "/src*go"
-	end),
-	python = function()
-		local root = vim.fs.root(0, { ".venv" })
-		if root then
-			return root .. "/.venv/lib*"
-		end
-		return false
-	end,
+local ft_specs = {
+	rust = {
+		once = true,
+		pattern_fn = cached_stdlib({ "rustc", "--print", "sysroot" }, function(s)
+			local root = vim.trim(s)
+			return root ~= "" and (root .. "/lib/rustlib/src/rust/*.rs") or nil
+		end),
+	},
+	zig = {
+		once = true,
+		pattern_fn = cached_stdlib({ "zig", "env" }, function(s)
+			local dir = s:match([[%.std_dir = "([^"]+)"]])
+			return dir and (dir .. "/*.zig") or nil
+		end),
+	},
+	go = {
+		once = true,
+		pattern_fn = cached_stdlib({ "go", "env", "GOROOT" }, function(s)
+			local root = vim.trim(s)
+			return root ~= "" and (root .. "/src/*.go") or nil
+		end),
+	},
+	python = {
+		once = false,
+		pattern_fn = function(buf)
+			local root = vim.fs.root(buf, { ".venv" })
+			return root and (root .. "/.venv/lib/*") or nil
+		end,
+	},
 }
 
 local g = vim.api.nvim_create_augroup("liu/lib_readonly", { clear = true })
-for lang, lib_pattern_fn in pairs(ft_lib_pattern_fns) do
+local registered_patterns = {}
+
+for lang, spec in pairs(ft_specs) do
 	vim.api.nvim_create_autocmd("FileType", {
+		group = g,
 		pattern = lang,
-		callback = function(env)
-			local pattern = lib_pattern_fn()
-			if pattern then
+		once = spec.once,
+		callback = function(ev)
+			local pattern = spec.pattern_fn(ev.buf)
+			if not pattern then
+				return
+			end
+			if not registered_patterns[pattern] then
+				registered_patterns[pattern] = true
 				vim.api.nvim_create_autocmd("BufRead", {
 					group = g,
 					pattern = pattern,
 					command = "setlocal readonly | setlocal nomodifiable",
 				})
-				local bufname = vim.api.nvim_buf_get_name(env.buf)
-				if bufname ~= "" and vim.fn.matchstr(bufname, vim.fn.glob2regpat(pattern)) ~= "" then
-					vim.bo[env.buf].readonly = true
-					vim.bo[env.buf].modifiable = false
-				end
+			end
+			local bufname = vim.api.nvim_buf_get_name(ev.buf)
+			if bufname ~= "" and vim.fn.matchstr(bufname, vim.fn.glob2regpat(pattern)) ~= "" then
+				vim.bo[ev.buf].readonly = true
+				vim.bo[ev.buf].modifiable = false
 			end
 		end,
-		once = true,
 	})
 end
