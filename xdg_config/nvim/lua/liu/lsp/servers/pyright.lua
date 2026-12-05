@@ -22,7 +22,6 @@ M.settings = {
 		analysis = {
 			typeCheckingMode = "standard", ---@type 'off'|'basic'|'standard'|'strict'
 			diagnosticMode = "workspace", ---@type 'workspace'|'openFilesOnly'
-			stubPath = vim.fn.stdpath("data") .. "/lazy/python-type-stubs/stubs",
 			autoImportCompletions = true,
 			diagnosticSeverityOverrides = {
 				-- https://github.com/microsoft/pyright/blob/main/docs/configuration.md#type-check-diagnostics-settings

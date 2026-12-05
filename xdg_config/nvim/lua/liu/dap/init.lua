@@ -1,33 +1,24 @@
+local api = vim.api
+local dap = require("dap")
+
 local adapters_dir = vim.fs.joinpath(vim.fn.stdpath("config"), "lua", "liu", "dap", "adapters")
-for name, type in vim.fs.dir(adapters_dir) do
-	if type == "file" and name:sub(-4) == ".lua" then
-		require("liu.dap.adapters." .. name:sub(1, -5))
+if vim.uv.fs_stat(adapters_dir) then
+	for name, kind in vim.fs.dir(adapters_dir) do
+		if kind == "file" and name:sub(-4) == ".lua" then
+			require("liu.dap.adapters." .. name:sub(1, -5))
+		end
 	end
 end
 
-local dap = require("dap")
 dap.defaults.fallback.switchbuf = "usetab,uselast"
--- dap.defaults.fallback.focus_terminal = true
--- dap.defaults.fallback.force_external_terminal = true
--- dap.defaults.fallback.external_terminal = {
--- 	command = "tmux",
--- 	args = {
--- 		"split-pane",
--- 		"-c",
--- 		"#{pane_current_path}",
--- 	},
--- }
 
 -- :h dap-providers-configs
 dap.providers.configs["g:dap_configurations"] = function(bufnr)
 	local g = vim.g.dap_configurations
-	if type(g) ~= "table" then
-		return {}
-	end
-	return g[vim.bo[bufnr].filetype] or {}
+	return type(g) == "table" and g[vim.bo[bufnr].filetype] or {}
 end
 
-vim.api.nvim_set_hl(0, "DebugLine", { link = "CursorLine", default = true })
+api.nvim_set_hl(0, "DebugLine", { link = "CursorLine", default = true })
 local signs = {
 	DapStopped = { text = "", texthl = "ModeMsg", numhl = "ModeMsg", linehl = "ModeMsg" },
 	DapLogPoint = { text = "", texthl = "Tag", numhl = "Tag", linehl = "Tag" },
@@ -38,8 +29,6 @@ local signs = {
 for name, opt in pairs(signs) do
 	vim.fn.sign_define(name, opt)
 end
-
-local api = vim.api
 
 local sidebars = {}
 local function toggle_sidebar(kind)
@@ -55,11 +44,9 @@ local function resolve_dap_expr(opts)
 		return opts.args
 	end
 	if opts.range > 0 then
-		local lines = api.nvim_buf_get_lines(0, opts.line1 - 1, opts.line2, false)
-		local expr = table.concat(lines, "\n")
+		local expr = table.concat(api.nvim_buf_get_lines(0, opts.line1 - 1, opts.line2, false), "\n")
 		return expr ~= "" and expr or nil
 	end
-	return nil
 end
 
 local function dap_hover(expr)
@@ -87,87 +74,38 @@ vim.keymap.set("x", "<Plug>(DapPreview)", function()
 end)
 
 -- Supplement nvim-dap's built-in :Dap* commands (:h dap.txt)
-local dap_cmds = {
-	DapRunLast = {
-		fn = function()
-			dap.run_last()
-		end,
-		opts = { nargs = 0 },
-	},
-	DapStatus = {
-		fn = function()
-			vim.api.nvim_echo({ { dap.status(), "Debug" } }, false, {})
-		end,
-		opts = { nargs = 0 },
-	},
-	DapRunToCursor = {
-		fn = function()
-			dap.run_to_cursor()
-		end,
-		opts = { nargs = 0 },
-	},
-	DapStepBack = {
-		fn = function()
-			dap.step_back()
-		end,
-		opts = { nargs = 0 },
-	},
-	DapDown = {
-		fn = function()
-			dap.down()
-		end,
-		opts = { nargs = 0 },
-	},
-	DapUp = {
-		fn = function()
-			dap.up()
-		end,
-		opts = { nargs = 0 },
-	},
-	DapFocusFrame = {
-		fn = function()
-			dap.focus_frame()
-		end,
-		opts = { nargs = 0 },
-	},
-	DapHover = {
-		fn = function(opts)
-			dap_hover(resolve_dap_expr(opts))
-		end,
-		opts = { nargs = "?", range = true },
-	},
-	DapPreview = {
-		fn = function(opts)
-			dap_preview(resolve_dap_expr(opts))
-		end,
-		opts = { nargs = "?", range = true },
-	},
-	DapScopes = {
-		fn = function()
-			toggle_sidebar("scopes")
-		end,
-		opts = { nargs = 0 },
-	},
-	DapFrames = {
-		fn = function()
-			toggle_sidebar("frames")
-		end,
-		opts = { nargs = 0 },
-	},
-	DapThreads = {
-		fn = function()
-			toggle_sidebar("threads")
-		end,
-		opts = { nargs = 0 },
-	},
+local simple_cmds = {
+	DapRunLast = dap.run_last,
+	DapStatus = function()
+		api.nvim_echo({ { dap.status(), "Debug" } }, false, {})
+	end,
+	DapRunToCursor = dap.run_to_cursor,
+	DapStepBack = dap.step_back,
+	DapDown = dap.down,
+	DapUp = dap.up,
+	DapFocusFrame = dap.focus_frame,
+	DapScopes = function()
+		toggle_sidebar("scopes")
+	end,
+	DapFrames = function()
+		toggle_sidebar("frames")
+	end,
+	DapThreads = function()
+		toggle_sidebar("threads")
+	end,
 }
-
-for name, spec in pairs(dap_cmds) do
-	api.nvim_create_user_command(name, spec.fn, spec.opts)
+for name, fn in pairs(simple_cmds) do
+	api.nvim_create_user_command(name, fn, { nargs = 0 })
 end
 
-local aug_dap_ui = api.nvim_create_augroup("liu/dap/ui", { clear = true })
+api.nvim_create_user_command("DapHover", function(opts)
+	dap_hover(resolve_dap_expr(opts))
+end, { nargs = "?", range = true })
+api.nvim_create_user_command("DapPreview", function(opts)
+	dap_preview(resolve_dap_expr(opts))
+end, { nargs = "?", range = true })
 
+local aug_dap_ui = api.nvim_create_augroup("liu/dap/ui", { clear = true })
 api.nvim_create_autocmd("FileType", {
 	group = aug_dap_ui,
 	pattern = "dap-float",
@@ -175,7 +113,6 @@ api.nvim_create_autocmd("FileType", {
 		vim.keymap.set("n", "q", "<cmd>quit<cr>", { buf = ev.buf })
 	end,
 })
-
 api.nvim_create_autocmd("FileType", {
 	group = aug_dap_ui,
 	pattern = "dap-*",
@@ -188,18 +125,15 @@ api.nvim_create_autocmd("FileType", {
 		end
 	end,
 })
-
 api.nvim_create_autocmd("FileType", {
 	pattern = "dap-repl",
-	group = api.nvim_create_augroup("liu/dap/repl-setup", { clear = true }),
+	group = aug_dap_ui,
 	callback = function(ev)
 		vim.cmd([[syntax match Debug '^dap>']])
-
 		vim.b[ev.buf].blink_cmp_sources = { "buffer", "omni" }
-
-		local repl_buf_group = api.nvim_create_augroup("liu/dap/repl-autoquit-" .. ev.buf, { clear = true })
+		local repl_group = api.nvim_create_augroup("liu/dap/repl-autoquit-" .. ev.buf, { clear = true })
 		api.nvim_create_autocmd("BufEnter", {
-			group = repl_buf_group,
+			group = repl_group,
 			buf = ev.buf,
 			callback = function()
 				if vim.fn.winnr("$") < 2 then
