@@ -1,5 +1,5 @@
 vim.cmd("hi clear")
-if vim.fn.exists("syntax_on") then
+if vim.g.syntax_on then
 	vim.cmd("syntax reset")
 end
 vim.o.background = "dark"
@@ -143,8 +143,8 @@ M.set_highlights = function()
 			FloatBorder = { fg = c.dimgray },
 			FloatTitle = { link = "Title" },
 			FloatFooter = { link = "Title" },
-			FloatShadow = { fg = c.dimgray, blend = 80 },
-			FloatShadowThrough = { fg = c.dimgray, blend = 100 },
+			FloatShadow = { bg = c.black, blend = 80 },
+			FloatShadowThrough = { bg = c.black, blend = 100 },
 		},
 		bars = {
 			-- window bar
@@ -169,7 +169,6 @@ M.set_highlights = function()
 			CursorLineSign = { link = "SignColumn" },
 			CursorLineFold = { fg = c.dimgray, bold = true },
 			TermCursor = { fg = c.fg, bg = c.brightgray },
-			TermCursorNC = { fg = c.fg, bg = c.brightgray },
 		},
 		msg = {
 			-- msg
@@ -216,8 +215,8 @@ M.set_highlights = function()
 			-- pmenu
 			Pmenu = { fg = c.fg },
 			PmenuSel = { fg = c.fg, bg = c.brightergray },
-			PmenuThumb = { fg = c.fg, bg = c.dimgray },
-			PmenuSbar = { bg = c.dimgray },
+			PmenuThumb = { bg = c.dimgray },
+			PmenuSbar = { bg = c.gray },
 			PmenuBorder = { fg = c.brightergray },
 			PmenuShadow = { link = "FloatShadow" },
 			PmenuShadowThrough = { link = "FloatShadowThrough" },
@@ -251,7 +250,6 @@ M.set_highlights = function()
 
 			Title = { fg = c.magenta, bold = true },
 			WinSeparator = { fg = c.dimgray },
-			VertSplit = { link = "WinSeparator" },
 			Todo = { fg = c.orange, bold = true, italic = true }, -- anything that needs extra attention; mostly the keywords TODO FIXME and XXX
 			SpecialKey = { fg = c.lightgreen },
 			MatchParen = { underline = true, italic = true, bold = true },
@@ -505,7 +503,7 @@ M.set_highlights = function()
 			diffRemoved = { link = "DiffDeleteLine" },
 			diffChanged = { link = "DiffText" },
 			diffLine = { fg = c.lightblue, bold = true },
-			StatusLineFugitive = { link = "fugitiveHeader" },
+			StatusLineFugitive = { fg = c.cyan, bg = c.gray, bold = true },
 
 			-- mini.diff
 			MiniDiffSignAdd = { link = "Added" },
