@@ -17,6 +17,7 @@ local code_action_method = lsp.protocol.Methods.textDocument_codeAction
 local debounce_ms = 500
 
 local latest_updated_bufnr = nil
+local pending_update
 
 --- Updates the lightbulb.
 ---@param bufnr number? buffer number
@@ -66,19 +67,32 @@ local function filter_diagnostic_at_cursor(diagnostics, line, col)
 		:totable()
 end
 
---- Queries the LSP servers for code actions and updates the lightbulb
---- accordingly.
----@param bufnr integer
-local function render(bufnr)
-	local win = vim.api.nvim_get_current_win()
-	local cursor = vim.api.nvim_win_get_cursor(win)
-	local line, col = unpack(cursor)
-	line = line - 1
+local function clear_update(bufnr)
+	if pending_update and pending_update.buf == bufnr then
+		pending_update = nil
+	end
+	update_extmark(bufnr)
+end
+
+local function is_current(update)
+	return pending_update == update
+		and api.nvim_get_current_win() == update.win
+		and api.nvim_get_current_buf() == update.buf
+		and api.nvim_buf_get_changedtick(update.buf) == update.tick
+		and vim.deep_equal(api.nvim_win_get_cursor(update.win), update.cursor)
+end
+
+local function render(update)
+	if not is_current(update) then
+		return
+	end
+	local bufnr, cursor = update.buf, update.cursor
+	local line, col = cursor[1] - 1, cursor[2]
 
 	local params_with_diag = function(client, buf)
-		local position = vim.pos.cursor(buf, api.nvim_win_get_cursor(win)):to_lsp(client.offset_encoding)
+		local position = vim.pos.cursor(buf, cursor):to_lsp(client.offset_encoding)
 		local params = {
-			textDocument = vim.lsp.util.make_text_document_params(buf),
+			textDocument = lsp.util.make_text_document_params(buf),
 			range = { start = position, ["end"] = position },
 		}
 
@@ -103,7 +117,7 @@ local function render(bufnr)
 
 	local has_actions = false
 	lsp.buf_request(bufnr, code_action_method, params_with_diag, function(_, res, _)
-		if api.nvim_get_current_buf() ~= bufnr then
+		if not is_current(update) then
 			return
 		end
 		if res and #res > 0 then
@@ -112,22 +126,24 @@ local function render(bufnr)
 		elseif not has_actions then
 			update_extmark(bufnr)
 		end
-	end)
+	end, function() end)
 end
 
-local update = (function()
-	---@param bufnr integer
-	local debounced_render = utils.debounce(debounce_ms, function(bufnr)
-		if api.nvim_buf_is_valid(bufnr) and api.nvim_get_current_buf() == bufnr then
-			render(bufnr)
-		end
-	end)
-
-	return function(bufnr)
-		update_extmark(latest_updated_bufnr)
-		debounced_render(bufnr)
+local debounced_render = utils.debounce(debounce_ms, render)
+local function update(bufnr)
+	if api.nvim_get_current_buf() ~= bufnr then
+		return
 	end
-end)()
+	update_extmark(latest_updated_bufnr)
+	local win = api.nvim_get_current_win()
+	pending_update = {
+		buf = bufnr,
+		win = win,
+		cursor = api.nvim_win_get_cursor(win),
+		tick = api.nvim_buf_get_changedtick(bufnr),
+	}
+	debounced_render(pending_update)
+end
 
 local buf_group_name_fn = function(bufnr)
 	return lb_name .. tostring(bufnr)
@@ -136,7 +152,7 @@ end
 ---@param client vim.lsp.Client
 ---@param bufnr integer
 M.on_attach = function(client, bufnr)
-	if not client or not client:supports_method(code_action_method) then
+	if not client or not client:supports_method(code_action_method, bufnr) then
 		return true
 	end
 
@@ -171,16 +187,23 @@ M.on_attach = function(client, bufnr)
 		desc = "Update lightbulb when entering insert mode or leaving the buffer",
 		buffer = bufnr,
 		callback = function()
-			update_extmark(bufnr)
+			clear_update(bufnr)
 		end,
 	})
 end
 
 api.nvim_create_autocmd("LspDetach", {
+	group = api.nvim_create_augroup(lb_name .. "_detach", { clear = true }),
 	desc = "Detach code action lightbulb",
 	callback = function(args)
 		local buf = args.buf
-		pcall(api.nvim_del_augroup_by_name, buf_group_name_fn(buf))
+		local remaining = vim.tbl_filter(function(c)
+			return c.id ~= args.data.client_id and c:supports_method(code_action_method, buf)
+		end, lsp.get_clients({ bufnr = buf }))
+		if #remaining == 0 then
+			clear_update(buf)
+			pcall(api.nvim_del_augroup_by_name, buf_group_name_fn(buf))
+		end
 	end,
 })
 
