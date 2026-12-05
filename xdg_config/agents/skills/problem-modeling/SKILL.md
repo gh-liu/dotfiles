@@ -24,6 +24,8 @@ Frame ambiguous software engineering requests as bounded, testable problems grou
 ## Specify and communicate outcomes
 
 - Express key requirements as concrete normal, boundary, and failure scenarios (using `Given / When / Then` when helpful), plus invariants and measurable criteria with unestablished numbers marked open.
+- Before handoff, distinguish **deterministic checks** from **semantic checks**. For example, verify directly that a cited test exists; then read its assertions to judge whether they support the claimed behavior. Check the evidence the handoff relies on, not whether it follows a template.
+- If it is unclear whether an unknown blocks the proposed next action, an optional decision model can classify that specific unknown as `blocking`, `non_blocking`, or `insufficient_evidence` given the request, relevant evidence, and next action. Use its answer to guide review, not to authorize implementation. Without an authorized model or a usable answer, judge from the evidence directly; leave the question open if the evidence cannot settle it.
 - Stop modeling once remaining unknowns have safe defaults or an explicit validation plan. Respond in natural language with only the elements needed for the next decision, keeping process labels (`Step 1`, checklist scores, framework names) out of the response.
 - Create or edit documentation files only when requested or required by repository conventions, updating an existing document or one consolidated file rather than splitting boilerplate specs.
 
