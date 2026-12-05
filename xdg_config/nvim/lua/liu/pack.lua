@@ -1,17 +1,29 @@
 -- https://echasnovski.com/blog/2026-03-13-a-guide-to-vim-pack
 
-vim.api.nvim_create_user_command("Pack", function(args)
+vim.api.nvim_create_user_command("Pack", function()
 	vim.ui.select(vim.pack.get(), {
 		format_item = function(plugin)
 			return plugin.spec.name
 		end,
 	}, function(plugin)
-		vim.print(plugin)
+		if plugin then
+			vim.print(plugin)
+		end
 	end)
-end, {
-	nargs = "*",
-	complete = function()
-		return {}
+end, { nargs = 0 })
+
+local aug_treesitter = vim.api.nvim_create_augroup("liu.treesitter", { clear = true })
+vim.api.nvim_create_autocmd("PackChanged", {
+	group = aug_treesitter,
+	callback = function(ev)
+		if ev.data.spec.name ~= "nvim-treesitter" or (ev.data.kind ~= "install" and ev.data.kind ~= "update") then
+			return
+		end
+		if not ev.data.active then
+			vim.cmd.packadd("nvim-treesitter")
+		end
+		-- bun install tree-sitter-cli
+		vim.cmd("TSUpdate")
 	end,
 })
 
@@ -518,19 +530,6 @@ require("liu.dap")
 -- vim.pack.add({ "https://github.com/igorlfs/nvim-dap-view" })
 
 --====== treesitter
-local aug_treesitter = vim.api.nvim_create_augroup("liu.treesitter", { clear = true })
-vim.api.nvim_create_autocmd("PackChanged", {
-	group = aug_treesitter,
-	callback = function(ev)
-		if ev.data.spec.name ~= "nvim-treesitter" or (ev.data.kind ~= "install" and ev.data.kind ~= "update") then
-			return
-		end
-		if ev.data.active then
-			-- bun install tree-sitter-cli
-			vim.cmd("TSUpdate")
-		end
-	end,
-})
 vim.pack.add({ "https://github.com/nvim-treesitter/nvim-treesitter" })
 ---@class TSCapabilities
 ---@field highlight boolean
@@ -591,8 +590,10 @@ vim.api.nvim_create_autocmd("FileType", {
 		end
 		if ts_cache_fts[filetype].fold then
 			for _, win in ipairs(vim.fn.win_findbuf(event.buf)) do
-				vim.wo[win][0].foldmethod = "expr"
-				vim.wo[win][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+				if not vim.wo[win].diff then
+					vim.wo[win][0].foldmethod = "expr"
+					vim.wo[win][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+				end
 			end
 		end
 		if ts_cache_fts[filetype].indent then
