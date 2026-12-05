@@ -18,6 +18,4 @@ return {
 			},
 		},
 	},
-	---@param client vim.lsp.Client
-	on_init = function(client) end,
 }
