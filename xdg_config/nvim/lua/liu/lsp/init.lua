@@ -210,10 +210,23 @@ handlers[lsp_methods.textDocument_rename] = function(...)
 		local changed_instances = 0
 		local changed_files = 0
 
+		local list = result.documentChanges or result.changes
+		if not list then
+			return
+		end
 		local with_edits = result.documentChanges ~= nil
-		for _, change in pairs(result.documentChanges or result.changes) do
-			changed_instances = changed_instances + (with_edits and #change.edits or #change)
-			changed_files = changed_files + 1
+		for _, change in pairs(list) do
+			if with_edits then
+				if type(change) == "table" and type(change.edits) == "table" then
+					changed_instances = changed_instances + #change.edits
+					changed_files = changed_files + 1
+				elseif type(change) == "table" and change.kind then
+					changed_files = changed_files + 1
+				end
+			elseif type(change) == "table" then
+				changed_instances = changed_instances + #change
+				changed_files = changed_files + 1
+			end
 		end
 
 		local message = string.format(
