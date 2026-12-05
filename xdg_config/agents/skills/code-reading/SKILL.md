@@ -7,34 +7,24 @@ metadata:
 
 # Code reading
 
-Trace the code before explaining it, then lead with the behavior rather than implementation detail or reading steps. If the question concerns a small, self-contained piece of code or diff, read it in order and check only the surrounding code needed to answer. For unfamiliar behavior or a change spread across several places, use the passes below.
+Trace the code before explaining it, then lead with observable behavior rather than implementation detail or reading steps. For small, self-contained code or diffs, read directly and check only the surrounding context needed to answer.
 
-## Map one execution path
+## Trace the execution path
 
-- Pick one concrete input or event—usually the case asked about or a primary success path—and follow it from entry to observable result, anchoring first on high-signal beacons (entry handlers, type definitions, state mutations, invariant checks, and tests) before diving into dense logic.
-- Identify which functions hand work to which others; for convoluted expressions or multi-step transformations, write down intermediate values instead of holding large state in working memory.
-- On this first pass, a tentative label such as "loads the saved order" is enough to move past a helper; open its implementation whenever the answer depends on its exact behavior, side effects, or edge cases, and never present an uninspected helper as verified fact.
-
-## Follow one thread at a time
-
-- Choose one function or value that matters to the question. Once you find one relevant anchor, build your working set by traversing its actual incoming and outgoing dependencies rather than scanning files linearly or relying on keyword searches over surface cues alone.
-- For a function, inspect callers, arguments, return handling, and errors; for a value, trace where it originates, changes, and is consumed—including unchanged callers outside a diff.
-- When direct call sites do not appear, check indirect links such as interface implementations, callbacks, event handlers, or configuration, and note any dispatch path you cannot verify statically. Keep each pass focused, starting another pass only when a different caller, branch, or piece of data could change the explanation.
+- Follow one concrete input or event from entry to observable result, anchoring on entry handlers, type definitions, state mutations, invariant checks, and tests before diving into dense logic.
+- Open a helper's implementation whenever the answer depends on its exact behavior, side effects, or edge cases; never present an uninspected helper as verified fact.
+- Traverse actual incoming and outgoing dependencies—callers, argument and error handling, and where values originate, change, and are consumed—including unchanged callers outside a diff.
+- Check indirect dispatch paths (interface implementations, callbacks, event handlers, configuration) when direct call sites do not appear, and flag any path you cannot verify statically.
 
 ## Check for gaps
 
-Once you can explain the behavior, verify what your passes may have missed and revise the explanation if you find a discrepancy:
-
-- **With a diff:** Read substantive hunks in order, skipping generated files, lockfiles, or mechanical edits unless relevant. Trace any unaccounted hunk through its callers or consumers.
-- **Without a diff:** Check the traced path against a concrete call site or test case for preconditions, state setup, failure branches, or assertions that contradict or complicate your explanation.
+- With a diff, read substantive hunks in order—skipping generated files, lockfiles, or mechanical edits unless relevant—and trace any unaccounted hunk through its callers or consumers.
+- Without a diff, verify the traced path against a concrete call site or test for preconditions, state setup, failure branches, or assertions that contradict or complicate the explanation.
 
 ## Explain at the right level
 
-After the first sentence, the reader should be able to say what the code does or what now behaves differently. Answer directly rather than narrating your reading passes, point to the few source locations that verify the claim, and flag any unverified runtime, configuration, or product assumption the conclusion depends on.
-
-- **Match the reader's level:** Describe behavior in domain abstractions (sessions and tokens, headers and fields, jobs and handoffs, or buffers and lifetimes) rather than raw syntax. Name functions or components only to identify actors, and put deeper mechanism details after the behavior when the question needs them.
-- **Show the meaningful difference:** For existing behavior, trace one input or event and add alternate paths only when they change the answer. For a change, compare the same case before and after and name the consequence for callers or downstream components, without inventing a before path when behavior is new.
-- **Quote exact details sparingly:** Show an exact signature, setting, diff, or short call tree only when exact text, order, or ownership matters, keeping unchanged context solely where it explains the difference.
+- Make the first sentence state what the code does or what now behaves differently rather than narrating your reading passes, citing only the source locations that verify the claim and flagging unverified runtime, configuration, or product assumptions.
+- Describe behavior in domain abstractions (sessions, headers, jobs, lifetimes) before raw syntax, compare the same case before and after for a change without inventing a before path for new behavior, and quote exact signatures, settings, or short call trees only when exact text, order, or ownership matters.
 
 ## Examples
 

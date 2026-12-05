@@ -7,43 +7,25 @@ metadata:
 
 # Problem modeling
 
-Frame ambiguous software engineering requests as bounded, testable problems grounded in code, documentation, and tests before committing to a solution. If the goal, scope, and acceptance criteria are already clear, skip modeling.
+Frame ambiguous software engineering requests as bounded, testable problems grounded in code, documentation, and tests before committing to a solution. Skip modeling when the goal, scope, and acceptance criteria are already clear.
 
-## Frame the problem
+## Frame the problem and boundaries
 
 - Separate confirmed facts, user-reported context, assumptions, and hypotheses; never invent unstated motivations, budgets, workloads, or thresholds.
-- Distinguish the problem (what is wrong or missing), the requirement (what condition must hold), and the solution (how the system might change).
-- State the current situation, observable pain, affected users or systems, consequences of doing nothing, and observable success signals.
-- When a request is solution-shaped, reconstruct the underlying problem as a testable hypothesis without dismissing the proposal, and check that the model does not treat a symptom as a root cause.
+- Distinguish the problem (what is wrong or missing), the requirement (what condition must hold), and the solution (how the system changes). For solution-shaped requests, reconstruct the underlying problem as a testable hypothesis without dismissing the proposal, and verify it does not treat a symptom as a root cause.
+- Separate the external environment (where domain rules and external contracts live) from the software under our control. Distinguish current environment behavior from post-change requirements, grounding each requirement in observable events and data crossing their interface.
 
-## Model boundaries and interactions
+## Bound scope and resolve uncertainty
 
-- Separate the external environment (where domain rules and external contracts live) from the software under our control. Distinguish current environment behavior (what already holds) from post-change requirements (what must hold after the change), and ground every requirement in observable events and data crossing their interface.
-- For key boundary interactions, identify who initiates an event, who observes it, what crosses the interface, and what guarantees hold. Add a minimal diagram only when it improves clarity.
+- Define what is in scope, out of scope, and unacceptable (anti-goals such as silent data loss or breaking clients), along with existing guarantees that must hold and how competing quality priorities rank.
+- Treat stated time or complexity appetite as a constraint on scope rather than an estimate: preserve the core outcome, cut optional work, or propose simpler alternatives when scope exceeds it, and surface high-risk unknowns (rabbit holes) to investigate, contain, or defer.
+- Ask the user only when available evidence cannot settle an unknown that would change architecture, interfaces, data semantics, or testing, or be costly to reverse; propose reasonable defaults for reversible decisions, and ask one concrete scenario question at a time instead of an abstract questionnaire.
 
-## Shape the scope
+## Specify and communicate outcomes
 
-- Define what is in scope, what is out of scope, what is unacceptable (anti-goals such as silent data loss or breaking existing clients), which existing guarantees must hold, and how competing quality priorities rank (such as correctness, latency, and delivery time) so unspoken goals are not traded away by accident.
-- Treat any stated appetite (time or complexity budget) as a constraint on scope rather than an estimate. When scope exceeds that budget, preserve the core outcome, cut optional work, or propose simpler alternatives with explicit trade-offs.
-- Identify high-risk unknowns (rabbit holes) that could consume disproportionate effort. Explain their impact and decide whether to investigate, contain, simplify, or explicitly defer them.
-
-## Resolve critical uncertainty
-
-- Ask the user only when available evidence cannot settle an unknown and choosing wrong would change architecture, interfaces, data semantics, or testing, or be costly to reverse.
-- For low-risk, reversible decisions, propose a reasonable default with its rationale instead of asking. Never silently assume critical requirements.
-- During clarification, ask one high-impact, concrete scenario question at a time instead of an abstract or exhaustive questionnaire.
-
-## Specify verifiable outcomes
-
-- Express key requirements as concrete scenarios covering relevant normal, boundary, and failure cases, using `Given / When / Then` when helpful.
-- State the invariants that must hold (such as tenant isolation or idempotent delivery) and use measurable criteria instead of vague adjectives (`"fast"`, `"scalable"`), marking unestablished numbers as open.
-
-## Communicate the model
-
-- Apply only the depth needed to unblock the next engineering decision: stop modeling once remaining unknowns have safe defaults or an explicit validation plan and the next action no longer depends on unverified critical assumptions.
-- Once blocking questions are settled, respond in natural, user-facing language with only the elements that help the next decision. Include the relevant subset of: problem statement, system boundaries, constraints and anti-goals, decisions made, acceptance scenarios, remaining non-blocking assumptions, and the recommended next action.
-- Keep process labels (`Step 1`, checklist scores, framework names) out of the response unless the user asks about the methodology.
-- Create or modify documentation files only when the user requests them or repository conventions require them. When persistence is needed, prefer updating an existing document or writing one consolidated file rather than splitting into multiple boilerplate spec files.
+- Express key requirements as concrete normal, boundary, and failure scenarios (using `Given / When / Then` when helpful), plus invariants and measurable criteria with unestablished numbers marked open.
+- Stop modeling once remaining unknowns have safe defaults or an explicit validation plan. Respond in natural language with only the elements needed for the next decision, keeping process labels (`Step 1`, checklist scores, framework names) out of the response.
+- Create or edit documentation files only when requested or required by repository conventions, updating an existing document or one consolidated file rather than splitting boilerplate specs.
 
 ## Examples
 

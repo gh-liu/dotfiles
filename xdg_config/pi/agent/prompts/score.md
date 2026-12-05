@@ -10,7 +10,7 @@ Strategy:
 - If no candidate options exist, refuse and stop instead of inventing any.
 - Drop options that violate hard constraints or non-goals; if fewer than two remain, report that and stop.
 - Fix independent, single-factor criteria and weights before scoring; describe every option in the same neutral format.
-- Score each option with a decision model (e.g., TypeSafe Jev).
+- Score each option by calling a decision model (such as TypeSafe Jev) via a tool or a small script.
 
 Output:
 - When all scores succeed, tabulate weighted totals with the decision model name, recommend one option, and state what would change the ranking.

@@ -8,7 +8,7 @@ Test: ${@:-the latest capability or behavior implemented in the current session}
 Strategy:
 - Ground expected behavior in the latest effective requirement or contract in the current session; if no target behavior or change is specified or present in the session, refuse and stop instead of guessing.
 - Run existing tests first if they already exercise the target success and failure paths; add targeted tests only for uncovered behavior.
-- When the existing test setup cannot cover a behavior without extensive mocking or production changes, run a direct, non-destructive entry-point check instead of forcing brittle tests.
+- When existing test seams cannot cover a behavior without changing production code, run a direct, non-destructive entry-point check instead.
 - Fix faulty tests, but leave any valid test failing when it exposes a production defect.
 
 Output:

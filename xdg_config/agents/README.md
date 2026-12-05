@@ -74,7 +74,7 @@ xdg_config/
 - **`xdg_config/agents/`**：工具无关的个人资产（协作协议、自建方法论 Skills）。
 - **`~/.agents/skills/`**：存放自建 Skills 的安装副本、第三方 Skills 和本地业务项目链接。修改自建 Skills 时只编辑仓库源码。
 - **`xdg_config/<harness>/`**：依赖特定运行时的配置、扩展、MCP 与快捷键。
-  - `prompts/` 的任务语义工具无关，但语法依赖 pi：frontmatter 的 `argument-hint` 与正文的 `${@:-...}` 参数展开是 pi 模板语法，`score.md` 还依赖 harness 提供 decision 模型（pi 中为通过 codemode 调用的 classifier）。迁移到其他 harness 时需改写这些部分，因此暂留在 `xdg_config/pi/agent/prompts/`。
+  - `prompts/` 的任务语义工具无关，但语法依赖 pi：frontmatter 的 `argument-hint` 与正文的 `${@:-...}` 参数展开是 pi 模板语法；`score.md` 优先通过可用工具调用 decision 模型（pi 中为通过 codemode 调用的 classifier），无对应工具时可通过脚本调用。Antigravity CLI 通过 [`agyprompts`](../bin/agyprompts) 同步为带 `disable-model-invocation: true` 的纯 `/` 命令，避免与 L2 Skills 竞争自动路由。
 
 ### 安装与同步
 

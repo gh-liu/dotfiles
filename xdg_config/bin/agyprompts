@@ -42,6 +42,7 @@ def convert_prompt_to_skill(name: str, content: str) -> str:
         f"---\n"
         f"name: {name}\n"
         f"description: {description}\n"
+        f"disable-model-invocation: true\n"
         f"---\n\n"
         f"{SYNC_MARKER_PREFIX}{name}.md -->\n\n"
         f"{converted_body}\n"

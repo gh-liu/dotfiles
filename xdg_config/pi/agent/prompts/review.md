@@ -8,7 +8,7 @@ Review: ${@:-the latest code changes in the current session or current working t
 Strategy:
 - Use the latest effective requirement or contract in the current session as the review baseline. For a path or current-state target, inspect its contents even in a clean working tree. For changes, a commit, or a diff (including changes scoped to a path), inspect the selected diff. If that diff is empty, report that and stop.
 - Check available verification results (build, typecheck, lint, tests) before treating the change as ready.
-- Evaluate correctness, contract and edge-case safety, hidden coupling, necessity/simpler alternatives, and whether tests would catch regressions.
+- Evaluate correctness, contract safety, necessity, and test adequacy against the baseline.
 
 Output:
 - Lead with the overall judgment (including any missing, failing, or stale checks), then list actionable findings by severity with location, a concrete scenario, and a fix.
