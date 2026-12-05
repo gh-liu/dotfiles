@@ -4,13 +4,15 @@ local IMPL = {}
 
 IMPL.get_struct_node = function()
 	local tsnode = vim.treesitter.get_node()
+	local parent = tsnode and tsnode:parent()
+	local grandparent = parent and parent:parent()
 	if
 		not tsnode
-		or (
-			tsnode:type() ~= "type_identifier"
-			or tsnode:parent():type() ~= "type_spec"
-			or tsnode:parent():parent():type() ~= "type_declaration"
-		)
+		or not parent
+		or not grandparent
+		or tsnode:type() ~= "type_identifier"
+		or parent:type() ~= "type_spec"
+		or grandparent:type() ~= "type_declaration"
 	then
 		return
 	end
@@ -18,7 +20,8 @@ IMPL.get_struct_node = function()
 end
 
 IMPL.impl_interface = function(bufnr, client, interface)
-	local params = vim.lsp.util.make_range_params(0, client.offset_encoding)
+	local win = vim.fn.bufwinid(bufnr)
+	local params = vim.lsp.util.make_range_params(win ~= -1 and win or 0, client.offset_encoding)
 	local command = {
 		command = "gopls.implement_interface",
 		arguments = {
@@ -94,9 +97,11 @@ IMPL.impl = function(client, bufnr)
 		format = "text",
 		layout = { preset = "select", preview = false },
 		actions = {
-			go_impl = function(self, item, action)
+			go_impl = function(self, item)
 				self:close()
-				IMPL.impl_interface(bufnr, client, item.value)
+				if item and item.value then
+					IMPL.impl_interface(bufnr, client, item.value)
+				end
 			end,
 		},
 		win = {
