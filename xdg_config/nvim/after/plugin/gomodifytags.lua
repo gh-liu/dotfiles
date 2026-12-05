@@ -223,14 +223,32 @@ local function apply_embedded_add_tags(line, actions)
 	return indent .. field_expr .. " `" .. formatted .. "`" .. suffix
 end
 
-local function apply_embedded_field_fallback(lines, fargs, cfg, bang)
+local function apply_embedded_field_fallback(bufnr, start, finish, lines, fargs, cfg, bang)
 	local actions = parse_embedded_add_tags(fargs, cfg, bang)
 	if not actions then
 		return lines
 	end
-	return vim.iter(lines):map(function(line)
-		return apply_embedded_add_tags(line, actions)
-	end):totable()
+
+	-- The CLI can return a whole span between structs. Parse the complete file
+	-- so the fallback never mistakes code, comments, or strings for fields.
+	local source = vim.api.nvim_buf_get_lines(bufnr, 0, start - 1, false)
+	vim.list_extend(source, lines)
+	vim.list_extend(source, vim.api.nvim_buf_get_lines(bufnr, finish, -1, false))
+	local text = table.concat(source, "\n")
+	local ok, parser = pcall(vim.treesitter.get_string_parser, text, "go")
+	if not ok then
+		return lines
+	end
+	local tree = parser:parse()[1]
+	local query = vim.treesitter.query.parse("go", "(field_declaration !name type: (_)) @embedded")
+	for _, field in query:iter_captures(tree:root(), text, start - 1, start - 1 + #lines) do
+		local row, _, end_row = field:range()
+		local index = row - start + 2
+		if row == end_row and lines[index] then
+			lines[index] = apply_embedded_add_tags(lines[index], actions)
+		end
+	end
+	return lines
 end
 
 vim.api.nvim_create_user_command("Gomodifytags", function(args)
@@ -360,7 +378,7 @@ vim.api.nvim_create_user_command("Gomodifytags", function(args)
 				end
 				local start = result.start or 1
 				local finish = result["end"] or start
-				local lines = apply_embedded_field_fallback(result.lines, args.fargs, cfg, args.bang)
+				local lines = apply_embedded_field_fallback(bufnr, start, finish, result.lines, args.fargs, cfg, args.bang)
 				vim.api.nvim_buf_set_lines(bufnr, start - 1, finish, false, lines)
 			end)
 		end
