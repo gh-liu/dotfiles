@@ -30,7 +30,7 @@ local function restore_altbuffer(buf)
 	if not can_restore(buf) then
 		return false
 	end
-	vim.cmd.balt({ args = { api.nvim_buf_get_name(buf) } })
+	vim.cmd.balt({ args = { api.nvim_buf_get_name(buf) }, magic = { file = false } })
 	return true
 end
 
