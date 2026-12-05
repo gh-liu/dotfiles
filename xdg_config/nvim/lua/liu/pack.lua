@@ -438,11 +438,26 @@ nmap UG Ug
 ]])
 -- from https://github.com/justinmk/vim-ug/blob/main/plugin/ug.vim
 vim.cmd([[
+function! LiuFugitiveCommit(scope, fixup, skip_verify) abort
+  let format = a:fixup ? '%h' : '%s'
+  let args = ['log', '-1', '--format=' . format]
+  if a:scope ==# 'file'
+    let args += ['--', FugitivePath()]
+  endif
+  let latest = get(FugitiveExecute(args).stdout, 0, '')
+  if empty(latest)
+    return "\<Cmd>echomsg 'No Git commit history for this target'\<CR>"
+  endif
+  if a:fixup
+    return ":\<C-U>G commit --fixup=" . latest
+  endif
+  return '@_:G commit ' . (a:skip_verify ? '--no-verify ' : '') . '--edit -m ' . shellescape(latest) . "\<CR>"
+endfunction
 augroup liu.ug
   autocmd!
   " Free the U prefix in the status buffer, where Uc uses the latest repo commit subject.
-  autocmd FileType fugitive unmap <buffer> U
-	\| nnoremap <buffer><expr>  Uc  '@_:G commit '..(v:count ? '--no-verify' : '')..' --edit -m '..shellescape(FugitiveExecute(['log', '-1', '--format=%s']).stdout[0])..'<cr>'
+  autocmd FileType fugitive silent! unmap <buffer> U
+	\| nnoremap <buffer><expr> Uc LiuFugitiveCommit('repo', 0, v:count)
   autocmd FileType fugitive,fugitiveblame nmap <silent><buffer><nowait> q gq
   "when Vim starts in diff-mode (vim -d, git mergetool):
   "  - do/dp should not auto-fold
@@ -466,10 +481,10 @@ nmap UR Ur
 
 " Uc: edit a new commit message seeded with the latest subject for this path.
 " A count adds --no-verify, including in the status buffer.
-nnoremap <expr>   Uc  '@_:G commit '..(v:count ? '--no-verify' : '')..' --edit -m '..shellescape(FugitiveExecute(['log', '-1', '--format=%s', '--', FugitivePath()]).stdout[0])..'<cr>'
+nnoremap <expr> Uc LiuFugitiveCommit('file', 0, v:count)
 nmap UC Uc
 " Uf: commit the staged changes as a fixup for the latest commit touching this path.
-nnoremap          Uf  :<C-U>G commit --fixup=<c-r>=FugitiveExecute(['log', '-1', '--format=%h', '--', FugitivePath()]).stdout[0]<cr>
+nnoremap <expr> Uf LiuFugitiveCommit('file', 1, 0)
 nmap UF Uf
 
 " Um: prefill a function history query (-L) using the word under the cursor.
