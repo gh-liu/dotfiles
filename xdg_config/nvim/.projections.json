@@ -11,8 +11,7 @@
     "alternate": "lua/liu/lsp/servers/{}.lua",
     "template": [
       "---@type vim.lsp.Config",
-      "local Config = {open}{close}",
-      "return Config"
+      "return {open}{close}"
     ]
   },
   "lua/liu/dap/init.lua": {
@@ -21,16 +20,32 @@
   "lua/liu/dap/adapters/*.lua": {
     "type": "DapAdapters"
   },
-  "snippets/*.json": {
-    "type": "snippet"
-  },
-  "after/ftplugin/*.lua": {
-    "type": "ftplugin"
-  },
   "after/plugin/*.lua": {
-    "type": "plugin"
+    "type": "plugin",
+    "alternate": [
+      "tests/{}.lua",
+      "tests/{hyphenate}.lua"
+    ]
   },
   "after/plugin/*.vim": {
-    "type": "plugin"
+    "type": "plugin",
+    "alternate": [
+      "tests/{}.lua",
+      "tests/{}.vim"
+    ]
+  },
+  "tests/*.lua": {
+    "type": "test",
+    "alternate": [
+      "after/plugin/{}.lua",
+      "after/plugin/{camelcase|snakecase}.lua",
+      "after/plugin/{}.vim"
+    ],
+    "dispatch": "sh -c 'cd ../.. && exec nvim --headless -u NONE -i NONE -l {file}'"
+  },
+  "tests/*.vim": {
+    "type": "test",
+    "alternate": "after/plugin/{}.vim",
+    "dispatch": "nvim --headless -u NONE -i NONE -S {file} +qa!"
   }
 }
