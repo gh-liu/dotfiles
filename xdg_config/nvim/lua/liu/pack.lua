@@ -193,40 +193,40 @@ do
 
 			vim.keymap.set("n", "gx", function()
 				local MiniFiles = require("mini.files")
-				vim.ui.open(MiniFiles.get_fs_entry().path)
-			end, { buffer = buf, desc = "OS open" })
+				local entry = MiniFiles.get_fs_entry()
+				if entry and entry.path then
+					vim.ui.open(entry.path)
+				end
+			end, { buf = buf, desc = "OS open" })
 
 			vim.keymap.set("n", "`-", function()
 				local MiniFiles = require("mini.files")
-				local path = MiniFiles.get_fs_entry().path
-				local dir = vim.fs.dirname(path)
+				local entry = MiniFiles.get_fs_entry()
+				if not entry or not entry.path then
+					return
+				end
+				local dir = vim.fs.dirname(entry.path)
 				MiniFiles.close()
 				vim.cmd("bo new | lcd " .. vim.fn.fnameescape(dir) .. " | terminal")
-			end, { buffer = buf, desc = "Open terminal in current dir" })
+			end, { buf = buf, desc = "Open terminal in current dir" })
 
 			vim.keymap.set("n", "<CR>", function()
 				local MiniFiles = require("mini.files")
 				MiniFiles.go_in({ close_on_file = true })
-			end, { buffer = buf, desc = "Go in (close on file)" })
+			end, { buf = buf, desc = "Go in (close on file)" })
 
 			vim.keymap.set("n", "<leader><CR>", function()
 				local MiniFiles = require("mini.files")
 				MiniFiles.synchronize()
-			end, { buffer = buf, desc = "Synchronize changes" })
+			end, { buf = buf, desc = "Synchronize changes" })
 		end,
 	})
 	vim.api.nvim_create_autocmd("User", {
 		group = aug_mini_files,
 		pattern = "MiniFilesWindowOpen",
 		callback = function(args)
-			local buf = args.data.buf_id
 			local win = args.data.win_id
-			vim.wo[win].signcolumn = "no"
-			local file = vim.api.nvim_buf_get_name(buf)
-			local _, _, buf, relpath = file:find([[^minifiles://(%d+)/(.*)]])
-			if relpath then
-				vim.wo[win].statusline = relpath
-			end
+			vim.wo[win][0].signcolumn = "no"
 		end,
 	})
 	vim.keymap.set("n", "<leader>E", function()
