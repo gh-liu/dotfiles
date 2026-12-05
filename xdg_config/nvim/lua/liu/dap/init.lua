@@ -1,5 +1,3 @@
-require("liu.dap.events")
-
 local adapters_dir = vim.fs.joinpath(vim.fn.stdpath("config"), "lua", "liu", "dap", "adapters")
 for name, type in vim.fs.dir(adapters_dir) do
 	if type == "file" and name:sub(-4) == ".lua" then
@@ -92,12 +90,7 @@ end)
 local dap_cmds = {
 	DapRunLast = {
 		fn = function()
-			if vim.g.dap_last_config then
-				dap.run(vim.g.dap_last_config)
-				print(vim.g.dap_last_config.name)
-			else
-				dap.run_last()
-			end
+			dap.run_last()
 		end,
 		opts = { nargs = 0 },
 	},
@@ -173,43 +166,46 @@ for name, spec in pairs(dap_cmds) do
 	api.nvim_create_user_command(name, spec.fn, spec.opts)
 end
 
-vim.api.nvim_create_autocmd({ "FileType" }, {
+local aug_dap_ui = api.nvim_create_augroup("liu/dap/ui", { clear = true })
+
+api.nvim_create_autocmd("FileType", {
+	group = aug_dap_ui,
 	pattern = "dap-float",
 	callback = function(ev)
-		local buf = ev.buf
-		vim.keymap.set("n", "q", "<cmd>quit<cr>", { buffer = buf })
+		vim.keymap.set("n", "q", "<cmd>quit<cr>", { buf = ev.buf })
 	end,
 })
 
-vim.api.nvim_create_autocmd({ "BufWinEnter" }, {
+api.nvim_create_autocmd("FileType", {
+	group = aug_dap_ui,
 	pattern = "dap-*",
 	callback = function(ev)
-		local win = vim.api.nvim_get_current_win()
-		vim.wo[win][0].signcolumn = "no"
-		vim.wo[win][0].foldcolumn = "0"
-		vim.wo[win][0].number = false
-		vim.wo[win][0].relativenumber = false
+		for _, win in ipairs(vim.fn.win_findbuf(ev.buf)) do
+			vim.wo[win][0].signcolumn = "no"
+			vim.wo[win][0].foldcolumn = "0"
+			vim.wo[win][0].number = false
+			vim.wo[win][0].relativenumber = false
+		end
 	end,
 })
 
-vim.api.nvim_create_autocmd("FileType", {
+api.nvim_create_autocmd("FileType", {
 	pattern = "dap-repl",
-	group = vim.api.nvim_create_augroup("liu/dap/repl-setup", { clear = true }),
+	group = api.nvim_create_augroup("liu/dap/repl-setup", { clear = true }),
 	callback = function(ev)
 		vim.cmd([[syntax match Debug '^dap>']])
 
-		vim.b.blink_cmp_sources = { "buffer", "omni" }
+		vim.b[ev.buf].blink_cmp_sources = { "buffer", "omni" }
 
-		local win = vim.api.nvim_get_current_win()
-		-- vim.wo[win].winfixbuf = true
-
-		api.nvim_create_autocmd({ "BufEnter" }, {
-			callback = function(ev)
+		local repl_buf_group = api.nvim_create_augroup("liu/dap/repl-autoquit-" .. ev.buf, { clear = true })
+		api.nvim_create_autocmd("BufEnter", {
+			group = repl_buf_group,
+			buf = ev.buf,
+			callback = function()
 				if vim.fn.winnr("$") < 2 then
 					vim.cmd.quit({ bang = true, mods = { silent = true } })
 				end
 			end,
-			buffer = ev.buf,
 		})
 	end,
 })
