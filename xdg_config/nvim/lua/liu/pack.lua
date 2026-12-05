@@ -1182,7 +1182,7 @@ vim.cmd([[
 
 	nmap d=  <Plug>(DBExe)
 	nmap d== <Plug>(DBExeLine)
-	nmap d=? <cmd> echo db#url#safe_format(db#resolve(get(g:,"db",get(b:,"db","no db")))) <cr>
+	nmap d=? <cmd>echo empty(get(b:, 'db', get(g:, 'db', ''))) ? 'no db' : db#url#safe_format(db#resolve(get(b:, 'db', get(g:, 'db', ''))))<cr>
 
 	augroup liu.dadbod
 	  autocmd!
