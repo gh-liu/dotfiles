@@ -980,23 +980,24 @@ vim.pack.add({ "https://github.com/justinmk/vim-sneak" })
 -- Neovim maps `zI`/`z?` in operator-pending mode, so sneak skips its own
 -- `z`/`Z` operator mappings (plugin/sneak.vim:85). Restore them to get
 -- `dzab` / `yz` / `d3zqt` like the Vim side; normal-mode `zI` stays intact.
-vim.keymap.set("o", "z", "<Plug>Sneak_s", { remap = true })
-vim.keymap.set("o", "Z", "<Plug>Sneak_S", { remap = true })
 -- Link to the search/selection groups of colors/nord.lua instead of choosing
 -- colors here. Re-applied on ColorScheme: `hi clear` drops these links, and
 -- sneak's own `highlight default` (magenta) would win on the next reload.
-local aug_sneak = vim.api.nvim_create_augroup("liu.sneak", { clear = true })
-local function set_sneak_hl()
-	vim.api.nvim_set_hl(0, "Sneak", { link = "Search" })
-	vim.api.nvim_set_hl(0, "SneakCurrent", { link = "CurSearch" })
-	vim.api.nvim_set_hl(0, "SneakScope", { link = "Visual" })
-end
-set_sneak_hl()
-vim.api.nvim_create_autocmd("ColorScheme", { group = aug_sneak, callback = set_sneak_hl })
+vim.cmd([[
+omap z <Plug>Sneak_s
+omap Z <Plug>Sneak_S
+hi! link Sneak Search
+hi! link SneakCurrent CurSearch
+hi! link SneakScope Visual
+augroup liu.sneak
+  autocmd!
+  autocmd ColorScheme * hi! link Sneak Search | hi! link SneakCurrent CurSearch | hi! link SneakScope Visual
+augroup END
+]])
 
 vim.pack.add({ "https://github.com/tpope/vim-abolish" })
 vim.g.abolish_save_file = vim.fn.stdpath("config") .. "/after/plugin/abolish.vim"
-vim.keymap.set("n", "cR", "<Plug>(abolish-coerce)")
+vim.cmd([[nmap cR <Plug>(abolish-coerce)]])
 
 --====== editor
 vim.cmd([[
