@@ -37,7 +37,7 @@ local ok, err = xpcall(function()
 		"gomodifytags did not update the buffer"
 	)
 	local text = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
-	assert(text:find([[Embedded `validate:"value=\"quoted\"" gorm:"not null" json:"embedded"`]], 1, true), text)
+	assert(text:match([[Embedded%s+`validate:"value=\"quoted\"" gorm:"not null" json:"embedded"`]]), text)
 	assert(text:find([[BrokenTag `json:"unterminated`]], 1, true), text)
 	assert(not text:find([[json:"return"]], 1, true), text)
 	assert(text:find([[json:"other"]], 1, true), text)
@@ -59,6 +59,58 @@ local ok, err = xpcall(function()
 		[[json:"cfg_embedded,omitempty"]]
 	)
 	expect_embedded_tag("Gomodifytags -struct First -remove-options=json=omitempty", [[json:"cfg_embedded"]])
+
+	-- Default -skip-unexported=true fallback: -remove-tags, -clear-tags, acronyms, multi-arg generics.
+	vim.cmd("Gomodifytags -struct First -remove-tags=json")
+	assert(
+		vim.wait(3000, function()
+			local line = api.nvim_buf_get_lines(0, 6, 7, false)[1]
+			return not line:find("json:", 1, true) and line:find("gorm:", 1, true) ~= nil
+		end),
+		"embedded -remove-tags failed under default -skip-unexported"
+	)
+	vim.cmd("Gomodifytags -struct First -clear-tags")
+	assert(
+		vim.wait(3000, function()
+			local line = api.nvim_buf_get_lines(0, 6, 7, false)[1]
+			return not line:find("`", 1, true)
+		end),
+		"embedded -clear-tags failed under default -skip-unexported"
+	)
+
+	fn.writefile({
+		"package sample",
+		"",
+		"type HTTPServer struct{}",
+		"type UserID struct{}",
+		"type Base[K comparable, V any] struct{}",
+		"",
+		"type Svc struct {",
+		"    HTTPServer",
+		"    UserID",
+		"    Base[string, int]",
+		"    Plain int",
+		"}",
+	}, path)
+	vim.cmd.edit({ args = { path }, bang = true })
+	vim.bo.filetype = "go"
+	vim.cmd("Gomodifytags -struct Svc -add-tags=json")
+	assert(
+		vim.wait(3000, function()
+			local t = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+			return t:find([[json:"http_server"]], 1, true) ~= nil
+				and t:find([[json:"user_id"]], 1, true) ~= nil
+				and t:find([[json:"base"]], 1, true) ~= nil
+		end),
+		"acronym or multi-arg generic embedded transform failed:\n"
+			.. table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+	)
+
+	-- Completion prefix filtering.
+	local tr = fn.getcompletion("Gomodifytags -transform=c", "cmdline")
+	assert(vim.deep_equal(tr, { "-transform=camelcase" }), "transform completion unfiltered: " .. vim.inspect(tr))
+	local fl = fn.getcompletion("Gomodifytags -clear", "cmdline")
+	assert(vim.deep_equal(fl, { "-clear-tags", "-clear-options" }), "flag completion unfiltered: " .. vim.inspect(fl))
 end, debug.traceback)
 fn.delete(path)
 assert(ok, err)

@@ -86,11 +86,11 @@ local function transform_embedded_name(field_expr, transform)
 		if ch:match("[%l%d]") then
 			current = current .. ch
 		elseif ch:match("%u") then
-			if current ~= "" and (current:match("%l$") or (next_ch and next_ch:match("%l"))) then
+			if current ~= "" and (current:match("[%l%d]$") or (next_ch and next_ch:match("%l"))) then
 				words[#words + 1] = current:lower()
-				current = ch:lower()
+				current = ch
 			else
-				current = current .. ch:lower()
+				current = current .. ch
 			end
 		elseif current ~= "" then
 			words[#words + 1] = current:lower()
@@ -119,6 +119,7 @@ local tag_flags = {
 	["-transform"] = "transform",
 	["-template"] = "template",
 	["-add-tags"] = "add_tags",
+	["-remove-tags"] = "remove_tags",
 	["-add-options"] = "add_options",
 	["-remove-options"] = "remove_options",
 }
@@ -126,6 +127,7 @@ local bool_flags = {
 	["-sort"] = "sort",
 	["-skip-unexported"] = "skip_unexported",
 	["-override"] = "override",
+	["-clear-tags"] = "clear_tags",
 	["-clear-options"] = "clear_options",
 }
 
@@ -165,10 +167,22 @@ local function parse_embedded_actions(argv, cfg, bang)
 		i = i + 1
 	end
 
+	-- Upstream gomodifytags already handles embedded fields natively when -skip-unexported=false.
+	if not actions.skip_unexported then
+		return nil
+	end
 	actions.add_tags = split_csv(actions.add_tags)
+	actions.remove_tags = split_csv(actions.remove_tags)
 	actions.add_options = parse_tag_options(actions.add_options)
 	actions.remove_options = parse_tag_options(actions.remove_options)
-	if #actions.add_tags > 0 or next(actions.add_options) or next(actions.remove_options) or actions.clear_options then
+	if
+		#actions.add_tags > 0
+		or #actions.remove_tags > 0
+		or actions.clear_tags
+		or next(actions.add_options)
+		or next(actions.remove_options)
+		or actions.clear_options
+	then
 		return actions
 	end
 end
@@ -193,7 +207,7 @@ local function apply_embedded_add_tags(line, actions)
 	end
 
 	local field_expr = vim.trim(prefix)
-	if field_expr == "" or field_expr == "}" or field_expr:find("%s") then
+	if field_expr == "" or field_expr == "}" or field_expr:gsub("%b[]", ""):find("%s") then
 		return line
 	end
 	if actions.skip_unexported and not is_exported_embedded(field_expr) then
@@ -214,6 +228,18 @@ local function apply_embedded_add_tags(line, actions)
 	local order, tags, valid = parse_struct_tags(tag_string)
 	if not valid then
 		return line
+	end
+	if actions.clear_tags then
+		order, tags = {}, {}
+	elseif #actions.remove_tags > 0 then
+		local remove_set = {}
+		for _, k in ipairs(actions.remove_tags) do
+			remove_set[k] = true
+			tags[k] = nil
+		end
+		order = vim.tbl_filter(function(k)
+			return not remove_set[k]
+		end, order)
 	end
 	local existing_options = {}
 	for _, key in ipairs(order) do
@@ -273,7 +299,13 @@ local function apply_embedded_field_fallback(bufnr, start, finish, lines, argv, 
 		return lines
 	end
 	local tree = parser:parse()[1]
-	embedded_query = embedded_query or vim.treesitter.query.parse("go", "(field_declaration !name type: (_)) @embedded")
+	if not embedded_query then
+		local qok, query = pcall(vim.treesitter.query.parse, "go", "(field_declaration !name type: (_)) @embedded")
+		if not qok then
+			return lines
+		end
+		embedded_query = query
+	end
 	for _, field in embedded_query:iter_captures(tree:root(), text, start - 1, start - 1 + #lines) do
 		local row, _, end_row = field:range()
 		local index = row - start + 2
@@ -334,19 +366,25 @@ api.nvim_create_user_command("Gomodifytags", function(args)
 		cmd[#cmd + 1] = "-sort"
 	end
 
+	local scan_start = has_target and 1 or args.line1
+	local scan_end = has_target and api.nvim_buf_line_count(bufnr) or args.line2
 	for _, arg in ipairs(args.fargs) do
-		local opt_flag, option = arg:match("^(%-[ar][de][dm][o]?[v]?[e]?%-options)=all=(.*)$")
+		local opt_flag, option = arg:match("^(%-%a+%-options)=all=(.*)$")
 		if opt_flag == "-add-options" or opt_flag == "-remove-options" then
-			local tags_list = extract_tags_from_lines(args.line1, args.line2)
+			local tags_list = extract_tags_from_lines(scan_start, scan_end)
 			if #tags_list > 0 then
 				cmd[#cmd + 1] = opt_flag .. "=" .. table.concat(vim.tbl_map(function(t)
 					return t .. "=" .. option
 				end, tags_list), ",")
+			else
+				vim.notify("Gomodifytags: no existing tags found to expand " .. arg, vim.log.levels.WARN)
 			end
 		elseif arg == "-remove-tags=all" then
-			local tags_list = extract_tags_from_lines(args.line1, args.line2)
+			local tags_list = extract_tags_from_lines(scan_start, scan_end)
 			if #tags_list > 0 then
 				cmd[#cmd + 1] = "-remove-tags=" .. table.concat(tags_list, ",")
+			else
+				vim.notify("Gomodifytags: no existing tags found to expand " .. arg, vim.log.levels.WARN)
 			end
 		else
 			cmd[#cmd + 1] = arg
@@ -386,6 +424,9 @@ api.nvim_create_user_command("Gomodifytags", function(args)
 		end
 		if result and result.lines then
 			vim.schedule(function()
+				if type(result.errors) == "table" and #result.errors > 0 then
+					vim.notify("Gomodifytags: " .. table.concat(result.errors, "; "), vim.log.levels.WARN)
+				end
 				if not api.nvim_buf_is_valid(bufnr) then
 					return
 				end
@@ -430,17 +471,17 @@ end, {
 			return filter_prefix(result)
 		elseif argLead:match("^%-add%-options=") then
 			if argLead:match("^%-add%-options=all=") then
-				return prefixed("-add-options=all=", cfg.default_options)
+				return filter_prefix(prefixed("-add-options=all=", cfg.default_options))
 			end
 			local result = {}
 			for _, tag in ipairs(extract_tags_from_lines(start_line, end_line)) do
 				vim.list_extend(result, prefixed("-add-options=" .. tag .. "=", cfg.default_options))
 			end
 			result[#result + 1] = "-add-options=all="
-			return result
+			return filter_prefix(result)
 		elseif argLead:match("^%-remove%-options=") then
 			if argLead:match("^%-remove%-options=all=") then
-				return prefixed("-remove-options=all=", cfg.default_options)
+				return filter_prefix(prefixed("-remove-options=all=", cfg.default_options))
 			end
 			local seen, opts = {}, {}
 			for linenr = start_line, end_line do
@@ -460,12 +501,12 @@ end, {
 				end
 			end
 			opts[#opts + 1] = "-remove-options=all="
-			return opts
+			return filter_prefix(opts)
 		elseif argLead:match("^%-transform=") then
-			return prefixed("-transform=", transforms)
+			return filter_prefix(prefixed("-transform=", transforms))
 		elseif argLead:match("^%-template=") then
-			return prefixed("-template=", templates)
+			return filter_prefix(prefixed("-template=", templates))
 		end
-		return default_flags
+		return filter_prefix(default_flags)
 	end,
 })
