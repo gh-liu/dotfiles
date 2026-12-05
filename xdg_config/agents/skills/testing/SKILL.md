@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Design, run, and interpret tests and realistic entry-point checks to verify code or configuration behavior. Use when adding or updating tests, checking a fix against the original failure, or showing that a change preserves a contract, rather than when diagnosing an unknown failure cause or isolating a single factor's effect in an experiment.
+description: Design, run, and interpret tests and realistic entry-point checks to verify code or configuration behavior. Use when adding or updating tests, checking a fix against the original failure, or showing that a change preserves a contract, rather than when diagnosing an unknown failure cause, isolating a single factor's effect in an experiment, or building a verifier for candidate search.
 metadata:
   kind: practice
 ---
