@@ -57,14 +57,36 @@ local function resolve_dap_expr(opts)
 		return opts.args
 	end
 	if opts.range > 0 then
-		local region = vim.fn.getregion(vim.fn.getpos("'<"), vim.fn.getpos("'>"), { type = vim.fn.visualmode() })
-		local expr = table.concat(region, "\n")
-		if expr ~= "" then
-			return expr
-		end
+		local lines = api.nvim_buf_get_lines(0, opts.line1 - 1, opts.line2, false)
+		local expr = table.concat(lines, "\n")
+		return expr ~= "" and expr or nil
 	end
 	return nil
 end
+
+local function dap_hover(expr)
+	require("dap.ui.widgets").hover(expr)
+end
+
+local function dap_preview(expr)
+	require("dap.ui.widgets").preview(expr, { listener = { "event_stopped" } })
+end
+
+local function visual_expr()
+	local region = vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), {
+		type = vim.fn.mode(),
+		exclusive = vim.o.selection == "exclusive",
+	})
+	vim.cmd.normal({ args = { vim.keycode("<Esc>") }, bang = true })
+	return table.concat(region, "\n")
+end
+
+vim.keymap.set("x", "<Plug>(DapHover)", function()
+	dap_hover(visual_expr())
+end)
+vim.keymap.set("x", "<Plug>(DapPreview)", function()
+	dap_preview(visual_expr())
+end)
 
 -- Supplement nvim-dap's built-in :Dap* commands (:h dap.txt)
 local dap_cmds = {
@@ -117,13 +139,13 @@ local dap_cmds = {
 	},
 	DapHover = {
 		fn = function(opts)
-			require("dap.ui.widgets").hover(resolve_dap_expr(opts))
+			dap_hover(resolve_dap_expr(opts))
 		end,
 		opts = { nargs = "?", range = true },
 	},
 	DapPreview = {
 		fn = function(opts)
-			require("dap.ui.widgets").preview(resolve_dap_expr(opts), { listener = { "event_stopped" } })
+			dap_preview(resolve_dap_expr(opts))
 		end,
 		opts = { nargs = "?", range = true },
 	},
