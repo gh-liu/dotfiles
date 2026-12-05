@@ -241,7 +241,7 @@ require("mini.bufremove").setup({})
 -- Core loop: `Us<CR>` -> (qf `cf`/`cF`) -> `Ud` -> `]c`/`[c` -> `Uq` -> `]q` -> `@:` / `Ud`
 -- 1. single commit: in commit/blob `Us<CR>` (or `za` patch in commit buffer) -> core loop
 -- 2. PR whole-diff (no checkout): `:G fetch` -> `Us origin/master...origin/feat<CR>` (3 dots = merge-base) -> core loop
--- 3. PR per-commit / range (no checkout): `1Ul` + `origin/master..origin/feat<CR>` (2 dots) -> qf Normal/Visual `Us<CR>` -> `<` in qf to return
+-- 3. PR per-commit / range (no checkout): `1Ul` + `origin/master..origin/feat<CR>` (2 dots) -> qf Normal/Visual `Us<CR>` -> `[f` in qf to return
 --    - Visual `Us` on related commits normalizes oldest..newest and includes changes introduced by the oldest selected commit (`base..newest`)
 --    - Visual `Us` on diverged commits compares endpoint snapshots in selection order (`first..last`)
 --    - Location Lists (`:Gllog`) also support `Us` for commit selection, while Quickfix remains the single review data source

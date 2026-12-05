@@ -42,24 +42,17 @@ end
 
 bmap("cf", ":<C-U>" .. filter_cmd .. "<Space>", "Keep matching list entries")
 bmap("cF", ":<C-U>" .. filter_cmd .. "!<Space>", "Exclude matching list entries")
-bmap("[f", function()
-	pcall(older, { count = vim.v.count1 })
-end)
-bmap("]f", function()
-	pcall(newer, { count = vim.v.count1 })
-end)
-
 local function step_history(fn, edge)
 	if not pcall(fn, { count = vim.v.count1 }) then
 		api.nvim_echo({ { ("At the %s of the stack"):format(edge), "DiagnosticWarn" } }, false, {})
 	end
 end
-bmap("<", function()
+bmap("[f", function()
 	step_history(older, "bottom")
-end, "Go to previous quickfix in history", { nowait = true })
-bmap(">", function()
+end, "Go to previous list in history")
+bmap("]f", function()
 	step_history(newer, "top")
-end, "Go to next quickfix in history", { nowait = true })
+end, "Go to next list in history")
 
 -- Ack-style navigation mappings {{{
 if vim.g.qf_mapping_ack_style ~= 0 then
