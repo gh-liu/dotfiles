@@ -23,8 +23,8 @@ api.nvim_create_autocmd("CmdAtom", {
 	end,
 })
 vim.keymap.set("o", ".", function()
-	if not motion or motion.keys == "" then
-		return ""
+	if not motion or motion.keys == "" or (not motion.keys and (not motion.lhs or motion.lhs == "")) then
+		return "<Esc>"
 	elseif motion.keys then
 		return motion.keys
 	end
@@ -53,8 +53,8 @@ local function attach_undo_tracker(buf)
 				local dir = old_end_col < new_end_col and "add" or (old_end_col > new_end_col and "del" or "chg")
 				undo_last_change[b] = { start_row, start_col, start_row, start_col + len, dir }
 			else
-				local change_end = start_row + math.max(old_end_row, new_end_row, 1)
 				local dir = new_end_row > old_end_row and "add" or (old_end_row > new_end_row and "del" or "chg")
+				local change_end = start_row + math.max(new_end_row, 1)
 				undo_last_change[b] = { start_row, 0, change_end, 0, dir }
 			end
 		end,
@@ -84,7 +84,7 @@ api.nvim_create_autocmd("VimEnter", {
 	end,
 })
 
-local undo_normal_cmds = { u = true, ["<C-R>"] = true, ["g-"] = true, ["g+"] = true }
+local undo_normal_cmds = { u = true, U = true, ["<C-R>"] = true, ["g-"] = true, ["g+"] = true }
 local undo_excmds = { undo = true, redo = true, earlier = true, later = true }
 local function is_undo_atom(d)
 	if not d.changed then
@@ -115,8 +115,14 @@ api.nvim_create_autocmd("CmdAtom", {
 				regtype = "v",
 				timeout = vim.o.timeoutlen,
 			})
+		elseif dir == "del" then
+			local row = math.min(r[1], math.max(0, api.nvim_buf_line_count(buf) - 1))
+			vim.hl.range(buf, undo_ns, "DiffDelete", { row, 0 }, { row, vim.v.maxcol }, {
+				regtype = "V",
+				timeout = vim.o.timeoutlen,
+			})
 		else
-			local hl = dir == "del" and "DiffDelete" or (dir == "add" and "DiffAdd" or "DiffChange")
+			local hl = dir == "add" and "DiffAdd" or "DiffChange"
 			local end_row = math.min(math.max(r[3] - 1, r[1]), api.nvim_buf_line_count(buf) - 1)
 			vim.hl.range(buf, undo_ns, hl, { r[1], 0 }, { end_row, vim.v.maxcol }, {
 				regtype = "V",
@@ -133,9 +139,11 @@ api.nvim_create_autocmd("CmdAtom", {
 	group = aug,
 	callback = function(ev)
 		local atom = ev.data
+		local lhs = atom.lhs or ""
 		if
 			atom.keys == ""
-			or atom.lhs:gsub("^%d+", "") == macro_lhs
+			or (atom.keys == nil and lhs == "")
+			or lhs:gsub("^%d+", "") == macro_lhs
 			or not api.nvim_buf_is_valid(ev.buf)
 			or vim.fn.getcmdwintype() ~= ""
 			or (atom.type == "excmd" and (atom.text or ""):match("^lua%s+vim%.g%.atom_macro%s*="))
