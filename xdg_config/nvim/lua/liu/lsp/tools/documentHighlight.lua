@@ -69,24 +69,26 @@ end
 
 ---@alias LspWord {from:{[1]:number, [2]:number}, to:{[1]:number, [2]:number}} 1-0 indexed
 
-local ns = vim.api.nvim_create_namespace("vim_lsp_references")
-local ns2 = vim.api.nvim_create_namespace("nvim.lsp.references")
+local ns = vim.api.nvim_create_namespace("nvim.lsp.references")
 
 ---@private
 ---@return LspWord[] words, number? current
 M.get = function()
 	local cursor = vim.api.nvim_win_get_cursor(0)
 	local current, ret = nil, {} ---@type number?, LspWord[]
-	local extmarks = {} ---@type vim.api.keyset.get_extmark_item[]
-	vim.list_extend(extmarks, vim.api.nvim_buf_get_extmarks(0, ns, 0, -1, { details = true }))
-	vim.list_extend(extmarks, vim.api.nvim_buf_get_extmarks(0, ns2, 0, -1, { details = true }))
+	local extmarks = vim.api.nvim_buf_get_extmarks(0, ns, 0, -1, { details = true })
 	for _, extmark in ipairs(extmarks) do
 		local w = {
 			from = { extmark[2] + 1, extmark[3] },
 			to = { extmark[4].end_row + 1, extmark[4].end_col },
 		}
 		ret[#ret + 1] = w
-		if cursor[1] >= w.from[1] and cursor[1] <= w.to[1] and cursor[2] >= w.from[2] and cursor[2] <= w.to[2] then
+		if
+			cursor[1] >= w.from[1]
+			and cursor[1] <= w.to[1]
+			and (cursor[1] > w.from[1] or cursor[2] >= w.from[2])
+			and (cursor[1] < w.to[1] or cursor[2] < w.to[2])
+		then
 			current = #ret
 		end
 	end
