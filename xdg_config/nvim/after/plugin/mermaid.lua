@@ -1,5 +1,4 @@
 -- Click the language label (OSC 8), or use gx, to open the rendered diagram.
--- Rendering happens on mermaid.ink only when the link is opened.
 -- Use :MermaidPreview to render the Mermaid block under the cursor into a
 -- floating window via selkie and Neovim's built-in vim.ui.img API.
 local api = vim.api
@@ -26,7 +25,6 @@ local function parse_blocks(buf)
 				end
 				block = nil
 			else
-				-- Markdown strips up to the opening fence's indentation.
 				local spaces = #(line:match("^ *") or "")
 				block.lines[#block.lines + 1] = line:sub(math.min(spaces, block.indent) + 1)
 			end
@@ -58,63 +56,69 @@ local function refresh(buf)
 	end
 end
 
-api.nvim_set_decoration_provider(namespace, {
-	on_win = function(_, _, buf)
-		local tick = api.nvim_buf_get_changedtick(buf)
-		if vim.bo[buf].filetype ~= "markdown" then
-			if vim.b[buf].mermaid_changedtick then
-				api.nvim_buf_clear_namespace(buf, namespace, 0, -1)
-				vim.b[buf].mermaid_changedtick = nil
+-- Lazily register decoration provider once a markdown buffer is opened.
+local provider_registered = false
+local function ensure_provider()
+	if provider_registered then
+		return
+	end
+	provider_registered = true
+	api.nvim_set_decoration_provider(namespace, {
+		on_win = function(_, _, buf)
+			local tick = api.nvim_buf_get_changedtick(buf)
+			if vim.bo[buf].filetype ~= "markdown" then
+				if vim.b[buf].mermaid_changedtick then
+					api.nvim_buf_clear_namespace(buf, namespace, 0, -1)
+					vim.b[buf].mermaid_changedtick = nil
+				end
+			elseif vim.b[buf].mermaid_changedtick ~= tick then
+				refresh(buf)
+				vim.b[buf].mermaid_changedtick = tick
 			end
-		elseif vim.b[buf].mermaid_changedtick ~= tick then
-			refresh(buf)
-			vim.b[buf].mermaid_changedtick = tick
-		end
-		-- Persistent marks also let the built-in gx discover URLs between redraws.
-		return false
-	end,
-})
+			return false
+		end,
+	})
+end
 
-local png_cache = {}
-local png_cache_order = {}
+api.nvim_create_autocmd("FileType", {
+	group = api.nvim_create_augroup("liu/mermaid", { clear = true }),
+	pattern = "markdown",
+	once = true,
+	callback = ensure_provider,
+})
+if vim.bo.filetype == "markdown" then
+	ensure_provider()
+end
+
+local png_cache, png_cache_order = {}, {}
 local MAX_CACHE_ENTRIES = 32
 local preview_group = api.nvim_create_augroup("liu/mermaid-preview", { clear = true })
-local active_preview
+local active_preview, active_job
 local request_seq = 0
 
 local function cache_put(key, data)
 	if not png_cache[key] then
 		png_cache_order[#png_cache_order + 1] = key
 		if #png_cache_order > MAX_CACHE_ENTRIES then
-			local oldest = table.remove(png_cache_order, 1)
-			png_cache[oldest] = nil
+			png_cache[table.remove(png_cache_order, 1)] = nil
 		end
 	end
 	png_cache[key] = data
 end
 
 local function png_dimensions(bytes)
-	if type(bytes) ~= "string" or #bytes < 24 then
-		return nil
-	end
-	if bytes:sub(1, 8) ~= "\137PNG\r\n\026\n" or bytes:sub(13, 16) ~= "IHDR" then
+	if type(bytes) ~= "string" or #bytes < 24 or bytes:sub(1, 8) ~= "\137PNG\r\n\026\n" or bytes:sub(13, 16) ~= "IHDR" then
 		return nil
 	end
 	local b1, b2, b3, b4, b5, b6, b7, b8 = bytes:byte(17, 24)
-	local width = ((b1 * 256 + b2) * 256 + b3) * 256 + b4
-	local height = ((b5 * 256 + b6) * 256 + b7) * 256 + b8
-	if width <= 0 or height <= 0 then
-		return nil
-	end
-	return width, height
+	local w = ((b1 * 256 + b2) * 256 + b3) * 256 + b4
+	local h = ((b5 * 256 + b6) * 256 + b7) * 256 + b8
+	return (w > 0 and h > 0) and w or nil, h
 end
 
 local function fit_cells(px_w, px_h, max_cols, max_rows)
-	-- Terminal cells are roughly twice as tall as they are wide.
-	local cell_aspect = 2.0
-	local target_ratio = (px_w / px_h) * cell_aspect
-	local natural_cols = math.ceil(px_w / 8)
-	local cols = math.min(max_cols, math.max(20, natural_cols))
+	local target_ratio = (px_w / px_h) * 2.0 -- terminal cells are ~2x taller than wide
+	local cols = math.min(max_cols, math.max(20, math.ceil(px_w / 8)))
 	local rows = math.max(1, math.floor(cols / target_ratio + 0.5))
 	if rows > max_rows then
 		rows = max_rows
@@ -149,12 +153,10 @@ local function show_preview(png_bytes)
 
 	local border = vim.o.winborder ~= "" and vim.o.winborder or "single"
 	local has_frame = border ~= "none" and border ~= "shadow"
-	local pad_w = has_frame and 2 or (border == "shadow" and 1 or 0)
-	local pad_h = has_frame and 2 or (border == "shadow" and 1 or 0)
-	local avail_cols = math.max(1, vim.o.columns - pad_w)
-	local avail_rows = math.max(1, vim.o.lines - vim.o.cmdheight - 2 - pad_h)
-	local max_cols = math.min(avail_cols, math.max(10, math.floor(vim.o.columns * 0.85) - pad_w))
-	local max_rows = math.min(avail_rows, math.max(5, math.floor((vim.o.lines - vim.o.cmdheight - 2) * 0.85) - pad_h))
+	local pad = has_frame and 2 or (border == "shadow" and 1 or 0)
+	local max_cols = math.min(math.max(1, vim.o.columns - pad), math.max(10, math.floor(vim.o.columns * 0.85) - pad))
+	local usable_lines = vim.o.lines - vim.o.cmdheight - 2
+	local max_rows = math.min(math.max(1, usable_lines - pad), math.max(5, math.floor(usable_lines * 0.85) - pad))
 	local cols, rows = fit_cells(px_w, px_h, max_cols, max_rows)
 
 	local buf = api.nvim_create_buf(false, true)
@@ -166,17 +168,15 @@ local function show_preview(png_bytes)
 		relative = "editor",
 		width = cols,
 		height = rows,
-		row = math.max(0, math.floor((vim.o.lines - rows - pad_h) / 2)),
-		col = math.max(0, math.floor((vim.o.columns - cols - pad_w) / 2)),
+		row = math.max(0, math.floor((vim.o.lines - rows - pad) / 2)),
+		col = math.max(0, math.floor((vim.o.columns - cols - pad) / 2)),
 		style = "minimal",
 		border = border,
 		zindex = 50,
 	}
 	if has_frame then
-		win_opts.title = " Mermaid "
-		win_opts.title_pos = "center"
-		win_opts.footer = " q / <Esc> close "
-		win_opts.footer_pos = "center"
+		win_opts.title, win_opts.title_pos = " Mermaid ", "center"
+		win_opts.footer, win_opts.footer_pos = " q / <Esc> close ", "center"
 	end
 
 	local ok_win, win = pcall(api.nvim_open_win, buf, true, win_opts)
@@ -189,12 +189,9 @@ local function show_preview(png_bytes)
 
 	vim.cmd("redraw")
 	local pos = vim.fn.screenpos(win, 1, 1)
-	local img_row = pos.row > 0 and pos.row or (win_opts.row + (has_frame and 2 or 1))
-	local img_col = pos.col > 0 and pos.col or (win_opts.col + (has_frame and 2 or 1))
-
 	local ok, img_id = pcall(vim.ui.img.set, png_bytes, {
-		row = img_row,
-		col = img_col,
+		row = pos.row > 0 and pos.row or (win_opts.row + (has_frame and 2 or 1)),
+		col = pos.col > 0 and pos.col or (win_opts.col + (has_frame and 2 or 1)),
 		width = cols,
 		height = rows,
 		zindex = 50,
@@ -208,7 +205,6 @@ local function show_preview(png_bytes)
 	end
 
 	active_preview = { win = win, buf = buf, img_id = img_id }
-
 	for _, lhs in ipairs({ "q", "<Esc>" }) do
 		vim.keymap.set("n", lhs, close_preview, { buf = buf, nowait = true, silent = true })
 	end
@@ -219,43 +215,34 @@ local function show_preview(png_bytes)
 		callback = function(ev)
 			if not active_preview then
 				api.nvim_clear_autocmds({ group = preview_group })
-				return
+			elseif
+				(ev.event == "WinClosed" and tonumber(ev.match) == active_preview.win)
+				or (ev.event == "BufLeave" and ev.buf == active_preview.buf)
+				or ev.event == "VimResized"
+			then
+				close_preview()
 			end
-			if ev.event == "WinClosed" and tonumber(ev.match) ~= active_preview.win then
-				return
-			end
-			if ev.event == "BufLeave" and ev.buf ~= active_preview.buf then
-				return
-			end
-			close_preview()
 		end,
 	})
 	return true
 end
 
-local function block_at_cursor(buf, row)
-	for _, block in ipairs(parse_blocks(buf)) do
-		if row >= block.start_row and row <= block.end_row then
-			return block
-		end
-	end
-end
-
-local active_job = nil
-
 local function preview_current()
 	if not vim.ui.img then
-		vim.notify("vim.ui.img is not available in this Neovim version", vim.log.levels.ERROR)
-		return
+		return vim.notify("vim.ui.img is not available in this Neovim version", vim.log.levels.ERROR)
 	end
-
 	local origin_win = api.nvim_get_current_win()
 	local buf = api.nvim_get_current_buf()
 	local row = api.nvim_win_get_cursor(origin_win)[1] - 1
-	local block = block_at_cursor(buf, row)
+	local block
+	for _, candidate in ipairs(parse_blocks(buf)) do
+		if row >= candidate.start_row and row <= candidate.end_row then
+			block = candidate
+			break
+		end
+	end
 	if not block then
-		vim.notify("Cursor is not inside a Mermaid code block", vim.log.levels.WARN)
-		return
+		return vim.notify("Cursor is not inside a Mermaid code block", vim.log.levels.WARN)
 	end
 
 	local theme = vim.o.background == "light" and "default" or "dark"
@@ -266,16 +253,11 @@ local function preview_current()
 		pcall(active_job.kill, active_job, 15)
 		active_job = nil
 	end
-
-	local cached = png_cache[cache_key]
-	if cached then
-		show_preview(cached)
-		return
+	if png_cache[cache_key] then
+		return show_preview(png_cache[cache_key])
 	end
-
 	if vim.fn.executable("selkie") ~= 1 then
-		vim.notify("selkie not found in PATH", vim.log.levels.ERROR)
-		return
+		return vim.notify("selkie not found in PATH", vim.log.levels.ERROR)
 	end
 
 	active_job = vim.system(
@@ -292,8 +274,7 @@ local function preview_current()
 			if obj.code ~= 0 then
 				local msg = (obj.stderr and obj.stderr ~= "") and vim.trim(obj.stderr)
 					or ("selkie exited with code " .. tostring(obj.code))
-				vim.notify("Mermaid preview failed: " .. msg, vim.log.levels.ERROR)
-				return
+				return vim.notify("Mermaid preview failed: " .. msg, vim.log.levels.ERROR)
 			end
 			if show_preview(obj.stdout) then
 				cache_put(cache_key, obj.stdout)

@@ -1,13 +1,12 @@
 -- quickfixtextfunc.lua - Unified quickfix/loclist formatter and highlighter
--- 1. Single-source formatting & highlighting: builds display text and exact byte
---    highlight spans in one pass, cached by (id, changedtick) for O(1) redraws.
--- 2. Layout & path ergonomics: UTF-8 display-width alignment (keeping hash:/STAGE:
---    prefixes on truncation), directory dimming, consecutive same-file dimming,
+-- 1. Single-source formatting & highlighting cached by (id, changedtick) for O(1) redraws.
+-- 2. UTF-8 display-width alignment, directory dimming, consecutive same-file dimming,
 --    position-less `│` separator, and severity badges (E/W/I/N/H).
 -- 3. Pluggable renderers (first match wins): fugitive_status, fugitive_log,
 --    fugitive_difftool, lsp, default.
 
 local api, fn = vim.api, vim.fn
+local HOME = vim.env.HOME
 
 local STAGE_LABELS = { ["0"] = "INDEX", ["1"] = "BASE", ["2"] = "TARGET", ["3"] = "MERGE" }
 local STATUS_HL = {
@@ -31,12 +30,9 @@ local SEP = "│"
 local BASE_PRIO = vim.hl.priorities.syntax + 5
 local DETAIL_PRIO = vim.hl.priorities.syntax + 10
 
--- Helpers --------------------------------------------------------------------
-
 local function shorten_home(path)
-	local home = vim.env.HOME
-	if home and home ~= "" and vim.startswith(path, home) then
-		return "~" .. path:sub(#home + 1)
+	if HOME and HOME ~= "" and vim.startswith(path, HOME) then
+		return "~" .. path:sub(#HOME + 1)
 	end
 	return path
 end
@@ -60,36 +56,33 @@ local function extract_peer(item, ctx_item)
 end
 
 local function parse_fugitive_prefix(module, bufname)
-	-- Difftool range labels can disagree with the resolved buffer name.
-	local target, target_path = bufname:match("^fugitive://.*//(%x+)/(.+)$")
-	if target and (#target == 40 or #target == 64) then
-		local q = target:sub(1, 7)
-		return { qualifier = q, qualifier_hl = "Number", path = target_path, full = q .. ":" .. target_path }
-	end
-
-	local stage, stage_path = bufname:match("^fugitive://.*//([0-3])/(.+)$")
-	if stage and STAGE_LABELS[stage] then
-		local q = STAGE_LABELS[stage]
-		return { qualifier = q, qualifier_hl = "Title", path = stage_path, full = q .. ":" .. stage_path }
-	end
-
-	local commit = bufname:match("^fugitive://.*//(%x+)$")
-	if commit and (#commit == 40 or #commit == 64) then
-		local reflog = module:match("^([^%s:]+@{%d+})$")
-		if reflog then
-			return { qualifier = reflog, qualifier_hl = "Title", full = reflog }
+	if vim.startswith(bufname, "fugitive://") then
+		local target, target_path = bufname:match("^fugitive://.*//(%x+)/(.+)$")
+		if target and (#target == 40 or #target == 64) then
+			local q = target:sub(1, 7)
+			return { qualifier = q, qualifier_hl = "Number", path = target_path, full = q .. ":" .. target_path }
 		end
-		local mod_hash = module:match("^(%x+)$")
-		local q = (mod_hash and #mod_hash ~= 40 and #mod_hash ~= 64) and mod_hash or commit:sub(1, 7)
-		return { qualifier = q, qualifier_hl = "Number", full = q }
+		local stage, stage_path = bufname:match("^fugitive://.*//([0-3])/(.+)$")
+		if stage and STAGE_LABELS[stage] then
+			local q = STAGE_LABELS[stage]
+			return { qualifier = q, qualifier_hl = "Title", path = stage_path, full = q .. ":" .. stage_path }
+		end
+		local commit = bufname:match("^fugitive://.*//(%x+)$")
+		if commit and (#commit == 40 or #commit == 64) then
+			local reflog = module:match("^([^%s:]+@{%d+})$")
+			if reflog then
+				return { qualifier = reflog, qualifier_hl = "Title", full = reflog }
+			end
+			local mod_hash = module:match("^(%x+)$")
+			local q = (mod_hash and #mod_hash ~= 40 and #mod_hash ~= 64) and mod_hash or commit:sub(1, 7)
+			return { qualifier = q, qualifier_hl = "Number", full = q }
+		end
 	end
-
 	local hash, ancestry, path = module:match("^(%x+)([~^%d]*):(.*)$")
 	if hash then
 		local q = hash:sub(1, 7) .. ancestry
 		return { qualifier = q, qualifier_hl = "Number", path = path, full = q .. ":" .. path }
 	end
-
 	local mod_stage, mod_path = module:match("^:([0-3]):(.+)$")
 	if mod_stage and STAGE_LABELS[mod_stage] then
 		local q = STAGE_LABELS[mod_stage]
@@ -126,7 +119,6 @@ local function highlight_col_range(span, item, text, base_col, trimmed_lead)
 	if col <= 0 or end_col <= col or ((item.end_lnum or 0) > 0 and item.end_lnum ~= item.lnum) then
 		return
 	end
-	-- Neovim qf col/end_col are 1-indexed [col, end_col) byte offsets in the raw line.
 	local s, e = (col - 1) - trimmed_lead, (end_col - 1) - trimmed_lead
 	if s >= 0 and e > s and e <= #text then
 		span(base_col + s, base_col + e, "PmenuMatch")
@@ -143,11 +135,12 @@ local function highlight_git_refs(span, msg, base_col, min_paren_pos)
 	while pos <= #inner do
 		local sep_s, sep_e = inner:find(", ", pos, true)
 		local tok = inner:sub(pos, sep_s and (sep_s - 1) or #inner)
-		local valid = tok == "HEAD"
-			or tok:match("^HEAD %-> [^%s,()]+$")
-			or tok:match("^tag: [^%s,()]+$")
-			or (not tok:match("^#?%d+$") and tok:match("^[^%s,:()]+$"))
-		if not valid then
+		if
+			tok ~= "HEAD"
+			and not tok:match("^HEAD %-> [^%s,()]+$")
+			and not tok:match("^tag: [^%s,()]+$")
+			and (tok:match("^#?%d+$") or not tok:match("^[^%s,:()]+$"))
+		then
 			return
 		end
 		tokens[#tokens + 1] = { pos = pos, tok = tok, sep_s = sep_s }
@@ -210,7 +203,6 @@ local function highlight_log_text(span, body, base_col, author_width)
 			end
 		end
 	end
-
 	highlight_git_refs(span, msg, base_col, subject_start)
 end
 
@@ -219,12 +211,10 @@ local function highlight_diffstat_text(span, body, base_col)
 	if plus then
 		span(base_col, base_col + #plus, "Added")
 		local m = base_col + #plus + #gap
-		span(m, m + #minus, "Removed")
-		return
+		return span(m, m + #minus, "Removed")
 	end
 	if body == "Binary file" or body:match("^Bin %d+ %-> ") then
-		span(base_col, base_col + #body, "Comment")
-		return
+		return span(base_col, base_col + #body, "Comment")
 	end
 	local num, ngap, graph = body:match("^(%d+)(%s+)([+-]+)$")
 	if num then
@@ -244,10 +234,8 @@ end
 -- Pluggable renderers (first match wins) -------------------------------------
 
 local function resolve_fugitive_prefix(item, raw_fname)
-	if #item.module > 0 then
+	if #item.module > 0 or vim.startswith(raw_fname, "fugitive://") then
 		return parse_fugitive_prefix(item.module, raw_fname)
-	elseif vim.startswith(raw_fname, "fugitive://") then
-		return parse_fugitive_prefix("", raw_fname)
 	end
 end
 
@@ -354,7 +342,19 @@ local renderers = {
 	},
 }
 
-local function analyze_list(qf)
+local function get_bufname(cache, bufnr)
+	if bufnr <= 0 then
+		return ""
+	end
+	local name = cache[bufnr]
+	if name == nil then
+		name = fn.bufname(bufnr)
+		cache[bufnr] = name
+	end
+	return name
+end
+
+local function analyze_list(qf, bufnames)
 	local ctx_items = type(qf.context) == "table" and type(qf.context.items) == "table" and qf.context.items or nil
 	local scan = {
 		title = type(qf.title) == "string" and qf.title or "",
@@ -379,8 +379,7 @@ local function analyze_list(qf)
 			if text ~= "" then
 				scan.has_text = true
 			end
-
-			local bufname = item.bufnr > 0 and fn.bufname(item.bufnr) or ""
+			local bufname = get_bufname(bufnames, item.bufnr)
 			local is_fug_buf = vim.startswith(bufname, "fugitive://")
 			if is_fug_buf or extract_peer(item, ctx_items and ctx_items[i]) then
 				scan.has_fugitive = true
@@ -415,8 +414,7 @@ local function emit_path(emit, path, dim_all)
 	if path == "" then
 		return
 	elseif dim_all then
-		emit(path, "NonText")
-		return
+		return emit(path, "NonText")
 	end
 	local dir, base = path:match("^(.*/)([^/]+)$")
 	if dir and base then
@@ -451,7 +449,6 @@ local function emit_prefix(emit, prefix, limit, dim_repeated)
 		return
 	end
 
-	-- Keep commit/stage qualifier visible when truncating long qualified paths.
 	local qual_w = prefix.qualifier and api.nvim_strwidth(prefix.qualifier) or 0
 	if prefix.qualifier and prefix.path and limit > qual_w + 4 then
 		emit(prefix.qualifier, qual_hl)
@@ -462,16 +459,16 @@ local function emit_prefix(emit, prefix, limit, dim_repeated)
 	end
 end
 
-local function resolve_prefixes(item, meta)
+local function resolve_prefixes(item, meta, bufnames)
 	if item.valid ~= 1 then
 		return nil, nil
 	end
-	local raw = item.bufnr > 0 and fn.bufname(item.bufnr) or ""
+	local raw = get_bufname(bufnames, item.bufnr)
 	local mod = meta.renderer.resolve_prefix and meta.renderer.resolve_prefix(item, raw, meta.state) or nil
 	if not mod and #item.module > 0 then
 		mod = { path = item.module, full = item.module }
 	end
-	local fname = nil
+	local fname
 	if item.bufnr > 0 then
 		local display = raw == "" and "[No Name]" or shorten_home(raw)
 		fname = { path = display, full = display }
@@ -479,14 +476,14 @@ local function resolve_prefixes(item, meta)
 	return mod, fname
 end
 
-local function render_range(items, start_idx, end_idx, meta)
+local function render_range(items, start_idx, end_idx, meta, bufnames)
 	local mods, fnames = {}, {}
 	local mod_max, fname_max, lnum_max, col_max = 0, 0, 1, 1
 	for i = start_idx, end_idx do
 		local item = items[i]
 		lnum_max = math.max(lnum_max, #tostring(item.lnum))
 		col_max = math.max(col_max, #tostring(item.col))
-		local m, f = resolve_prefixes(item, meta)
+		local m, f = resolve_prefixes(item, meta, bufnames)
 		if m then
 			mods[i], mod_max = m, math.max(mod_max, api.nvim_strwidth(m.full))
 		end
@@ -497,7 +494,7 @@ local function render_range(items, start_idx, end_idx, meta)
 
 	local show_mod, show_fname = next(mods) ~= nil, next(fnames) ~= nil
 	local max_w = show_mod and mod_max or fname_max
-	local limit = nil
+	local limit
 	if show_mod or show_fname then
 		limit = math.min(math.max(20, math.floor(vim.o.columns * 0.3)), max_w)
 		if limit > 31 then
@@ -506,10 +503,9 @@ local function render_range(items, start_idx, end_idx, meta)
 	end
 	local pos_fmt = " |%" .. lnum_max .. "d:%-" .. col_max .. "d|"
 
-	-- Seed consecutive-file tracking from the item preceding this chunk.
-	local prev_bufnr, prev_full = nil, nil
+	local prev_bufnr, prev_full
 	if start_idx > 1 and items[start_idx - 1] and items[start_idx - 1].valid == 1 then
-		local pm, pf = resolve_prefixes(items[start_idx - 1], meta)
+		local pm, pf = resolve_prefixes(items[start_idx - 1], meta, bufnames)
 		local pp = (show_mod and pm) or pf
 		if pp and pp.full ~= "" then
 			prev_bufnr, prev_full = items[start_idx - 1].bufnr, pp.full
@@ -558,9 +554,7 @@ local function render_range(items, start_idx, end_idx, meta)
 					emit(" ")
 					emit(SEP, "Delimiter")
 				else
-					local lnum = item.lnum > 99999 and -1 or item.lnum
-					local col_n = item.col > 999 and -1 or item.col
-					emit(pos_fmt:format(lnum, col_n))
+					emit(pos_fmt:format(item.lnum > 99999 and -1 or item.lnum, item.col > 999 and -1 or item.col))
 				end
 				if qtype ~= "" then
 					emit(" ")
@@ -579,7 +573,9 @@ local function render_range(items, start_idx, end_idx, meta)
 	return lines, spans_by_idx
 end
 
-local rendered = {}
+local rendered, win_state = {}, {}
+local hl_ns = api.nvim_create_namespace("liu/quickfixtextfunc")
+local provider_registered = false
 
 local function store_rendered(key, id, changedtick, start_idx, lines, spans)
 	local entry = rendered[key]
@@ -601,71 +597,89 @@ local function get_list(is_loclist, win, what)
 	return is_loclist and fn.getloclist(win, what) or fn.getqflist(what)
 end
 
+local function ensure_provider()
+	if provider_registered then
+		return
+	end
+	provider_registered = true
+	api.nvim_set_decoration_provider(hl_ns, {
+		on_start = function()
+			win_state = {}
+		end,
+		on_win = function(_, win, buf)
+			if vim.bo[buf].buftype ~= "quickfix" then
+				return false
+			end
+			local wininfo = fn.getwininfo(win)[1]
+			local is_loclist = wininfo ~= nil and wininfo.loclist == 1
+			local probe = get_list(is_loclist, win, { id = 0, changedtick = 1, quickfixtextfunc = 1 })
+			if not probe or not probe.id or probe.id == 0 or (probe.quickfixtextfunc ~= nil and probe.quickfixtextfunc ~= "") then
+				return false
+			end
+
+			local key = is_loclist and win or 0
+			local entry = rendered[key]
+			if not entry or entry.id ~= probe.id or entry.changedtick ~= probe.changedtick then
+				local qf = get_list(is_loclist, win, { id = probe.id, changedtick = 1, title = 1, context = 1, items = 1 })
+				local items = qf.items or {}
+				if #items == 0 then
+					store_rendered(key, qf.id, qf.changedtick or 0, 1, {}, {})
+					return false
+				end
+				local bufnames = {}
+				local lines, spans = render_range(items, 1, #items, analyze_list(qf, bufnames), bufnames)
+				entry = store_rendered(key, qf.id, qf.changedtick or 0, 1, lines, spans)
+			end
+			win_state[win] = entry
+		end,
+		on_line = function(_, win, buf, row)
+			local entry = win_state[win]
+			local idx = row + 1
+			local spans = entry and entry.spans[idx]
+			if not spans then
+				return
+			end
+			local actual = api.nvim_buf_get_lines(buf, row, row + 1, false)[1]
+			if not actual or entry.lines[idx] ~= actual then
+				return
+			end
+			for _, s in ipairs(spans) do
+				api.nvim_buf_set_extmark(buf, hl_ns, row, s[1], {
+					end_col = s[2],
+					hl_group = s[3],
+					priority = s[4],
+					ephemeral = true,
+				})
+			end
+		end,
+	})
+end
+
 -- :h quickfix-window-function
 function quickfixTextFunc(info)
+	ensure_provider()
 	local is_loclist = info.quickfix == 0
 	local qf = get_list(is_loclist, info.winid, { id = info.id, changedtick = 1, title = 1, context = 1, items = 1 })
-	local meta = analyze_list(qf)
-	local lines, spans = render_range(qf.items or {}, info.start_idx, info.end_idx, meta)
+	local bufnames = {}
+	local lines, spans = render_range(qf.items or {}, info.start_idx, info.end_idx, analyze_list(qf, bufnames), bufnames)
 	if qf.id and qf.id > 0 then
-		local key = is_loclist and info.winid or 0
-		store_rendered(key, qf.id, qf.changedtick or 0, info.start_idx, lines, spans)
+		store_rendered(is_loclist and info.winid or 0, qf.id, qf.changedtick or 0, info.start_idx, lines, spans)
 	end
 	return lines
 end
 
-local hl_ns = api.nvim_create_namespace("liu.quickfixtextfunc")
-local win_state = {}
-
-api.nvim_set_decoration_provider(hl_ns, {
-	on_start = function()
-		win_state = {}
-	end,
-	on_win = function(_, win, buf)
-		if vim.bo[buf].buftype ~= "quickfix" then
-			return false
-		end
-		local wininfo = fn.getwininfo(win)[1]
-		local is_loclist = wininfo ~= nil and wininfo.loclist == 1
-		local probe = get_list(is_loclist, win, { id = 0, changedtick = 1, quickfixtextfunc = 1 })
-		if not probe or not probe.id or probe.id == 0 or (probe.quickfixtextfunc ~= nil and probe.quickfixtextfunc ~= "") then
-			return false
-		end
-
-		local key = is_loclist and win or 0
-		local entry = rendered[key]
-		if not entry or entry.id ~= probe.id or entry.changedtick ~= probe.changedtick then
-			local qf = get_list(is_loclist, win, { id = probe.id, changedtick = 1, title = 1, context = 1, items = 1 })
-			local items = qf.items or {}
-			if #items == 0 then
-				store_rendered(key, qf.id, qf.changedtick or 0, 1, {}, {})
-				return false
-			end
-			local lines, spans = render_range(items, 1, #items, analyze_list(qf))
-			entry = store_rendered(key, qf.id, qf.changedtick or 0, 1, lines, spans)
-		end
-		win_state[win] = entry
-	end,
-	on_line = function(_, win, buf, row)
-		local entry = win_state[win]
-		local idx = row + 1
-		local spans = entry and entry.spans[idx]
-		if not spans then
-			return
-		end
-		local actual = api.nvim_buf_get_lines(buf, row, row + 1, false)[1]
-		if not actual or entry.lines[idx] ~= actual then
-			return
-		end
-		for _, s in ipairs(spans) do
-			api.nvim_buf_set_extmark(buf, hl_ns, row, s[1], {
-				end_col = s[2],
-				hl_group = s[3],
-				priority = s[4],
-				ephemeral = true,
-			})
-		end
-	end,
+-- Register provider lazily on first qf window (or immediately if reloading while qf is open).
+api.nvim_create_autocmd("FileType", {
+	group = api.nvim_create_augroup("liu/quickfixtextfunc", { clear = true }),
+	pattern = "qf",
+	once = true,
+	callback = ensure_provider,
 })
+for _, w in ipairs(api.nvim_list_wins()) do
+	if vim.bo[api.nvim_win_get_buf(w)].buftype == "quickfix" then
+		ensure_provider()
+		break
+	end
+end
 
 vim.o.quickfixtextfunc = quickfixTextFunc
