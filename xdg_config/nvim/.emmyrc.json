@@ -4,8 +4,8 @@
     "library": [
       "$VIMRUNTIME/lua",
       "$XDG_CONFIG_HOME/nvim/lua",
-      "$XDG_DATA_HOME/nvim/lazy/nvim-dap/lua",
-      "$XDG_DATA_HOME/nvim/lazy/nvim-lspconfig/lua"
+      "$XDG_DATA_HOME/nvim/site/pack/core/opt/nvim-dap/lua",
+      "$XDG_DATA_HOME/nvim/site/pack/core/opt/nvim-lspconfig/lua"
     ]
   }
 }

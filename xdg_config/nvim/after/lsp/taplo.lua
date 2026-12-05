@@ -1,4 +1,5 @@
 -- https://github.com/neovim/nvim-lspconfig/blob/master/doc/configs.md#taplo
+---@type vim.lsp.Config
 return {
 	settings = {
 		-- Use the defaults that the VSCode extension uses:

@@ -10,6 +10,7 @@ local function start_jsonls(dispatchers, config)
 	return vim.lsp.rpc.start({ cmd, "--stdio" }, dispatchers)
 end
 
+---@type vim.lsp.Config
 return {
 	-- Keep upstream's launcher unless the standalone installation needs support.
 	cmd = vim.fn.executable(fallback) == 1 and start_jsonls or nil,
