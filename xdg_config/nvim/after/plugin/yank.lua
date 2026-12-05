@@ -1,7 +1,3 @@
-if false then
-	return
-end
-
 local augroups = {}
 
 -- :h yankring
@@ -28,16 +24,16 @@ augroups.yankring = {
 
 augroups.keep_pos_yankpost = {
 	save_cursor_position = {
-		event = { "VimEnter", "CursorMoved" },
+		event = { "VimEnter", "WinEnter", "CursorMoved" },
 		callback = function()
-			vim.b.cursor_pos = vim.fn.getpos(".")
+			vim.w.cursor_pos = vim.fn.getpos(".")
 		end,
 	},
 	yank_restore_cursor = {
 		event = "TextYankPost",
 		callback = function()
-			if vim.v.event.operator == "y" and vim.b.cursor_pos then
-				vim.fn.setpos(".", vim.b.cursor_pos)
+			if vim.v.event.operator == "y" and vim.w.cursor_pos then
+				vim.fn.setpos(".", vim.w.cursor_pos)
 			end
 		end,
 	},
