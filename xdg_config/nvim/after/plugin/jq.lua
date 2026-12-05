@@ -5,6 +5,10 @@ local function run_jq(args)
 		return
 	end
 	local buf = vim.api.nvim_get_current_buf()
+	if not vim.bo[buf].modifiable then
+		vim.notify("jq: buffer is not modifiable", vim.log.levels.ERROR)
+		return
+	end
 	local input = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
 	local res = vim.system(vim.list_extend({ "jq" }, args), { stdin = input }):wait()
 	if res.code ~= 0 then
@@ -31,6 +35,7 @@ vim.api.nvim_create_user_command("FormatJsonText", function(opts)
 	if opts.bang then
 		args[#args + 1] = "-c"
 	end
+	args[#args + 1] = "--"
 	args[#args + 1] = opts.args ~= "" and opts.args or "."
 	run_jq(args)
-end, { bang = true, nargs = "?" })
+end, { bang = true, nargs = "*" })
