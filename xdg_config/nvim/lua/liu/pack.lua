@@ -372,17 +372,18 @@ vim.pack.add({
 	"https://github.com/tpope/vim-rhubarb",
 	"https://github.com/shumphrey/fugitive-gitlab.vim",
 })
-vim.keymap.set("n", "g<space>", function()
-	for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-		local buf = vim.api.nvim_win_get_buf(win)
-		if vim.b[buf].fugitive_type == "index" then
-			vim.api.nvim_buf_delete(buf, { force = true })
-			return
-		end
-	end
-	vim.cmd.G({ mods = { keepalt = true } })
-end, { silent = true, desc = "Toggle fugitive summary" })
 vim.cmd([[
+function! LiuFugitiveToggle() abort
+  for win in gettabinfo(tabpagenr())[0].windows
+    let buf = winbufnr(win)
+    if getbufvar(buf, 'fugitive_type', '') ==# 'index'
+      execute 'bwipeout! ' . buf
+      return
+    endif
+  endfor
+  keepalt Git
+endfunction
+nnoremap <silent> g<Space> <Cmd>call LiuFugitiveToggle()<CR>
 augroup liu.fug
   autocmd!
   autocmd FileType fugitive nmap <silent><buffer><nowait> gq :<C-U>execute winnr('$') != 1 ? 'quit' : tabpagenr('$') != 1 ? 'bprevious' : 'bdelete'<CR>
