@@ -1,0 +1,330 @@
+"""Executable lint and contract tests for agent instructions, skills, prompts, and Pi extensions."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+AGENTS_MD = ROOT / "xdg_config/agents/AGENTS.md"
+SKILLS_DIR = ROOT / "xdg_config/agents/skills"
+PROMPTS_DIR = ROOT / "xdg_config/pi/agent/prompts"
+EXTENSIONS_DIR = ROOT / "xdg_config/pi/agent/extensions"
+AGYPROMPTS = ROOT / "xdg_config/bin/agyprompts"
+ZSHRC = ROOT / "xdg_config/zsh/.zshrc"
+
+VALID_KINDS = {"strategy", "tactic", "practice"}
+VALID_EXPOSURES = {"direct", "deferred", "model-only"}
+BANNED_SLOGANS = ("keep it concise", "reason from first principles")
+
+
+def parse_frontmatter(text: str) -> tuple[dict[str, object], str]:
+    """Parse flat YAML frontmatter with optional 2-space nested mapping (e.g. metadata)."""
+    opening, sep, rest = text.partition("\n")
+    frontmatter, closing, body = rest.partition("\n---\n")
+    if opening != "---" or not sep or not closing:
+        raise ValueError("missing frontmatter delimiters")
+
+    fields: dict[str, object] = {}
+    nested_key: str | None = None
+    for raw in frontmatter.splitlines():
+        if not raw.strip():
+            continue
+        if raw.startswith("  "):
+            if nested_key is None:
+                raise ValueError(f"unexpected indented frontmatter line: {raw}")
+            sub_k, sub_sep, sub_v = raw.strip().partition(": ")
+            if not sub_sep or not sub_v.strip():
+                raise ValueError(f"invalid nested frontmatter line: {raw}")
+            nested = fields[nested_key]
+            assert isinstance(nested, dict)
+            if sub_k in nested:
+                raise ValueError(f"duplicate nested key: {nested_key}.{sub_k}")
+            nested[sub_k] = sub_v.strip()
+            continue
+
+        nested_key = None
+        if raw.endswith(":"):
+            key = raw[:-1].strip()
+            if not key or key in fields:
+                raise ValueError(f"invalid or duplicate mapping key: {raw}")
+            fields[key] = {}
+            nested_key = key
+            continue
+
+        key, colon, value = raw.partition(": ")
+        if not colon or key in fields or not value.strip():
+            raise ValueError(f"invalid or duplicate frontmatter field: {raw}")
+        if value.strip() in {"|", ">", "|-", ">-", "|+", ">+"}:
+            raise ValueError(f"multiline YAML block scalar is disallowed: {raw}")
+        fields[key] = value.strip()
+
+    return fields, body.strip()
+
+
+def names_skill(description: str, name: str) -> bool:
+    identifier = re.escape(name)
+    if "-" in name:
+        return bool(re.search(rf"\b{identifier}\b", description))
+    # A single-word identifier can also be ordinary English in a trigger.
+    return bool(re.search(rf"`{identifier}`|\${identifier}\b|\b{identifier} skill\b|\bskills/{identifier}\b", description, re.I))
+
+
+class AgentsLayoutTests(unittest.TestCase):
+    def test_root_agents_line_budget_and_wiring(self) -> None:
+        self.assertTrue(AGENTS_MD.is_file(), "xdg_config/agents/AGENTS.md must exist")
+        lines = AGENTS_MD.read_text(encoding="utf-8").splitlines()
+        self.assertLessEqual(len(lines), 40, f"AGENTS.md exceeds 40-line budget ({len(lines)} lines)")
+        self.assertGreater(len(lines), 0)
+        zshrc = ZSHRC.read_text(encoding="utf-8")
+        self.assertIn("$XDG_CONFIG_HOME/agents/AGENTS.md", zshrc)
+
+
+class SkillContractTests(unittest.TestCase):
+    def test_routing_references_distinguish_names_from_prose(self) -> None:
+        self.assertFalse(names_skill("Use when testing the model", "testing"))
+        for reference in ("the testing skill", "`testing`", "$testing", "skills/testing/SKILL.md"):
+            with self.subTest(reference=reference):
+                self.assertTrue(names_skill(reference, "testing"))
+        self.assertTrue(names_skill("hand off to code-review", "code-review"))
+
+    def test_all_present_skills_obey_spec_and_density_rules(self) -> None:
+        if not SKILLS_DIR.is_dir():
+            return
+        skill_dirs = sorted(p for p in SKILLS_DIR.iterdir() if p.is_dir())
+        all_names = [d.name for d in skill_dirs]
+
+        for skill_dir in skill_dirs:
+            with self.subTest(skill=skill_dir.name):
+                skill_file = skill_dir / "SKILL.md"
+                self.assertTrue(skill_file.is_file(), f"missing SKILL.md in {skill_dir}")
+                raw = skill_file.read_text(encoding="utf-8")
+                lines = raw.splitlines()
+                fields, body = parse_frontmatter(raw)
+
+                name = fields.get("name")
+                self.assertEqual(name, skill_dir.name)
+                assert isinstance(name, str)
+                self.assertRegex(name, r"^[a-z0-9]+(-[a-z0-9]+)*$")
+                self.assertLessEqual(len(name), 64)
+
+                desc = fields.get("description")
+                self.assertIsInstance(desc, str)
+                assert isinstance(desc, str)
+                self.assertLessEqual(len(desc), 1024)
+                self.assertIn("Use when ", desc)
+                self.assertIn("rather than ", desc)
+                for other in all_names:
+                    if other != name:
+                        self.assertFalse(
+                            names_skill(desc, other),
+                            f"{name} description must not name sibling skill {other!r}",
+                        )
+
+                metadata = fields.get("metadata")
+                self.assertIsInstance(metadata, dict)
+                assert isinstance(metadata, dict)
+                self.assertIn(metadata.get("kind"), VALID_KINDS)
+
+                self.assertGreaterEqual(len(lines), 25, f"{name} below 25-line budget")
+                self.assertLessEqual(len(lines), 60, f"{name} exceeds 60-line budget")
+
+                self.assertNotRegex(body, r"(?m)^---\s*$", f"{name} contains decorative horizontal rule")
+                self.assertNotRegex(body, r"(?m)^##\s+References\b", f"{name} must use single-line References: footer")
+
+                body_lines = body.splitlines()
+                ref_indices = [i for i, l in enumerate(body_lines) if l.startswith("References:")]
+                if ref_indices:
+                    self.assertEqual(ref_indices, [len(body_lines) - 1], f"{name} References: must be final line")
+                    body_without_ref = "\n".join(body_lines[:-1])
+                else:
+                    body_without_ref = body
+
+                word_count = len(body_without_ref.split())
+                self.assertGreaterEqual(word_count, 300, f"{name} below 300-word body budget ({word_count})")
+                self.assertLessEqual(word_count, 800, f"{name} exceeds 800-word body budget ({word_count})")
+
+                for rel_target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", body):
+                    if re.match(r"^[a-z]+://", rel_target) or rel_target.startswith("#"):
+                        continue
+                    target_path = (skill_dir / rel_target.split("#", 1)[0]).resolve()
+                    self.assertTrue(target_path.exists(), f"{name} broken relative link: {rel_target}")
+
+
+class PromptContractTests(unittest.TestCase):
+    def assert_prompt_sections(self, body: str) -> None:
+        sections = re.split(r"^(Strategy:$|Output:$|Boundary: |Continuation: )", body, flags=re.M)
+        self.assertEqual(sections[1::2], ["Strategy:", "Output:", "Boundary: ", "Continuation: "])
+        self.assertTrue(all(part.strip() for part in sections[::2]), "empty prompt section")
+        boundary = sections[sections.index("Boundary: ") + 1].rstrip()
+        self.assertRegex(boundary, r"^\S[^\n]*$", "Boundary must fit on its labeled line")
+
+    def test_rejects_incomplete_or_misordered_task_rules(self) -> None:
+        prefix = "Review: target\n\nStrategy:\n- Inspect.\n\nOutput:\n- Findings.\n\n"
+        for ending in (
+            "Boundary: Read only.",
+            "Continuation: Stop.\nBoundary: Read only.",
+            "Boundary: Read only.\nSecond line.\nContinuation: Stop.",
+            "Boundary: Read only.\nContinuation: ",
+            "Boundary: Read only.\nContinuation: Stop.\nContinuation: Proceed.",
+        ):
+            with self.subTest(ending=ending), self.assertRaises(AssertionError):
+                self.assert_prompt_sections(prefix + ending)
+
+    def test_no_readme_in_prompts_dir(self) -> None:
+        self.assertFalse((PROMPTS_DIR / "README.md").exists(), "prompts/README.md would register as /README")
+
+    def test_registered_prompts_structure_and_agyprompts_sync(self) -> None:
+        templates = sorted(PROMPTS_DIR.glob("*.md"))
+        self.assertTrue(templates, "expected at least one prompt template")
+        prompt_names = {p.stem for p in templates}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp)
+            unrelated = dst / "custom-local"
+            unrelated.mkdir()
+            (unrelated / "SKILL.md").write_text("unrelated\n", encoding="utf-8")
+
+            stale = dst / "obsolete"
+            stale.mkdir()
+            (stale / "SKILL.md").write_text(
+                "---\nname: obsolete\ndescription: old\n---\n\n<!-- synced-from: pi/agent/prompts/obsolete.md -->\n\nold\n",
+                encoding="utf-8",
+            )
+
+            dry = subprocess.run(
+                [str(AGYPROMPTS), "--src", str(PROMPTS_DIR), "--dst", str(dst), "--dry-run"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertIn("[dry-run] synced:", dry.stdout)
+            self.assertIn("[dry-run] removed: obsolete", dry.stdout)
+            self.assertTrue(stale.exists(), "--dry-run must not mutate destination")
+
+            res = subprocess.run(
+                [str(AGYPROMPTS), "--src", str(PROMPTS_DIR), "--dst", str(dst)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertIn("removed: obsolete", res.stdout)
+            self.assertFalse(stale.exists(), "stale managed skill must be removed")
+            self.assertEqual((unrelated / "SKILL.md").read_text(encoding="utf-8"), "unrelated\n")
+
+            second = subprocess.run(
+                [str(AGYPROMPTS), "--src", str(PROMPTS_DIR), "--dst", str(dst)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(second.stdout.strip(), "up to date")
+
+            for template in templates:
+                with self.subTest(template=template.name):
+                    name = template.stem
+                    self.assertRegex(name, r"^[a-z]+$")
+                    fields, body = parse_frontmatter(template.read_text(encoding="utf-8"))
+                    self.assertEqual(set(fields.keys()), {"description", "argument-hint"})
+                    self.assertRegex(str(fields["argument-hint"]), r'^"\[.+\]"$')
+                    self.assertRegex(
+                        body.splitlines()[0],
+                        rf"^{name.capitalize()}(?: [^:]+)?: \$\{{@:-[^}}]+\}}$",
+                    )
+
+                    self.assert_prompt_sections(body)
+
+                    lower_body = body.lower()
+                    for slogan in BANNED_SLOGANS:
+                        self.assertNotIn(slogan, lower_body)
+                    for other in prompt_names:
+                        self.assertNotRegex(
+                            body,
+                            rf"(?<![\w/])/{re.escape(other)}\b",
+                            f"{name}.md must not hardcode /{other}",
+                        )
+
+                    rendered_meta, rendered_body = parse_frontmatter(
+                        (dst / name / "SKILL.md").read_text(encoding="utf-8")
+                    )
+                    self.assertEqual(
+                        rendered_meta,
+                        {
+                            "name": name,
+                            "description": fields["description"],
+                            "disable-model-invocation": "true",
+                        },
+                    )
+                    self.assertIn(f"<!-- synced-from: pi/agent/prompts/{name}.md -->", rendered_body)
+                    self.assertNotIn("${@:-", rendered_body)
+                    # Conversion expands the target in the opening line. All task rules must survive verbatim.
+                    self.assertTrue(rendered_body.endswith("\n" + body.split("\n", 1)[1]))
+
+    def test_agyprompts_missing_src_fails_without_creating_dst(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            missing_src = Path(tmp) / "does-not-exist"
+            dst = Path(tmp) / "out"
+            res = subprocess.run(
+                [str(AGYPROMPTS), "--src", str(missing_src), "--dst", str(dst)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertFalse(dst.exists())
+
+
+class ExtensionContractTests(unittest.TestCase):
+    def test_extension_packages_are_consistent_and_tool_metadata_is_valid(self) -> None:
+        packages = sorted(p for p in EXTENSIONS_DIR.iterdir() if p.is_dir() and (p / "package.json").is_file())
+        self.assertTrue(packages)
+
+        pinned_pi_versions: dict[str, set[str]] = {}
+        for ext_dir in packages:
+            with self.subTest(extension=ext_dir.name):
+                pkg = json.loads((ext_dir / "package.json").read_text(encoding="utf-8"))
+                self.assertTrue((ext_dir / "tsconfig.json").is_file())
+                self.assertIn("test", pkg.get("scripts", {}))
+
+                for section in ("dependencies", "devDependencies"):
+                    for dep, ver in pkg.get(section, {}).items():
+                        if dep.startswith("@earendil-works/pi-"):
+                            pinned_pi_versions.setdefault(dep, set()).add(ver)
+
+                ts_files = [
+                    p
+                    for p in ext_dir.rglob("*.ts")
+                    if "node_modules" not in p.parts and not p.name.endswith(".test.ts")
+                ]
+                combined = "\n".join(p.read_text(encoding="utf-8") for p in ts_files)
+
+                for ts_file in ts_files:
+                    src = ts_file.read_text(encoding="utf-8")
+                    for rel_md in re.findall(r'new URL\("([^"]+\.md)",\s*import\.meta\.url\)', src):
+                        resolved = (ts_file.parent / rel_md).resolve()
+                        self.assertTrue(resolved.is_file(), f"{ts_file} references missing doc {rel_md}")
+
+                tool_regs = re.findall(r"\bregisterTool\(", combined)
+                if tool_regs:
+                    exposures = re.findall(r'exposure:\s*"([^"]+)"', combined)
+                    self.assertEqual(
+                        len(exposures),
+                        len(tool_regs),
+                        f"{ext_dir.name}: every registered tool must declare explicit exposure",
+                    )
+                    for exp in exposures:
+                        self.assertIn(exp, VALID_EXPOSURES)
+
+        all_versions = {v for versions in pinned_pi_versions.values() for v in versions}
+        self.assertEqual(
+            len(all_versions),
+            1,
+            f"Pi extension devDependencies drifted across packages: {pinned_pi_versions}",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
