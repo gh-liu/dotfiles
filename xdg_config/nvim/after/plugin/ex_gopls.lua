@@ -114,14 +114,12 @@ local function prompt_fields(fields, existing_answers, callback)
 	next_field()
 end
 
-local function apply_answers(command)
-	local args = command.arguments and command.arguments[1]
-	if type(args) == "table" then
-		for _, answer in ipairs(command.formAnswers or {}) do
-			args[answer.id] = answer.value
+local function execute_command(client, bufnr, command)
+	client:request(vim.lsp.protocol.Methods.workspace_executeCommand, command, function(err)
+		if err then
+			vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR)
 		end
-	end
-	return command
+	end, bufnr)
 end
 
 local function resolve_command(client, bufnr, command)
@@ -137,18 +135,10 @@ local function resolve_command(client, bufnr, command)
 			return
 		end
 
+		resolved.formAnswers = resolved.formAnswers or command.formAnswers
 		local fields = resolved.formFields or {}
 		if #fields == 0 then
-			client:request(
-				vim.lsp.protocol.Methods.workspace_executeCommand,
-				apply_answers(resolved),
-				function(exec_err)
-					if exec_err then
-						vim.notify(exec_err.message or vim.inspect(exec_err), vim.log.levels.ERROR)
-					end
-				end,
-				bufnr
-			)
+			execute_command(client, bufnr, resolved)
 			return
 		end
 
@@ -165,10 +155,15 @@ end
 
 local interactive_command = function(command, ctx)
 	local client = ctx and vim.lsp.get_client_by_id(ctx.client_id)
-	if not client or not ctx.bufnr then
+	if not client or client:is_stopped() or not ctx.bufnr or not vim.api.nvim_buf_is_valid(ctx.bufnr) then
 		return
 	end
-	resolve_command(client, ctx.bufnr, command)
+	local kinds = vim.tbl_get(client.server_capabilities, "experimental", "interactiveResolveProvider", "kinds") or {}
+	if vim.list_contains(kinds, "command") then
+		resolve_command(client, ctx.bufnr, command)
+	else
+		execute_command(client, ctx.bufnr, { command = command.command, arguments = command.arguments })
+	end
 end
 
 vim.lsp.config("gopls", {
