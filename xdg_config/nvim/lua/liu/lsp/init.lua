@@ -1,7 +1,7 @@
 local api = vim.api
 local lsp = vim.lsp
 local lsp_methods = vim.lsp.protocol.Methods ---@type vim.lsp.protocol.Methods
-local utils = require("liu.utils")
+local doc_color_configured = false
 
 -- commands {{{
 vim.api.nvim_create_user_command("LspClientCapabilities", function(opts)
@@ -59,16 +59,23 @@ api.nvim_create_autocmd("LspAttach", {
 			lsp.inlay_hint.enable(true, filter)
 		end
 
-		if true and client:supports_method(lsp_methods.textDocument_foldingRange) then
-			if vim.wo[0][0].foldmethod == "manual" then
-				vim.wo[0][0].foldexpr = "v:lua.vim.lsp.foldexpr()"
-				vim.wo[0][0].foldmethod = "expr"
-				vim.wo[0][0].foldtext = "v:lua.vim.lsp.foldtext()"
+		if client:supports_method(lsp_methods.textDocument_foldingRange) then
+			for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
+				if not vim.wo[win].diff and vim.wo[win][0].foldmethod == "manual" then
+					vim.wo[win][0].foldexpr = "v:lua.vim.lsp.foldexpr()"
+					vim.wo[win][0].foldmethod = "expr"
+					vim.wo[win][0].foldtext = "v:lua.vim.lsp.foldtext()"
+				end
 			end
 		end
 
 		if lsp.document_color and client:supports_method(lsp_methods.textDocument_documentColor) then
-			lsp.document_color.enable(true, { bufnr = bufnr }, { style = "virtual" })
+			if not doc_color_configured then
+				lsp.document_color.enable(true, { bufnr = bufnr }, { style = "virtual" })
+				doc_color_configured = true
+			else
+				lsp.document_color.enable(true, { bufnr = bufnr })
+			end
 		end
 
 		if lsp.on_type_formatting and client:supports_method(lsp_methods.textDocument_onTypeFormatting) then
@@ -79,23 +86,14 @@ api.nvim_create_autocmd("LspAttach", {
 			lsp.linked_editing_range.enable(true, { client_id = client.id })
 		end
 
-		if lsp.completion and client:supports_method(lsp_methods.textDocument_completion) then
-			-- lsp.completion.enable(true, client.id, bufnr, { autotrigger = true })
-		end
-
 		if lsp.inline_completion and client:supports_method(lsp_methods.textDocument_inlineCompletion) then
 			local filter = { client_id = client.id }
 			if not lsp.inline_completion.is_enabled(filter) then
 				lsp.inline_completion.enable(true, filter)
 			end
-			-- vim.keymap.set("i", "<Tab>", function()
-			-- 	if not vim.lsp.inline_completion.get() then
-			-- 		return "<Tab>"
-			-- 	end
-			-- end, { buffer = bufnr, expr = true, desc = "Accept the current inline completion" })
 			vim.keymap.set("i", "<C-X><C-C>", function()
 				vim.lsp.inline_completion.select()
-			end, { buffer = bufnr })
+			end, { buf = bufnr })
 		end
 	end,
 })
@@ -179,7 +177,7 @@ api.nvim_create_autocmd("LspAttach", {
 			local filter = { bufnr = bufnr }
 			local is_enabled = vim.lsp.inlay_hint.is_enabled(filter)
 			vim.lsp.inlay_hint.enable(not is_enabled, filter)
-		end, {})
+		end, { buf = bufnr, desc = "LSP: Toggle inlay hints" })
 	end,
 })
 -- }}}
