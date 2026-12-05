@@ -102,6 +102,21 @@ local function run()
 	end, st.windows)
 	assert(vim.deep_equal(before_cols, after_cols), "Cursor movement after <C-h> shifted window columns")
 	assert(MiniFiles.close())
+
+	-- 4. MiniFilesActionDelete must match buffer names literally (no glob fallback like [id] -> i).
+	vim.fn.mkdir(temporary .. "/posts/i", "p")
+	vim.fn.mkdir(temporary .. "/posts/[id]", "p")
+	local open_file = temporary .. "/posts/i/page.tsx"
+	local deleted_file = temporary .. "/posts/[id]/page.tsx"
+	vim.fn.writefile({ "keep" }, open_file)
+	vim.fn.writefile({ "gone" }, deleted_file)
+	vim.cmd.edit(open_file)
+	local kept_buf = vim.api.nvim_get_current_buf()
+	vim.api.nvim_exec_autocmds("User", {
+		pattern = "MiniFilesActionDelete",
+		data = { from = deleted_file },
+	})
+	assert(vim.api.nvim_buf_is_valid(kept_buf), "MiniFilesActionDelete deleted unrelated glob-matching buffer")
 end
 
 local ok, err = xpcall(run, debug.traceback)

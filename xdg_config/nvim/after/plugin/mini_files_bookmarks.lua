@@ -126,7 +126,7 @@ local function save_current_explorer(ev)
 			changed = true
 		end
 	end
-	if changed or (next(bookmarks) ~= nil and vim.uv.fs_stat(session.file) ~= nil) then
+	if changed then
 		write_bookmarks(session.file, bookmarks)
 	end
 end

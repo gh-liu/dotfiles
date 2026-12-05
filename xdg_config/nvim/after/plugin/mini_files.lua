@@ -34,7 +34,12 @@ if ok then
 			if not argv_set then
 				argv_set = {}
 				for _, arg in ipairs(vim.fn.argv()) do
-					argv_set[vim.fs.abspath(arg)] = true
+					local abs = vim.fs.abspath(arg)
+					argv_set[abs] = true
+					local real = vim.uv.fs_realpath(abs)
+					if real then
+						argv_set[real] = true
+					end
 				end
 			end
 			if argv_set[fs_entry.path] then
@@ -62,10 +67,14 @@ api.nvim_create_autocmd("User", {
 
 		vim.keymap.set("n", "`-", function()
 			local entry = mf.get_fs_entry()
-			if not entry or not entry.path then
+			local dir = entry and entry.path and vim.fs.dirname(entry.path)
+			if not dir then
+				local st = mf.get_explorer_state()
+				dir = st and st.branch and st.branch[st.depth_focus]
+			end
+			if not dir then
 				return
 			end
-			local dir = vim.fs.dirname(entry.path)
 			mf.close()
 			vim.cmd("bo new | lcd " .. vim.fn.fnameescape(dir) .. " | terminal")
 		end, { buf = buf, desc = "Open terminal in current dir" })
@@ -102,9 +111,12 @@ api.nvim_create_autocmd("User", {
 	group = aug_files,
 	pattern = "MiniFilesActionDelete",
 	callback = function(args)
-		local buf = vim.fn.bufnr(args.data.from)
-		if api.nvim_buf_is_valid(buf) then
-			require("mini.bufremove").delete(buf, false)
+		local target = args.data.from
+		for _, buf in ipairs(api.nvim_list_bufs()) do
+			if api.nvim_buf_is_valid(buf) and api.nvim_buf_get_name(buf) == target then
+				require("mini.bufremove").delete(buf, false)
+				break
+			end
 		end
 	end,
 })
@@ -114,7 +126,7 @@ vim.keymap.set("n", "<leader>E", function()
 	if not mf.close() then
 		mf.open(vim.fn.getcwd())
 	end
-end)
+end, { desc = "Toggle mini.files at cwd" })
 
 vim.keymap.set("n", "<leader>e", function()
 	local mf = require("mini.files")
@@ -126,7 +138,7 @@ vim.keymap.set("n", "<leader>e", function()
 	local dirs = {}
 	if is_dir then
 		dirs[1] = bufname
-	elseif bufname == "" or vim.fn.filereadable(bufname) == 0 then
+	elseif bufname == "" or (vim.fn.filereadable(bufname) == 0 and vim.fn.isdirectory(vim.fs.dirname(bufname)) == 0) then
 		bufname = vim.fs.normalize(vim.fn.getcwd())
 		dirs[1] = bufname
 	end
@@ -134,8 +146,9 @@ vim.keymap.set("n", "<leader>e", function()
 		dirs[#dirs + 1] = dir
 	end
 	local count = vim.v.count1
-	mf.open((count == 1 and vim.fn.isdirectory(bufname) == 0) and bufname or dirs[count])
-end)
+	local open_file = count == 1 and vim.fn.filereadable(bufname) == 1
+	mf.open(open_file and bufname or dirs[math.min(count, #dirs)])
+end, { desc = "Toggle mini.files at current file or ancestor" })
 
 api.nvim_create_user_command("DirOpen", function(opts)
 	require("mini.files").open(opts.args)
