@@ -6,11 +6,11 @@
       "version": "1.0.0 - 2.0.0"
     },
     "conform.nvim": {
-      "rev": "016802de402556da54c36bd7359b441266b01cdd",
+      "rev": "3b3a6a296e1bb25ae31d7f41db53be7913a3ed82",
       "src": "https://github.com/stevearc/conform.nvim"
     },
     "csv.vim": {
-      "rev": "375c1a81a4f186ce8949824f3b87ddc6727a63af",
+      "rev": "2c5e9352f1130b28309800dc3bcf3cbd55c22d54",
       "src": "https://github.com/chrisbra/csv.vim"
     },
     "dial.nvim": {
@@ -38,7 +38,7 @@
       "src": "https://github.com/mfussenegger/nvim-lint"
     },
     "nvim-lspconfig": {
-      "rev": "f3734e9e8c25ca94196296d53d3bc861057a1582",
+      "rev": "06aa01dd2fbc5ae0b0da17789c04d1a2c793e731",
       "src": "https://github.com/neovim/nvim-lspconfig"
     },
     "nvim-peek": {
