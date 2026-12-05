@@ -11,25 +11,35 @@ local function get_python()
 	if venv and vim.fn.executable(venv .. "/bin/python") == 1 then
 		return venv .. "/bin/python"
 	end
-	return vim.fn.exepath("python")
+	local py = vim.fn.exepath("python3")
+	return py ~= "" and py or vim.fn.exepath("python")
 end
 
 ---@type dap.AdapterFactory
 dap.adapters.python = function(on_config, config, _)
+	if config.request == "attach" and type(config.connect) == "table" and config.connect.port then
+		on_config({
+			type = "server",
+			host = config.connect.host or "127.0.0.1",
+			port = config.connect.port,
+			options = {
+				source_filetype = "python",
+				initialize_timeout_sec = 10,
+			},
+		})
+		return
+	end
+
 	---@type dap.ExecutableAdapter
 	local py_adapter = {
 		type = "executable",
-		enrich_config = utils.enrich_config,
+		command = "uv",
+		args = { "run", "--with", "debugpy", "python", "-m", "debugpy.adapter" },
+		options = {
+			source_filetype = "python",
+			initialize_timeout_sec = 10,
+		},
 	}
-
-	py_adapter["command"] = "uv"
-	py_adapter["args"] = { "run", "--with", "debugpy", "python", "-m", "debugpy.adapter" }
-	-- if vim.fs.root(0, { "uv.lock" }) then
-	-- else
-	-- 	py_adapter["command"] = get_python()
-	-- 	py_adapter["args"] = { "-m", "debugpy.adapter" }
-	-- end
-	vim.print(py_adapter)
 	on_config(py_adapter)
 end
 dap.adapters.debugpy = dap.adapters.python
@@ -85,23 +95,39 @@ dap.configurations.python = {
 		module = "unittest",
 		cwd = "${workspaceFolder}",
 		args = function()
-			local node, _ = utils.closest_node("python", "class_methods", { "method" })
+			local node = utils.closest_node("python", "class_methods", { "method" })
+			if not node then
+				vim.notify("No Python test method found above cursor", vim.log.levels.WARN)
+				return dap.ABORT
+			end
 			local method_name = vim.treesitter.get_node_text(node, 0)
-			local class_node = node:parent():parent():parent()
-			local class_name_node = class_node:named_child(0)
+			local cur = node:parent()
+			while cur and cur:type() ~= "class_definition" do
+				cur = cur:parent()
+			end
+			local class_name_node = cur and cur:field("name")[1]
+			if not class_name_node then
+				vim.notify("No enclosing Python class found", vim.log.levels.WARN)
+				return dap.ABORT
+			end
 			local class_name = vim.treesitter.get_node_text(class_name_node, 0)
 
+			local target = vim.fn.input({
+				prompt = "Test name: ",
+				default = class_name .. "." .. method_name,
+			})
+			if target == "" then
+				return dap.ABORT
+			end
 			-- https://code.visualstudio.com/docs/python/testing#_unittest-configuration-settings
 			-- https://docs.python.org/3/library/unittest.html#command-line-options
 			return {
 				"-v",
-				"${fileBasenameNoExtension}." .. vim.fn.input({
-					prompt = "Test name: ",
-					default = class_name .. "." .. method_name,
-				}),
+				"${fileBasenameNoExtension}." .. target,
 			}
 		end,
 		console = console,
+		pythonPath = get_python,
 	},
 	-- https://github.com/mfussenegger/nvim-dap-python/blob/34282820bb713b9a5fdb120ae8dd85c2b3f49b51/lua/dap-python.lua#L189
 	{
@@ -118,6 +144,7 @@ dap.configurations.python = {
 			"-W ignore::DeprecationWarning",
 		},
 		console = console,
+		pythonPath = get_python,
 	},
 	-- django?
 	-- https://github.com/mfussenegger/nvim-dap-python/blob/34282820bb713b9a5fdb120ae8dd85c2b3f49b51/lua/dap-python.lua#L201

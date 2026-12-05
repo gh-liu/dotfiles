@@ -21,8 +21,14 @@ setmetatable(args_cache, {
 })
 
 -- :h command-completion-custom
-_G.DAP_ARGS_CACHE = function(ArgLead, CmdLine, CursorPos)
-	return vim.tbl_keys(args_cache[get_root()])
+_G.DAP_ARGS_CACHE = function(ArgLead)
+	local keys = vim.tbl_keys(args_cache[get_root()])
+	if not ArgLead or ArgLead == "" then
+		return keys
+	end
+	return vim.tbl_filter(function(item)
+		return vim.startswith(item, ArgLead)
+	end, keys)
 end
 
 local lpeg = vim.lpeg
@@ -67,10 +73,20 @@ M.args_fn = function()
 	end)
 end
 
-M.closest_node = function(lang, query, captures)
-	local parser = vim.treesitter.get_parser()
-	local tree = parser:trees()[1]
-	local query = vim.treesitter.query.get(lang, query)
+M.closest_node = function(lang, query_name, captures)
+	local parser = vim.treesitter.get_parser(0, lang)
+	if not parser then
+		return nil, nil
+	end
+	local trees = parser:parse()
+	local tree = trees and trees[1]
+	if not tree then
+		return nil, nil
+	end
+	local query = vim.treesitter.query.get(lang, query_name)
+	if not query then
+		return nil, nil
+	end
 	local closest_node, capture_name
 	for _, match, _ in query:iter_matches(tree:root(), 0, 0, api.nvim_win_get_cursor(0)[1]) do
 		for id, nodes in pairs(match) do
@@ -98,13 +114,5 @@ M.filtered_pick_process = function()
 end
 
 ---@alias liu.dap.console 'internalConsole'|'integratedTerminal'|'externalTerminal'|nil
-
----@type fun(config: dap.Configuration, on_config: fun(config: dap.Configuration))
-M.enrich_config = function(config, on_config)
-	config.options = {
-		initialize_timeout_sec = 10,
-	}
-	on_config(config)
-end
 
 return M

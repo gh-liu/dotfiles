@@ -1,20 +1,32 @@
 local dap = require("dap")
 
 local utils = require("liu.dap.utils")
----@type dap.ServerAdapter
-dap.adapters.go = {
-	type = "server",
-	port = "${port}",
-	executable = {
-		command = "dlv",
-		args = { "dap", "-l", "127.0.0.1:${port}" },
+---@type dap.AdapterFactory
+dap.adapters.go = function(callback, config)
+	if config.request == "attach" and config.mode == "remote" and config.port then
+		callback({
+			type = "server",
+			host = config.host or "127.0.0.1",
+			port = config.port,
+			options = {
+				initialize_timeout_sec = 10,
+			},
+		})
+		return
+	end
+	callback({
+		type = "server",
+		port = "${port}",
+		executable = {
+			command = "dlv",
+			args = { "dap", "-l", "127.0.0.1:${port}" },
+		},
 		options = {
 			max_retries = 20,
-			initialize_timeout_sec = 5,
+			initialize_timeout_sec = 10,
 		},
-	},
-	enrich_config = utils.enrich_config,
-}
+	})
+end
 dap.adapters.delve = dap.adapters.go
 
 local build_flags = "-tags=debug"
@@ -137,36 +149,31 @@ configurations.go_test = {
 		args = function()
 			local fname = vim.api.nvim_buf_get_name(0)
 			if not vim.endswith(fname, "_test.go") then
-				print("not a test file")
-				return
+				vim.notify("Not a Go test file", vim.log.levels.WARN)
+				return dap.ABORT
 			end
 
 			local node, cap_name =
 				utils.closest_node("go", "funcs", { "testfuncname", "benchfuncname", "fuzzfuncname" })
-			local func_name, type = vim.treesitter.get_node_text(node, 0), cap_name
-			local args = {}
+			if not node then
+				vim.notify("No Go test/benchmark/fuzz function found above cursor", vim.log.levels.WARN)
+				return dap.ABORT
+			end
+			local func_name, kind = vim.treesitter.get_node_text(node, 0), cap_name
 			local default_func_name = "^" .. func_name .. "$"
-			if type == "benchfuncname" then
-				args = {
-					"-test.bench",
-					vim.fn.input({ prompt = "Function to bench: ", default = default_func_name }),
-					"-test.run",
-					"a^",
-				}
-			elseif type == "fuzzfuncname" then
-				args = {
-					"-test.fuzz",
-					vim.fn.input({ prompt = "Function to fuzz: ", default = default_func_name }),
-					"-test.fuzzcachedir",
-					"./testdata",
-					"-test.run",
-					"a^",
-				}
+			local prompt = kind == "benchfuncname" and "Function to bench: "
+				or (kind == "fuzzfuncname" and "Function to fuzz: " or "Function to test: ")
+			local target = vim.fn.input({ prompt = prompt, default = default_func_name })
+			if target == "" then
+				return dap.ABORT
+			end
+			local args
+			if kind == "benchfuncname" then
+				args = { "-test.bench", target, "-test.run", "a^" }
+			elseif kind == "fuzzfuncname" then
+				args = { "-test.fuzz", target, "-test.fuzzcachedir", "./testdata", "-test.run", "a^" }
 			else
-				args = {
-					"-test.run",
-					vim.fn.input({ prompt = "Function to test: ", default = default_func_name }),
-				}
+				args = { "-test.run", target }
 			end
 			table.insert(args, "-test.v")
 			return args
