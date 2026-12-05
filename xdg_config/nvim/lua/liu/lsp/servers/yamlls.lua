@@ -20,7 +20,7 @@ M.schemas = {
 	-- TODO: kubernetes https://kubernetesjsonschema.dev which is outdated
 	-- use https://github.com/yannh/kubernetes-json-schema instead
 	-- NOTE: golangci-lint https://golangci-lint.run/usage/configuration/
-	["https://golangci-lint.run/jsonschema/custom-gcl.jsonschema.json"] = ".golangci.{yaml,yml}",
+	["https://golangci-lint.run/jsonschema/golangci.jsonschema.json"] = ".golangci.{yaml,yml}",
 }
 
 return M

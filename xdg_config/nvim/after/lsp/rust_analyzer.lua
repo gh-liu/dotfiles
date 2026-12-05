@@ -29,8 +29,7 @@ return {
 					mode = "prefix",
 				},
 				lifetimeElisionHints = {
-					enable = true,
-					-- enable = "never",
+					enable = "skip_trivial",
 					useParameterNames = false,
 				},
 				parameterHints = { enable = true },

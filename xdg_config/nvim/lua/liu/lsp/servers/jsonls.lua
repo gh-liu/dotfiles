@@ -24,7 +24,7 @@ M.schemas = {
 	},
 	{
 		fileMatch = { ".golangci.json" },
-		url = "https://golangci-lint.run/jsonschema/custom-gcl.jsonschema.json",
+		url = "https://golangci-lint.run/jsonschema/golangci.jsonschema.json",
 	},
 }
 

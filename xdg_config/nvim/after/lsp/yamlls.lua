@@ -11,10 +11,7 @@ return {
 				enable = true,
 				url = "https://www.schemastore.org/api/json/catalog.json",
 			},
-			validate = { enable = true },
+			validate = true,
 		},
 	},
-	on_attach = function(client, bufnr)
-		-- require("liu.lsp.servers.yamlls").on_attach(client, bufnr)
-	end,
 }
