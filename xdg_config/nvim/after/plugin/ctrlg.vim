@@ -1,20 +1,18 @@
-function! s:CtrlG()
+function! s:CtrlG() abort
   let msg = []
 
-  let isfile = empty(expand("%:p"))==0
-  let oldmsg = trim(execute("norm! 2"))
-  let mtime = ""
-  if isfile==1
-    let mtime = strftime("%Y-%m-%d %H:%M", getftime(expand("%:p")))
-  endif
-  call insert(msg, printf("%s %s", oldmsg, mtime))
-
-  "call insert(msg, printf("dir: %s", fnamemodify(getcwd(), ":~")))
-
-  "call insert(msg, printf("dir: %s", trim(execute("verbose pwd"))))
+  let path = expand("%:p")
+  let oldmsg = trim(execute("norm! 2\<C-g>"))
+  let ftime = empty(path) ? -1 : getftime(path)
+  let mtime = ftime > 0 ? strftime("%Y-%m-%d %H:%M", ftime) : ""
+  call insert(msg, empty(mtime) ? oldmsg : printf("%s %s", oldmsg, mtime))
 
   let m = matchlist(execute("verbose pwd"), '\[\(\w\+\)\]\_s*\([^\r\n]*\n\?\s*[^\r\n]*\)')
-  call insert(msg, printf("dir: %s [%s]", fnamemodify(trim(m[2]), ":~"), m[1]))
+  if !empty(m)
+    call insert(msg, printf("dir: %s [%s]", fnamemodify(trim(m[2]), ":~"), m[1]))
+  else
+    call insert(msg, printf("dir: %s", fnamemodify(getcwd(), ":~")))
+  endif
 
   if exists("*FugitiveHead")
     call insert(msg, printf("branch: %s", FugitiveHead(7)))
@@ -29,7 +27,9 @@ function! s:CtrlG()
   call insert(msg, printf("PID: %s", getpid()))
 
   let linenr = search("\\v^[[:alpha:]$_]", "bn", 1, 100)
-  call insert(msg, printf("%d: %s", linenr, getline(linenr)))
+  if linenr > 0
+    call insert(msg, printf("%d: %s", linenr, getline(linenr)))
+  endif
 
   call foreach(reverse(msg), "echomsg v:val")
 endfunction
