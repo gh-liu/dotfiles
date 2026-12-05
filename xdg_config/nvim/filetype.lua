@@ -3,7 +3,6 @@ vim.filetype.add({
 		gotmpl = "gotmpl",
 		mdc = "markdown",
 	},
-	filename = {},
 	pattern = {
 		[".*/%.vscode/.*%.json"] = "jsonc",
 	},
