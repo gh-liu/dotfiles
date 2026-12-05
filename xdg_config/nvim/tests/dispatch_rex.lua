@@ -29,6 +29,12 @@ vim.fn.writefile({
 	[[    launcher=$arg]],
 	[[  done]],
 	[[  printf '%s\n' "$launcher" > ]] .. vim.fn.shellescape(launcher_log),
+	[[  case "${DISPATCH_REX_JSON:-}" in]],
+	"    mixed) printf '%s\\n' 'Rex diagnostic';;",
+	"    malformed) "
+		.. vim.fn.shellescape(real_rex)
+		.. [[ "$@" >/dev/null || exit $?; printf '%s\n' 'not JSON'; exit 0;;]],
+	"  esac",
 	"fi",
 	"exec " .. vim.fn.shellescape(real_rex) .. [[ "$@"]],
 }, shim_dir .. "/rex")
@@ -91,6 +97,18 @@ local ok, err = xpcall(function()
 	vim.g.dispatch_fifo_callback = 0
 	vim.cmd("Dispatch! -- printf 'without callback\\n'; sh -c 'exit 4'")
 	assert(complete(request()) == "4")
+
+	vim.env.DISPATCH_REX_JSON = "mixed"
+	vim.cmd("Dispatch! -- printf 'mixed response\\n'")
+	local mixed = request()
+	assert(mixed.rex_block:match("^block:"), "Diagnostic output hid valid Rex metadata")
+	assert(complete(mixed) == "0")
+	vim.env.DISPATCH_REX_JSON = "malformed"
+	vim.cmd("Dispatch! -- printf 'malformed response\\n'")
+	local malformed = vim.fn["dispatch#request"]()
+	assert(malformed.handler == "rex" and malformed.rex_block == "")
+	assert(complete(malformed) == "0", "Missing Rex metadata prevented dispatch completion")
+	vim.env.DISPATCH_REX_JSON = nil
 
 	local timers_before = vim.fn.timer_info()
 	vim.cmd("Dispatch! -- sleep 30")
