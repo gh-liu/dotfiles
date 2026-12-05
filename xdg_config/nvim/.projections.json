@@ -2,13 +2,8 @@
   "lua/liu/lsp/init.lua": {
     "type": "Lsp"
   },
-  "lua/liu/lsp/servers/*.lua": {
-    "type": "LspEx",
-    "alternate": "after/lsp/{}.lua"
-  },
   "after/lsp/*.lua": {
     "type": "LspServers",
-    "alternate": "lua/liu/lsp/servers/{}.lua",
     "template": [
       "---@type vim.lsp.Config",
       "return {open}{close}"
