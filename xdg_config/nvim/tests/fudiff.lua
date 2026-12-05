@@ -15,7 +15,7 @@ end
 local fugitive_dir = find_plugin("vim-fugitive")
 local flagship_dir = find_plugin("vim-flagship")
 
--- Extract the two vim.cmd([[ ... ]]) blocks from the git section of pack.lua
+-- Extract the vim.cmd([[ ... ]]) blocks from the git section of pack.lua
 -- so tests exercise the real U* mappings without loading unrelated plugins.
 local function extract_git_vim_blocks(path)
 	local text = table.concat(vim.fn.readfile(path), "\n")
@@ -26,7 +26,7 @@ local function extract_git_vim_blocks(path)
 	for block in section:gmatch("vim%.cmd%(%[%[(.-)%]%]%)") do
 		blocks[#blocks + 1] = block
 	end
-	assert(#blocks >= 2, "Expected fugitive and ug vim.cmd blocks in pack.lua")
+	assert(#blocks >= 1, "Expected the fugitive/ug vim.cmd block in pack.lua")
 	return blocks
 end
 
@@ -156,6 +156,12 @@ local ok, err = pcall(function()
 	assert(lua("return vim.fn.exists('*FugitiveQfReviewContext')") == 0, "FugitiveQfReviewContext must not be global")
 	assert(lua("return vim.fn.exists('*FugitiveQfDiffOpen')") == 0, "FugitiveQfDiffOpen must not be global")
 	assert(lua("return vim.fn.exists('*FugitiveCommitUsCmd')") == 0, "FugitiveCommitUsCmd must not be global")
+	assert(lua("return vim.fn.exists('*LiuFugitiveToggle') + vim.fn.exists('*LiuFugitiveCommit')") == 0)
+	input("g ")
+	assert(lua("return vim.b.fugitive_type") == "index", "g<Space> must open Fugitive status")
+	assert(lua("return vim.fn.maparg('Uc', 'n', false, true).buffer") == 1, "status must have its own Uc mapping")
+	input("g ")
+	assert(lua("return vim.b.fugitive_type or ''") ~= "index", "g<Space> must close Fugitive status")
 	assert(lua("return vim.fn.maparg('<Plug>(fudiff-qf-difftool)', 'n')") ~= "", "<Plug>(fudiff-qf-difftool) Normal must exist")
 	assert(lua("return vim.fn.maparg('<Plug>(fudiff-qf-difftool)', 'x')") ~= "", "<Plug>(fudiff-qf-difftool) Visual must exist")
 	assert(lua("return vim.fn.maparg('<Plug>(fudiff-commit-difftool)', 'n')") ~= "", "<Plug>(fudiff-commit-difftool) must exist")
@@ -336,25 +342,27 @@ local ok, err = pcall(function()
 	)
 	input("<Esc>")
 
-	-- 9. Ue / Uu / Uf accept counts cleanly via <C-U> (no E481).
+	-- 9. Uc copies this file's subject. Uf prefills its fixup target without a range.
+	assert(lua("return vim.fn.maparg('Uf', 'n')") ~= "", "Uf must be mapped")
+	assert(lua("return vim.fn.maparg('Ucn', 'n')") == "", "Ucn must not exist")
+	local uc_expr = lua("return vim.fn.maparg('Uc', 'n', false, true)")
+	assert(uc_expr and uc_expr.expr == 1, "Uc must be an <expr> mapping")
+	local uc = lua("return vim.fn.eval(vim.fn.maparg('Uc', 'n'))")
+	assert(uc:find("G commit", 1, true) and uc:find("third commit", 1, true), uc)
+	assert(uc_expr.rhs:find("v:count", 1, true) and uc_expr.rhs:find("no-verify", 1, true), uc_expr.rhs)
+	assert(lua("return vim.fn.maparg('UC', 'n')") == "Uc", "UC must alias Uc")
 	input("2Uf")
-	local uf_cmd = lua("return vim.fn.getcmdline()")
-	assert(uf_cmd == "G commit --fixup=" .. c3_sha:sub(1, 7), "2Uf must prefill fixup without range: " .. uf_cmd)
+	local fixup_cmd = lua("return vim.fn.getcmdline()")
+	assert(fixup_cmd == "G commit --fixup=" .. c3_sha:sub(1, 7), "2Uf must prefill fixup without range: " .. fixup_cmd)	input("<Esc>")
+	input("UF")
+	assert(lua("return vim.fn.getcmdline()") == fixup_cmd, "UF must keep the uppercase alias convention")
 	input("<Esc>")
 
 	lua("vim.v.errmsg = ''")
 	input("2Ue")
 	assert(lua("return vim.v.errmsg") == "", "2Ue must not throw E481: " .. lua("return vim.v.errmsg"))
 
-	lua([[
-		vim.cmd("enew!")
-		vim.api.nvim_buf_set_lines(0, 0, -1, false, { ... })
-		vim.api.nvim_win_set_cursor(0, { 1, 0 })
-		vim.v.errmsg = ""
-	]], root_sha)
-	input("2Uu")
-	assert(lua("return vim.v.errmsg") == "", "2Uu must not throw E481: " .. lua("return vim.v.errmsg"))
-	assert(lua("return vim.b.fugitive_type or ''") == "commit", "2Uu must open the commit under cursor")
+	assert(lua("return vim.fn.maparg('Uu', 'n') .. vim.fn.maparg('UU', 'n')") == "", "Uu and UU must not be mapped")
 
 	-- 10. 1Ub / 2Ub via folded Ub mapping (test expression resolution directly).
 	lua([[

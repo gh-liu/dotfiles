@@ -25,7 +25,7 @@ local function extract_git_vim_blocks(path)
 	for block in section:gmatch("vim%.cmd%(%[%[(.-)%]%]%)") do
 		blocks[#blocks + 1] = block
 	end
-	assert(#blocks >= 2, "Expected fugitive and ug vim.cmd blocks in pack.lua")
+	assert(#blocks >= 1, "Expected the fugitive/ug vim.cmd block in pack.lua")
 	return blocks
 end
 

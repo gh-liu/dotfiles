@@ -373,7 +373,7 @@ vim.pack.add({
 	"https://github.com/shumphrey/fugitive-gitlab.vim",
 })
 vim.cmd([[
-function! LiuFugitiveToggle() abort
+function! s:ToggleStatus() abort
   for win in gettabinfo(tabpagenr())[0].windows
     let buf = winbufnr(win)
     if getbufvar(buf, 'fugitive_type', '') ==# 'index'
@@ -383,7 +383,7 @@ function! LiuFugitiveToggle() abort
   endfor
   keepalt Git
 endfunction
-nnoremap <silent> g<Space> <Cmd>call LiuFugitiveToggle()<CR>
+nnoremap <silent> g<Space> <Cmd>call <SID>ToggleStatus()<CR>
 augroup liu.fug
   autocmd!
   autocmd FileType fugitive nmap <silent><buffer><nowait> gq :<C-U>execute winnr('$') != 1 ? 'quit' : tabpagenr('$') != 1 ? 'bprevious' : 'bdelete'<CR>
@@ -402,7 +402,11 @@ augroup END
 
 let g:fugitive_summary_format = '%as %<(10,trunc)%an %s%d'
 
-" Uppercase second letters are aliases throughout the U mappings (UD, UQ, US, UL, UG, etc.).
+" Git mappings act on the current file or review context, so they work outside
+" Fugitive buffers. The status buffer keeps its native commit keys.
+" Each U map has an uppercase alias (UD, UQ, ...) so a stray Shift is harmless.
+
+" Diff and review: compare versions, close the comparison, or list changed paths.
 nnoremap <expr> Ud !v:count && &diff
       \ ? '<Cmd>diffupdate<Bar>echo "diff updated"<CR>'
       \ : v:count ? ':<C-U>Gvdiffsplit! @~' . v:count
@@ -424,6 +428,8 @@ augroup liu.fug.diff
         \| xmap <buffer> US Us
   autocmd User FugitiveCommit,FugitiveBlob nmap <buffer> Us <Plug>(fudiff-commit-difftool)
 augroup END
+
+" History: file or selection history, graph, function history, and blame.
 " Ul: open :Gclog cmdline (current file via :0Gclog -n 100; with [count], repo log).
 nnoremap <expr> Ul v:count
       \ ? ':<C-U>Gclog ' . (v:count > 1 ? '-n ' . v:count . ' ' : '')
@@ -435,57 +441,6 @@ xmap UL Ul
 " Ug: open :G log --graph cmdline (default 200 commits, or [count]).
 nnoremap <expr> Ug ':<C-U>G log --graph --pretty="%h%d %s  %aN (%cr)" --date=relative -n ' . (v:count ? v:count : 200) . ' '
 nmap UG Ug
-]])
--- from https://github.com/justinmk/vim-ug/blob/main/plugin/ug.vim
-vim.cmd([[
-function! LiuFugitiveCommit(scope, fixup, skip_verify) abort
-  let format = a:fixup ? '%h' : '%s'
-  let args = ['log', '-1', '--format=' . format]
-  if a:scope ==# 'file'
-    let args += ['--', FugitivePath()]
-  endif
-  let latest = get(FugitiveExecute(args).stdout, 0, '')
-  if empty(latest)
-    return "\<Cmd>echomsg 'No Git commit history for this target'\<CR>"
-  endif
-  if a:fixup
-    return ":\<C-U>G commit --fixup=" . latest
-  endif
-  return '@_:G commit ' . (a:skip_verify ? '--no-verify ' : '') . '--edit -m ' . shellescape(latest) . "\<CR>"
-endfunction
-augroup liu.ug
-  autocmd!
-  " Free the U prefix in the status buffer, where Uc uses the latest repo commit subject.
-  autocmd FileType fugitive silent! unmap <buffer> U
-	\| nnoremap <buffer><expr> Uc LiuFugitiveCommit('repo', 0, v:count)
-  autocmd FileType fugitive,fugitiveblame nmap <silent><buffer><nowait> q gq
-  "when Vim starts in diff-mode (vim -d, git mergetool):
-  "  - do/dp should not auto-fold
-  autocmd VimEnter * if &diff | exe 'windo set foldmethod=manual' | endif
-augroup END
-" Uw: write the current file to the worktree and stage it. In the status buffer, start a commit.
-nnoremap <silent> Uw <cmd>Gwrite<cr>
-nmap UW Uw
-
-" Ue: open the index version from the worktree, or the worktree from a Git file.
-nnoremap <silent> Ue  :<C-U>Gedit<cr>
-nmap UE Ue
-" Uu: open the Git object or path under the cursor (Vim's WORD).
-nnoremap <silent> Uu  :<C-U>Gedit <C-R>=fnameescape(expand('<cWORD>'))<cr><cr>
-nmap UU Uu
-
-" Ur: replace buffer contents without saving. From the worktree, read the index;
-" a count reads the file from that many first-parent steps before HEAD.
-nnoremap <expr>   Ur  '@_<cmd>Gread'.(v:count?(' @'.repeat('^',v:count).':%'):'').'<cr>'
-nmap UR Ur
-
-" Uc: edit a new commit message seeded with the latest subject for this path.
-" A count adds --no-verify, including in the status buffer.
-nnoremap <expr> Uc LiuFugitiveCommit('file', 0, v:count)
-nmap UC Uc
-" Uf: commit the staged changes as a fixup for the latest commit touching this path.
-nnoremap <expr> Uf LiuFugitiveCommit('file', 1, 0)
-nmap UF Uf
 
 " Um: prefill a function history query (-L) using the word under the cursor.
 nnoremap          Um  :<C-U>G log --pretty="%h%d %s  %aN (%cr)" --date=relative -L :<C-r><C-w>:<C-r>=fnameescape(empty(FugitivePath(@%, '', resolve(FugitiveGitDir()))) ? expand('%') : FugitivePath(@%, '', resolve(FugitiveGitDir())))<cr>
@@ -499,6 +454,52 @@ nnoremap <expr>   Ub  v:count == 1
 xnoremap          Ub  :G blame<cr>
 nmap UB Ub
 xmap UB Ub
+
+" File and index: stage, open the other version, or read a revision in place.
+" These also work in the index and commit buffers Fugitive opens.
+" Uw: write the current file to the worktree and stage it. In the status buffer, start a commit.
+nnoremap <silent> Uw <cmd>Gwrite<cr>
+nmap UW Uw
+
+" Ue: open the index version from the worktree, or the worktree from a Git file.
+nnoremap <silent> Ue  :<C-U>Gedit<cr>
+nmap UE Ue
+
+" Ur: replace buffer contents without saving. From the worktree, read the index;
+" a count reads the file from that many first-parent steps before HEAD.
+nnoremap <expr>   Ur  '@_<cmd>Gread'.(v:count?(' @'.repeat('^',v:count).':%'):'').'<cr>'
+nmap UR Ur
+
+" Uc/Uf come from justinmk/vim-ug. Resolve the target commit here so a missing
+" history prints a message instead of inserting "stdout[0]" into the command.
+" In the status buffer Uc uses the repository-wide latest subject.
+function! s:CommitSubject() abort
+  return get(FugitiveExecute(['log', '-1', '--format=%s', '--', FugitivePath()]).stdout, 0, '')
+endfunction
+
+function! s:CommitFixup() abort
+  return get(FugitiveExecute(['log', '-1', '--format=%h', '--', FugitivePath()]).stdout, 0, '')
+endfunction
+augroup liu.ug
+  autocmd!
+  " Allow the U mappings in the status buffer; Uc uses the repository-wide subject.
+  autocmd FileType fugitive silent! unmap <buffer> U
+        \| nnoremap <buffer><expr> Uc '@_:G commit '.(v:count ? '--no-verify' : '')..
+        \   ' --edit -m '.shellescape(get(FugitiveExecute(['log', '-1', '--format=%s']).stdout, 0, '')).'<cr>'
+  autocmd FileType fugitive,fugitiveblame nmap <silent><buffer><nowait> q gq
+  "when Vim starts in diff-mode (vim -d, git mergetool):
+  "  - do/dp should not auto-fold
+  autocmd VimEnter * if &diff | exe 'windo set foldmethod=manual' | endif
+augroup END
+
+" Commit: copy this file's latest subject, or prefill a fixup target.
+" Uc starts a commit using this file's latest subject; a count adds --no-verify.
+nnoremap <expr> Uc '@_:G commit '.(v:count ? '--no-verify' : '')..
+      \ ' --edit -m '.shellescape(<SID>CommitSubject()).'<cr>'
+nmap UC Uc
+" Uf: prefill a fixup for the latest commit that touched this file; press Enter to run it.
+nnoremap Uf :<C-U>G commit --fixup=<C-R>=<SID>CommitFixup()<CR>
+nmap UF Uf
 ]])
 
 --====== ui
