@@ -945,26 +945,25 @@ end, {})
 vim.pack.add({ "https://github.com/gh-liu/nvim-treesitter-textobjects" })
 
 vim.pack.add({ "https://github.com/monaqa/dial.nvim" })
-vim.keymap.set({ "n", "v" }, "<C-a>", "<Plug>(dial-increment)", {})
-vim.keymap.set({ "n", "v" }, "<C-x>", "<Plug>(dial-decrement)", {})
-vim.keymap.set({ "n", "v" }, "g<C-a>", "<Plug>(dial-g-increment)", {})
-vim.keymap.set({ "n", "v" }, "g<C-x>", "<Plug>(dial-g-decrement)", {})
+vim.keymap.set({ "n", "x" }, "<C-a>", "<Plug>(dial-increment)", {})
+vim.keymap.set({ "n", "x" }, "<C-x>", "<Plug>(dial-decrement)", {})
+vim.keymap.set({ "n", "x" }, "g<C-a>", "<Plug>(dial-g-increment)", {})
+vim.keymap.set({ "n", "x" }, "g<C-x>", "<Plug>(dial-g-decrement)", {})
 do
 	local augend = require("dial.augend")
+	local default_augends = {
+		augend.integer.alias.decimal,
+		augend.integer.alias.hex,
+		augend.constant.alias.bool,
+		augend.date.alias["%Y/%m/%d"],
+		augend.constant.new({ elements = { "yes", "no" }, word = true, cyclic = true }),
+	}
 	require("dial.config").augends:register_group({
-		default = {
-			augend.integer.alias.decimal,
-			augend.integer.alias.hex,
-			augend.constant.alias.bool,
-			augend.date.alias["%Y/%m/%d"],
-			augend.constant.new({ elements = { "yes", "no" }, word = true, cyclic = true }),
-		},
+		default = default_augends,
 	})
 
 	require("dial.config").augends:on_filetype({
-		python = {
-			augend.constant.alias.Bool,
-		},
+		python = vim.list_extend({ augend.constant.alias.Bool }, default_augends),
 	})
 end
 
