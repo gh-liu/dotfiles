@@ -20,15 +20,14 @@ local function render_mark(bufnr, name)
 	if name:match("%u") then
 		local m = vim.api.nvim_get_mark(name, {})
 		local bufname = vim.api.nvim_buf_get_name(bufnr)
-		if m[3] == bufnr or (m[4] ~= "" and vim.fn.fnamemodify(m[4], ":p:a") == bufname) then
+		if m[3] == bufnr or (m[4] ~= "" and vim.fn.fnamemodify(m[4], ":p") == bufname) then
 			row = m[1]
 		end
 	else
 		row = vim.api.nvim_buf_get_mark(bufnr, name)[1]
 	end
 	if row and row > 0 and row <= vim.api.nvim_buf_line_count(bufnr) then
-		local nr = vim.fn.str2nr(name)
-		local priority = vim.hl.priorities.user + (name:match("%l") and nr - 32 or nr)
+		local priority = vim.hl.priorities.user + (name:match("%l") and id - 32 or id)
 		pcall(vim.api.nvim_buf_set_extmark, bufnr, ns_marksigns, row - 1, 0, {
 			id = id,
 			sign_text = "'" .. name,
@@ -50,7 +49,7 @@ vim.api.nvim_create_autocmd("BufRead", {
 		-- Global marks (uppercase) belonging to this file
 		for _, m in ipairs(vim.fn.getmarklist()) do
 			local name = m.mark:sub(2)
-			if name:match("^%u$") and vim.fn.fnamemodify(m.file, ":p:a") == bufname then
+			if name:match("^%u$") and vim.fn.fnamemodify(m.file, ":p") == bufname then
 				render_mark(e.buf, name)
 			end
 		end
