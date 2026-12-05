@@ -229,7 +229,9 @@ function! s:OpStash(action, with_index) abort
     return s:Echo(s:FormatGitError(res, 'stash ' . (a:with_index ? a:action . ' --index' : a:action) . ' failed'), 'ErrorMsg')
   endif
 
-  call s:RefreshList(info, meta.dir, 1)
+  if a:action !=# 'apply'
+    call s:RefreshList(info, meta.dir, 1)
+  endif
   let short = meta.sha[:6]
   if a:action ==# 'drop'
     call s:Echo(printf('Dropped %s (%s): %s — restore: git stash store %s', meta.ref, short, meta.subject, meta.sha), '')
