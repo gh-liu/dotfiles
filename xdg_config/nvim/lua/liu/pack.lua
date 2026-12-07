@@ -49,7 +49,7 @@ local function attach_ts(buf, caps)
 	end
 	if caps.fold then
 		for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-			if not vim.wo[win].diff then
+			if not vim.wo[win].diff and vim.wo[win][0].foldmethod == "manual" then
 				vim.wo[win][0].foldmethod = "expr"
 				vim.wo[win][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
 			end
@@ -111,6 +111,8 @@ api.nvim_create_autocmd("FileType", {
 							end
 						end)
 					end)
+				else
+					ts_installing[lang] = nil
 				end
 				return
 			end
@@ -331,7 +333,7 @@ augroup liu_fugitive
   autocmd FileType fugitive,git setlocal foldmethod=syntax
   autocmd FileType git if get(b:, 'fugitive_type', '') ==# 'commit' | setlocal foldlevel=0 | endif
   autocmd User FugitiveIndex,FugitiveObject,FugitiveStageBlob setlocal winhighlight=StatusLine:StatusLineFugitive
-  autocmd VimLeavePre * if get(b:, 'fugitive_type', '') ==# 'index' | execute 'bwipe!' bufnr() | endif
+  autocmd VimLeavePre * for s:b in filter(range(1, bufnr('$')), 'getbufvar(v:val, "fugitive_type", "") ==# "index"') | execute 'bwipe!' s:b | endfor
   autocmd VimEnter * if &diff | exe 'windo set foldmethod=manual' | endif
   autocmd FileType qf nmap <buffer> Us <Plug>(fudiff-qf-difftool)
 	\| xmap <buffer> Us <Plug>(fudiff-qf-difftool)
@@ -403,6 +405,9 @@ local aug_flagship = augroup("flagship")
 api.nvim_create_autocmd("DiagnosticChanged", {
 	group = aug_flagship,
 	callback = function(ev)
+		if not api.nvim_buf_is_valid(ev.buf) then
+			return
+		end
 		vim.b[ev.buf].flagship_diag = api.nvim_eval_statusline(vim.diagnostic.status(ev.buf), {}).str or ""
 	end,
 })
@@ -436,17 +441,23 @@ augroup END
 vim.pack.add({ "https://github.com/neovim/nvim-lspconfig" })
 
 vim.pack.add({ "https://github.com/gh-liu/nvim-peek" }, { load = function() end })
-api.nvim_create_autocmd("LspAttach", {
-	group = augroup("peek"),
-	callback = function(args)
-		vim.keymap.set("n", "grp", function()
-			if not package.loaded.peek then
+do
+	local peek_loaded = false
+	api.nvim_create_autocmd("LspAttach", {
+		group = augroup("peek"),
+		callback = function(args)
+			if not peek_loaded then
+				peek_loaded = true
 				vim.cmd.packadd("nvim-peek")
+				-- plugin/peek.lua's LspAttach missed this first buffer.
+				require("peek").on_attach(vim.lsp.get_client_by_id(args.data.client_id), args.buf)
 			end
-			require("peek").peek_definition()
-		end, { buf = args.buf })
-	end,
-})
+			vim.keymap.set("n", "grp", function()
+				require("peek").peek_definition()
+			end, { buf = args.buf })
+		end,
+	})
+end
 
 vim.pack.add({ "https://github.com/mfussenegger/nvim-dap" }, { load = function() end })
 do
@@ -497,9 +508,11 @@ vim.ui.select = function(...)
 end
 
 local function picker_map(op, cmd, opts)
-	opts = opts or {}
+	local picker_opts = opts and vim.deepcopy(opts) or {}
+	local count_cmd = picker_opts.count_cmd
+	picker_opts.count_cmd = nil
 	vim.keymap.set("n", "<leader>s" .. op, function()
-		require("snacks").picker((opts.count_cmd and vim.v.count > 0) and opts.count_cmd or cmd, opts)
+		require("snacks").picker((count_cmd and vim.v.count > 0) and count_cmd or cmd, picker_opts)
 	end)
 end
 
@@ -654,13 +667,12 @@ do
 		pattern = vim.tbl_keys(linters_by_ft),
 		callback = function(ev)
 			run_lint(ev.buf)
-			api.nvim_create_autocmd("BufWritePost", {
-				group = augroup("lint_buf_" .. ev.buf),
-				buf = ev.buf,
-				callback = function(wev)
-					run_lint(wev.buf)
-				end,
-			})
+		end,
+	})
+	api.nvim_create_autocmd("BufWritePost", {
+		group = aug_lint,
+		callback = function(ev)
+			run_lint(ev.buf)
 		end,
 	})
 end
@@ -796,11 +808,11 @@ augroup liu_dispatch
   autocmd!
   autocmd BufReadPost *
         \ if getline(1) =~# '^#!' |
-        \   let b:dispatch = matchstr(getline(1), '#!\%(/usr/bin/env \+\)\=\zs.*') . ' %:S' |
+        \   let b:dispatch = matchstr(getline(1), '#!\%(/usr/bin/env \+\%(-S \+\)\=\)\=\zs.*') . ' %:S' |
         \   let b:start = '-wait=always ' . b:dispatch |
         \ endif
   autocmd FileType python
-        \ if getline(1) =~# '^# /// script' |
+        \ if index(getline(1, 2), '# /// script') >= 0 |
         \   let b:dispatch = 'uv run --script %:S' |
         \   let b:start = '-wait=always ' . b:dispatch |
         \ endif
@@ -863,6 +875,7 @@ nnoremap <leader>ac <cmd>AV<cr>
 ]])
 -- }}}
 
+vim.g.table_disable_mappings = 1
 vim.pack.add({ "https://github.com/numEricL/table.vim" })
 api.nvim_create_autocmd("FileType", {
 	group = augroup("table_vim"),
@@ -875,9 +888,18 @@ api.nvim_create_autocmd("FileType", {
 vim.pack.add({ "https://github.com/tpope/vim-dadbod" })
 vim.cmd([[
 command! -nargs=0 DBInfo echo empty(get(b:, 'db', get(g:, 'db', ''))) ? 'no db' : db#url#safe_format(db#resolve(get(b:, 'db', get(g:, 'db', ''))))
+function! s:DadbodFlag() abort
+  let l:db = get(b:, 'db', '')
+  if empty(l:db) | return '' | endif
+  try
+    return flagship#surround(toupper(matchstr(db#resolve(l:db), '^[^:]*')))
+  catch
+    return ''
+  endtry
+endfunction
 augroup liu_dadbod
   autocmd!
-  autocmd User Flags call Hoist('buffer', 99, '%{exists("b:db") ? flagship#surround(toupper(matchstr(db#resolve(b:db), "^[^:]*"))) : ""}')
+  execute "autocmd User Flags call Hoist('buffer', 99, '%{" . expand('<SID>') . "DadbodFlag()}')"
 augroup END
 ]])
 
