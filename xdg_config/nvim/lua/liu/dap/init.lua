@@ -76,22 +76,12 @@ end)
 -- Supplement nvim-dap's built-in :Dap* commands (:h dap.txt)
 local simple_cmds = {
 	DapRunLast = dap.run_last,
-	DapStatus = function()
-		api.nvim_echo({ { dap.status(), "Debug" } }, false, {})
-	end,
 	DapRunToCursor = dap.run_to_cursor,
-	DapStepBack = dap.step_back,
-	DapDown = dap.down,
-	DapUp = dap.up,
-	DapFocusFrame = dap.focus_frame,
 	DapScopes = function()
 		toggle_sidebar("scopes")
 	end,
 	DapFrames = function()
 		toggle_sidebar("frames")
-	end,
-	DapThreads = function()
-		toggle_sidebar("threads")
 	end,
 }
 for name, fn in pairs(simple_cmds) do

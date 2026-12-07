@@ -104,15 +104,4 @@ M.closest_node = function(lang, query_name, captures)
 	return closest_node, capture_name
 end
 
-M.filtered_pick_process = function()
-	local opts = {}
-	-- local input = vim.fn.input({
-	-- 	prompt = "Search by process name (lua pattern), or hit enter to select from the process list: ",
-	-- })
-	-- opts["filter"] = input or ""
-	return require("dap.utils").pick_process(opts)
-end
-
----@alias liu.dap.console 'internalConsole'|'integratedTerminal'|'externalTerminal'|nil
-
 return M

@@ -1,6 +1,6 @@
 local dap = require("dap")
-
 local utils = require("liu.dap.utils")
+
 ---@type dap.AdapterFactory
 dap.adapters.go = function(callback, config)
 	if config.request == "attach" and config.mode == "remote" and config.port then
@@ -8,9 +8,7 @@ dap.adapters.go = function(callback, config)
 			type = "server",
 			host = config.host or "127.0.0.1",
 			port = config.port,
-			options = {
-				initialize_timeout_sec = 10,
-			},
+			options = { initialize_timeout_sec = 10 },
 		})
 		return
 	end
@@ -32,33 +30,9 @@ dap.adapters.delve = dap.adapters.go
 local build_flags = "-tags=debug"
 local outputMode = "remote"
 
----@class liu.dap.go_path_mapping
----@field from string
----@field to string
-
 -- https://github.com/golang/vscode-go/wiki/debugging#configuration
----@class liu.dap.config_delve: dap.Configuration
----@field type 'go'|'delve'
----@field mode 'debug'|'test'|'auto'|'local'|'remote'
----@field args string[]|nil
----@field asRoot boolean|nil
----@field backend 'default'|'native'|'lldb'|'rr'|nil
----@field buildFlags string[]|string|nil
----@field console? liu.dap.console
----@field host string|nil
----@field port number|nil
----@field processId number|nil
----@field program string|nil
----@field substitutePath liu.dap.go_path_mapping[]|nil
----@field cwd string|nil
----@field env string|nil
----@field stopOnEntry boolean|nil
--- https://github.com/go-delve/delve/pull/3253/files
----@field outputMode 'remote'|'local'| nil
-
 local configurations = {}
 
----@type liu.dap.config_delve[]
 configurations.go = {
 	{
 		name = "Nvim: Launch file",
@@ -99,13 +73,14 @@ configurations.go = {
 		buildFlags = build_flags,
 		outputMode = outputMode,
 	},
-	-- https://github.com/golang/vscode-go/wiki/debugging#remote-debugging
 	{
 		name = "Nvim: Attach local",
 		type = "delve",
 		request = "attach",
 		mode = "local",
-		processId = utils.filtered_pick_process,
+		processId = function()
+			return require("dap.utils").pick_process({})
+		end,
 	},
 	{
 		name = "Nvim: Attach remote",
@@ -113,22 +88,15 @@ configurations.go = {
 		request = "attach",
 		mode = "remote",
 		host = function()
-			return coroutine.create(function(dap_run_co)
-				local host = vim.fn.input("Host [127.0.0.1]: ")
-				host = host ~= "" and host or "127.0.0.1"
-				coroutine.resume(dap_run_co, host)
-			end)
+			local host = vim.fn.input("Host [127.0.0.1]: ")
+			return host ~= "" and host or "127.0.0.1"
 		end,
 		port = function()
-			return coroutine.create(function(dap_run_co)
-				local port = tonumber(vim.fn.input("Port [5678]: ")) or 5678
-				coroutine.resume(dap_run_co, port)
-			end)
+			return tonumber(vim.fn.input("Port [5678]: ")) or 5678
 		end,
 	},
 }
 
----@type liu.dap.config_delve[]
 configurations.go_test = {
 	{
 		name = "Nvim: Launch test(go.mod)",
@@ -183,19 +151,9 @@ configurations.go_test = {
 	},
 }
 
----@return boolean
-local is_test = function(bufnr)
-	local fname = vim.api.nvim_buf_get_name(bufnr)
-	return vim.endswith(fname, "_test.go")
-end
 dap.providers.configs["delve"] = function(bufnr)
 	if vim.bo[bufnr].filetype ~= "go" then
 		return {}
 	end
-
-	if is_test(bufnr) then
-		return configurations.go_test
-	else
-		return configurations.go
-	end
+	return vim.endswith(vim.api.nvim_buf_get_name(bufnr), "_test.go") and configurations.go_test or configurations.go
 end
