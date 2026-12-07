@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { initTheme, ModelRuntime, SessionManager, type ExtensionFactory, type ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { Container, stripTerminalSequences } from "@earendil-works/pi-tui";
@@ -742,4 +743,14 @@ test("renderer replays legacy persisted Details.calls and keeps evicted-parent n
   expect(orphanRendered).toContain("nested calls from earlier evicted parent");
   expect(orphanRendered).toContain("  … read nested.ts");
   expect(orphanRendered).not.toContain("more tools running");
+});
+
+test("oracle tool definition enforces prompt-only read-only wording, bounded description, and parallel model-only contract", () => {
+  const readme = fileURLToPath(new URL("./README.md", import.meta.url));
+  expect(oracle.exposure).toBe("model-only");
+  expect(oracle.executionMode).toBe("parallel");
+  expect(oracle.promptSnippet).toContain("read-only by instruction");
+  expect(oracle.description).toContain(readme);
+  expect(oracle.description).toContain("prompt-enforced read-only");
+  expect(oracle.description.replace(readme, "").length).toBeLessThanOrEqual(400);
 });

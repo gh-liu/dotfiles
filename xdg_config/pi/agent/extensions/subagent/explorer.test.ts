@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ModelRuntime, type ExtensionAPI, type ExtensionToolContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import registerSubagentExtension from "./index.ts";
@@ -271,4 +272,14 @@ test("rejects invalid explorer settings in settings.json and returns structured 
 test("subagent excludes explorer to prevent nested delegation", () => {
   const spec = buildSubagentSpec({ description: "Inspect", task: "Check files", readOnly: true }, agentDir);
   expect(spec.excludeTools).toContain("explorer");
+});
+
+test("explorer tool definition enforces prompt-only read-only wording, bounded description, and parallel model-only contract", () => {
+  const readme = fileURLToPath(new URL("./README.md", import.meta.url));
+  expect(explorer.exposure).toBe("model-only");
+  expect(explorer.executionMode).toBe("parallel");
+  expect(explorer.promptSnippet).toContain("read-only by instruction");
+  expect(explorer.description).toContain(readme);
+  expect(explorer.description).toContain("prompt-enforced read-only");
+  expect(explorer.description.replace(readme, "").length).toBeLessThanOrEqual(400);
 });

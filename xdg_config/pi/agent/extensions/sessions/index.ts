@@ -29,7 +29,7 @@ export const listSessions = defineTool({
   label: "List sessions",
   exposure: "direct",
   promptSnippet: "List saved Pi sessions by directory and title",
-  description: `List saved Pi sessions (newest first) by directory and title. Use when finding or inspecting past Pi sessions instead of scanning session directories with bash; inspect a returned path with read. See ${readmePath} for field semantics and codemode usage.`,
+  description: `List saved Pi sessions (newest first) by directory and title. Use when finding or inspecting past Pi sessions, rather than scanning session directories with bash; inspect returned paths with read. Read ${readmePath} before first use for scope, field semantics, and codemode usage.`,
   parameters: Type.Object({
     query: Type.Optional(Type.String({ description: "Case-insensitive title substring (trimmed; empty matches all)." })),
     currentDirectoryOnly: Type.Optional(Type.Boolean({ description: "Restrict to current cwd, excluding subdirs (default true). Uses the active session directory when configured." })),

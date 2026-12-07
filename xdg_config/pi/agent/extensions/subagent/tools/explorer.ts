@@ -18,7 +18,7 @@ const EXPLORER_OPTIONS: AdvisoryToolDefinitionOptions = {
   sessionSubdir: "explorer",
   systemPrompt: EXPLORER_INSTRUCTIONS,
   description: EXPLORER_TOOL_DESCRIPTION,
-  promptSnippet: "Fast read-only explorer for rapid codebase discovery, tracing, and fact-finding.",
+  promptSnippet: "Fast explorer for rapid codebase discovery, tracing, and fact-finding (read-only by instruction).",
   taskDescription:
     "The focused exploration question: what to locate, trace, or verify, known starting paths/symbols, scope limits, and desired output shape.",
 };

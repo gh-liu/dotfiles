@@ -427,7 +427,7 @@ test("tool definition exposes plain enum schema, parallel mode, and model-only e
   expect(subagent.promptSnippet).toContain("isolated agent");
   expect(subagent.description).toContain(readme);
   expect(subagent.description).toContain("never bypass user approvals");
-  expect(subagent.description.replace(readme, "").length).toBeLessThan(500);
+  expect(subagent.description.replace(readme, "").length).toBeLessThanOrEqual(400);
   const properties = (subagent.parameters as any).properties;
   const thinking = properties.thinking;
   expect(thinking).toMatchObject({
