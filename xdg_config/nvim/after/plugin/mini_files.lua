@@ -77,7 +77,9 @@ api.nvim_create_autocmd("User", {
 			if not dir then
 				return
 			end
-			mf.close()
+			if mf.close() == false then
+				return
+			end
 			vim.cmd("bo new | lcd " .. vim.fn.fnameescape(dir) .. " | terminal")
 		end, { buf = buf, desc = "Open terminal in current dir" })
 
@@ -128,14 +130,14 @@ api.nvim_create_autocmd("User", {
 
 vim.keymap.set("n", "<leader>E", function()
 	local mf = require("mini.files")
-	if not mf.close() then
+	if mf.close() == nil then
 		mf.open(vim.fn.getcwd())
 	end
 end, { desc = "Toggle mini.files at cwd" })
 
 vim.keymap.set("n", "<leader>e", function()
 	local mf = require("mini.files")
-	if mf.close() then
+	if mf.close() ~= nil then
 		return
 	end
 	local bufname = real_bufname(0)

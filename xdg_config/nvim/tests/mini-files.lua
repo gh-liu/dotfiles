@@ -26,6 +26,7 @@ MiniFiles.setup({
 	},
 	options = { use_as_default_explorer = false },
 })
+vim.g.mapleader = " "
 dofile("xdg_config/nvim/after/plugin/mini_files.lua")
 
 local function run()
@@ -117,6 +118,44 @@ local function run()
 		data = { from = deleted_file },
 	})
 	assert(vim.api.nvim_buf_is_valid(kept_buf), "MiniFilesActionDelete deleted unrelated glob-matching buffer")
+
+	-- Cancelling close must not open a new explorer or start a terminal.
+	local function feed(keys)
+		vim.api.nvim_feedkeys(vim.keycode(keys), "mx", false)
+	end
+	for _, keys in ipairs({ " e", " E" }) do
+		assert(MiniFiles.get_explorer_state() == nil)
+		feed(keys)
+		assert(MiniFiles.get_explorer_state(), keys .. " should open an absent explorer")
+		feed(keys)
+		assert(MiniFiles.get_explorer_state() == nil, keys .. " should close an open explorer")
+	end
+
+	MiniFiles.open(temporary .. "/posts/i")
+	-- Deliver both the initial redraw and the user edit notification in headless mode.
+	vim.cmd("doautocmd TextChanged")
+	vim.api.nvim_buf_set_lines(0, -1, -1, false, { "new-file" })
+	vim.cmd("doautocmd TextChanged")
+	local explorer_win = vim.api.nvim_get_current_win()
+	local window_count = #vim.api.nvim_list_wins()
+	local confirm = vim.fn.confirm
+	local prompts = 0
+	vim.fn.confirm = function()
+		prompts = prompts + 1
+		return 2 -- No, keep pending changes.
+	end
+	local cancelled, cancel_err = pcall(function()
+		assert(MiniFiles.close() == false, "Expected pending edits to trigger close confirmation")
+		prompts = 0
+		for i, keys in ipairs({ " e", " E", "`-" }) do
+			feed(keys)
+			assert(prompts == i, ("%s prompted %d times in total, expected %d"):format(keys, prompts, i))
+			assert(vim.api.nvim_get_current_win() == explorer_win, keys .. " should keep focus in the explorer")
+			assert(#vim.api.nvim_list_wins() == window_count, keys .. " should not open another window")
+		end
+	end)
+	vim.fn.confirm = confirm
+	assert(cancelled, cancel_err)
 end
 
 local ok, err = xpcall(run, debug.traceback)
