@@ -1093,6 +1093,57 @@ local ok, err = pcall(function()
 		qf_sl:find(exp_qf_range, 1, true) and qf_sl:find(":Cfilter /file/", 1, true),
 		"qf statusline must place diff range on the right after :Cfilter, got: " .. qf_sl
 	)
+	-- 20. Difftool quickfix lists (before & after :Cfilter) must not treat file blobs as commits on Us,
+	-- while :0Gclog (which also persists fugitive_peer) still prefills commit ranges.
+	input("Us")
+	assert(
+		lua("return vim.fn.getcmdline()") == "G difftool --name-status ",
+		"Filtered difftool qf Normal Us must prefill blank difftool cmdline, got: " .. lua("return vim.fn.getcmdline()")
+	)
+	input("<Esc>")
+	lua("vim.v.errmsg = ''; vim.cmd('messages clear')")
+	input("VUs")
+	assert(
+		lua("return vim.fn.mode()") == "n" and lua("return vim.fn.execute('messages')"):find("select commits at both ends of the range", 1, true),
+		"Filtered difftool qf Visual Us must warn instead of prefilling SHAs"
+	)
+
+	-- Test on raw difftool items (A/D/M) in work repo.
+	lua([[
+		local work, c4, c5 = ...
+		vim.cmd.cd(work)
+		vim.cmd("G difftool --name-status " .. c4 .. ".." .. c5)
+		vim.cmd("copen")
+		vim.api.nvim_win_set_cursor(0, { 1, 0 })
+	]], work, c4_sha, c5_sha)
+	input("Us")
+	assert(
+		lua("return vim.fn.getcmdline()") == "G difftool --name-status ",
+		"Difftool qf Normal Us must prefill blank difftool cmdline, got: " .. lua("return vim.fn.getcmdline()")
+	)
+	input("<Esc>")
+	lua("vim.cmd('messages clear')")
+	input("VjUs")
+	assert(
+		lua("return vim.fn.mode()") == "n" and lua("return vim.fn.execute('messages')"):find("select commits at both ends of the range", 1, true),
+		"Difftool qf Visual Us must warn instead of prefilling SHAs"
+	)
+
+	-- :0Gclog still prefills parent..commit on Normal Us even though its items have fugitive_peer.
+	lua([[
+		local file = ...
+		vim.cmd("cclose")
+		vim.cmd("edit " .. vim.fn.fnameescape(file))
+		vim.cmd("0Gclog")
+		vim.cmd("copen")
+		vim.api.nvim_win_set_cursor(0, { 1, 0 })
+	]], work .. "/" .. special_rel)
+	input("Us")
+	assert(
+		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. c4_sha .. ".." .. c5_sha,
+		"0Gclog qf Normal Us must still prefill commit range, got: " .. lua("return vim.fn.getcmdline()")
+	)
+	input("<Esc>")
 	lua("vim.cmd('cclose')")
 end)
 

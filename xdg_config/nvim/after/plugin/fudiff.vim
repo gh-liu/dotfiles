@@ -43,13 +43,18 @@ function! s:ContextPeer(entry) abort
   return empty(s:ParsePeer(peer)[1]) ? '' : peer
 endfunction
 
-function! s:ClearStalePeer(item) abort
+function! s:IsDifftoolTitle(title) abort
+  return type(a:title) == v:t_string && a:title =~# '^:Git\s\+.*\<\%(difftool\|mergetool\)\>'
+endfunction
+
+function! s:ClearStaleMeta(item) abort
   let data = get(a:item, 'user_data', v:null)
-  if type(data) != v:t_dict || !has_key(data, 'fugitive_peer')
+  if type(data) != v:t_dict || (!has_key(data, 'fugitive_peer') && !has_key(data, 'fugitive_difftool'))
     return 0
   endif
   let cleaned = copy(data)
-  call remove(cleaned, 'fugitive_peer')
+  silent! call remove(cleaned, 'fugitive_peer')
+  silent! call remove(cleaned, 'fugitive_difftool')
   if empty(cleaned)
     call remove(a:item, 'user_data')
   else
@@ -59,31 +64,46 @@ function! s:ClearStalePeer(item) abort
 endfunction
 
 function! s:PersistDifftoolPeers() abort
-  let qf = getqflist({'id': 0, 'idx': 0, 'context': 1, 'items': 1})
+  let qf = getqflist({'id': 0, 'idx': 0, 'title': 1, 'context': 1, 'items': 1})
   let contexts = type(qf.context) == v:t_dict ? get(qf.context, 'items', v:null) : v:null
   if type(contexts) != v:t_list
     return
   endif
+  let is_difftool = s:IsDifftoolTitle(get(qf, 'title', ''))
   let changed = 0
   if len(contexts) != len(qf.items)
     for item in qf.items
-      let changed = s:ClearStalePeer(item) || changed
+      let changed = s:ClearStaleMeta(item) || changed
     endfor
   else
     for i in range(len(qf.items))
       let peer = s:ContextPeer(contexts[i])
-      if empty(peer)
-        let changed = s:ClearStalePeer(qf.items[i]) || changed
+      if empty(peer) && !is_difftool
+        let changed = s:ClearStaleMeta(qf.items[i]) || changed
         continue
       endif
-      let data = get(qf.items[i], 'user_data', v:null)
-      if data is v:null || (type(data) == v:t_string && empty(data))
-        let data = {}
-      elseif type(data) != v:t_dict || get(data, 'fugitive_peer', '') is# peer
+      let raw = get(qf.items[i], 'user_data', v:null)
+      if raw is v:null || (type(raw) == v:t_string && empty(raw))
+        let next = {}
+      elseif type(raw) != v:t_dict
         continue
+      else
+        let next = copy(raw)
       endif
-      let qf.items[i].user_data = extend(copy(data), {'fugitive_peer': peer})
-      let changed = 1
+      if !empty(peer)
+        let next.fugitive_peer = peer
+      else
+        silent! call remove(next, 'fugitive_peer')
+      endif
+      if is_difftool
+        let next.fugitive_difftool = 1
+      else
+        silent! call remove(next, 'fugitive_difftool')
+      endif
+      if type(raw) != v:t_dict || next !=# raw
+        let qf.items[i].user_data = next
+        let changed = 1
+      endif
     endfor
   endif
   if changed
@@ -138,7 +158,12 @@ function! FugitiveQfDiffTarget() abort
 endfunction
 
 function! s:QfCommit(items, lnum) abort
-  let bufnr = get(get(a:items, a:lnum - 1, {}), 'bufnr', 0)
+  let item = get(a:items, a:lnum - 1, {})
+  let data = get(item, 'user_data', v:null)
+  if type(data) == v:t_dict && get(data, 'fugitive_difftool', 0)
+    return ['', '']
+  endif
+  let bufnr = get(item, 'bufnr', 0)
   let name = bufnr > 0 ? bufname(bufnr) : ''
   if name !~# '^fugitive://'
     return ['', '']
@@ -186,7 +211,12 @@ endfunction
 
 function! s:QfDifftoolCmd(visual) abort
   let cmd = ":\<C-U>G difftool --name-status "
-  let items = getwininfo(win_getid())[0].loclist ? getloclist(0) : getqflist()
+  let is_loc = getwininfo(win_getid())[0].loclist
+  let list = is_loc ? getloclist(0, {'title': 1, 'items': 1}) : getqflist({'title': 1, 'items': 1})
+  if s:IsDifftoolTitle(get(list, 'title', ''))
+    return a:visual ? s:RangeError('select commits at both ends of the range', 1) : cmd
+  endif
+  let items = get(list, 'items', [])
   let [first, first_dir] = s:QfCommit(items, a:visual ? line('v') : line('.'))
   let [last, last_dir] = a:visual ? s:QfCommit(items, line('.')) : [first, first_dir]
   if empty(first) || empty(last)
