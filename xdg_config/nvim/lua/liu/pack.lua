@@ -530,11 +530,18 @@ api.nvim_create_autocmd("InsertEnter", {
 		vim.cmd.packadd("friendly-snippets")
 		vim.cmd.packadd("blink.lib")
 		vim.cmd.packadd("blink.cmp")
+		local cmp = require("blink.cmp")
+		if not cmp.library_available() and vim.fn.executable("cargo") == 1 then
+			-- Do not wait for Cargo: setup can use the Lua matcher for this session.
+			cmp.build():on_resolve(vim.schedule_wrap(function()
+				vim.notify("Blink Rust matcher built; restart Neovim to use it", vim.log.levels.INFO)
+			end))
+		end
 		local float_opts = {
 			border = vim.o.winborder,
 			winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder,CursorLine:Visual,Search:None",
 		}
-		require("blink.cmp").setup({
+		cmp.setup({
 			enabled = function()
 				return vim.bo.buftype ~= "prompt" and vim.b.completion ~= false
 			end,
@@ -610,7 +617,6 @@ api.nvim_create_autocmd("InsertEnter", {
 			},
 			cmdline = { enabled = false },
 			term = { enabled = false },
-			-- Build the Rust matcher manually after install/update with require("blink.cmp").build():pwait().
 			fuzzy = { implementation = "prefer_rust_with_warning" },
 		})
 	end,
