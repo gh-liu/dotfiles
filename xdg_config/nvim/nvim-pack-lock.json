@@ -46,11 +46,11 @@
       "src": "https://github.com/neovim/nvim-lspconfig"
     },
     "nvim-peek": {
-      "rev": "655f52484010760645886a22a812169d6fa8ca7f",
+      "rev": "86e611cf72fd5c09e7e4b6d34dac715271f9f2b8",
       "src": "https://github.com/gh-liu/nvim-peek"
     },
     "nvim-tester": {
-      "rev": "baac3672e52d0d50606b1cfed40db72e650bf676",
+      "rev": "d1db5f02b553ebe7a8484a3cce741697f2e2333c",
       "src": "https://github.com/gh-liu/nvim-tester"
     },
     "nvim-treesitter": {
