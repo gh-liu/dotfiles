@@ -7,7 +7,7 @@ vim.keymap.set("n", "yuq", function()
 		end
 	end
 	vim.cmd("copen")
-end)
+end, { desc = "Toggle quickfix window" })
 
 vim.keymap.set("n", "yoz", function()
 	local option_name = "foldmethod"
@@ -23,13 +23,17 @@ vim.keymap.set("n", "yoz", function()
 	local idx1 = idx % #option_values + 1
 	vim.api.nvim_set_option_value(option_name, option_values[idx1], { scope = "local" })
 	vim.cmd([[setlocal ]] .. option_name .. "?")
-end)
+end, { desc = "Cycle foldmethod" })
 
 local toggle_local = function(key, option)
-	vim.keymap.set("n", "yo" .. key, string.format("<cmd>setlocal %s! | setlocal %s?<cr>", option, option))
+	vim.keymap.set("n", "yo" .. key, string.format("<cmd>setlocal %s! | setlocal %s?<cr>", option, option), {
+		desc = "Toggle local " .. option,
+	})
 end
 local toggle_global = function(key, option)
-	vim.keymap.set("n", "yo" .. key, string.format("<cmd>set %s! | set %s?<cr>", option, option))
+	vim.keymap.set("n", "yo" .. key, string.format("<cmd>set %s! | set %s?<cr>", option, option), {
+		desc = "Toggle global " .. option,
+	})
 end
 
 toggle_local("s", "spell")
@@ -41,7 +45,7 @@ vim.keymap.set("n", "yod", function()
 		vim.cmd("diffthis")
 	end
 	vim.cmd("setlocal diff?")
-end)
+end, { desc = "Toggle diff mode" })
 toggle_global("h", "hlsearch")
 toggle_local("l", "list")
 vim.keymap.set("n", "yop", function()
@@ -52,6 +56,6 @@ vim.keymap.set("n", "yop", function()
 		vim.wo[0][0].previewwindow = true
 	end
 	vim.cmd("setlocal previewwindow?")
-end)
+end, { desc = "Toggle previewwindow" })
 toggle_global("i", "ignorecase")
 toggle_local("f", "winfixbuf")
