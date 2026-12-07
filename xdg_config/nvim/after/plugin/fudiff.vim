@@ -296,9 +296,8 @@ function! FugitiveRepoRefs(dir) abort
 endfunction
 
 function! s:CommitLabel(rev, dir) abort
-  let short = a:rev[:6]
   let ref = get(get(s:RepoRefs(a:dir), a:rev, {}), 'name', '')
-  return empty(ref) ? short : substitute(ref, '%', '%%', 'g') . '(' . short . ')'
+  return empty(ref) ? a:rev[:6] : substitute(ref, '%', '%%', 'g')
 endfunction
 
 function! s:DiffPanes(exclude_winid, with_labels) abort
@@ -450,11 +449,15 @@ function! s:DiffFlag() abort
   endif
   let current = win_getid()
   let progress = s:QfProgress(panes)
+  let narrow = &columns < 80
   let title_hl = hlexists('StatusLineTitle') ? 'StatusLineTitle' : 'Title'
   let dim_hl = hlexists('StatusLineDim') ? 'StatusLineDim' : 'NonText'
   let labels = map(panes, {_, p -> p.winid == current ? '%#' . title_hl . '#' . p.label . '%*' : p.label})
-  let sep = len(labels) == 2 ? ' %#' . dim_hl . '#→%* ' : '%#' . dim_hl . '#|%*'
-  let prefix = empty(progress) ? '' : progress . ' %#' . dim_hl . '#│%* '
+  let sep = len(labels) == 2
+        \ ? (narrow ? '%#' . dim_hl . '#→%*' : ' %#' . dim_hl . '#→%* ')
+        \ : '%#' . dim_hl . '#|%*'
+  let prefix = empty(progress) ? ''
+        \ : (narrow ? progress . '%#' . dim_hl . '#│%*' : progress . ' %#' . dim_hl . '#│%* ')
   return '[' . prefix . join(labels, sep) . ']'
 endfunction
 

@@ -123,6 +123,7 @@ local ok, err = pcall(function()
 	lua(
 		[[
 		local work, fugitive_dir, flagship_dir, fudiff_path, blocks = ...
+		vim.o.columns = 160
 		vim.o.laststatus = 3
 		vim.o.showtabline = 2
 		vim.o.timeoutlen = 5000
@@ -225,7 +226,7 @@ local ok, err = pcall(function()
 	lua("vim.cmd('cfirst')")
 	input("Ud")
 	local sl_staged = eval_statusline().str
-	local expected_staged = "[1/1 │ main(" .. c3_sha:sub(1, 7) .. ") → INDEX]"
+	local expected_staged = "[1/1 │ main → INDEX]"
 	assert(sl_staged:find(expected_staged, 1, true), "Expected " .. expected_staged .. ", got: " .. sl_staged)
 	input("Uq")
 
@@ -729,7 +730,7 @@ local ok, err = pcall(function()
 	local mc_wins = diff_wins()
 	assert(#mc_wins == 3, "2-parent merge commit Gvdiffsplit! must open 3 diff windows, got " .. vim.inspect(mc_wins))
 	local sl_mc = eval_statusline().str
-	local expected_mc = "[" .. clean_p1:sub(1, 7) .. "|main(" .. clean_merge:sub(1, 7) .. ")|branch-b(" .. clean_p2:sub(1, 7) .. ")]"
+	local expected_mc = "[" .. clean_p1:sub(1, 7) .. "|main|branch-b]"
 	assert(sl_mc:find(expected_mc, 1, true), "Expected 3-way merge commit DiffFlag " .. expected_mc .. ", got: " .. sl_mc)
 	input("Uq")
 	assert(#diff_wins() == 0, "Uq must close 3-way merge commit diff")
@@ -934,8 +935,13 @@ local ok, err = pcall(function()
 
 	-- Checked-out main beats aaa/tag/remote; remote keeps origin/ prefix.
 	local sl_main_remote = open_ref_diff(r2, r4)
-	local exp_main_remote = "[origin/feat(" .. r2:sub(1, 7) .. ") → main(" .. r4:sub(1, 7) .. ")]"
+	local exp_main_remote = "[origin/feat → main]"
 	assert(sl_main_remote:find(exp_main_remote, 1, true), "Expected " .. exp_main_remote .. ", got: " .. sl_main_remote)
+	-- Responsive width degradation: 60 cols drops arrow spaces.
+	lua("vim.o.columns = 60")
+	local sl_narrow = open_ref_diff(r2, r4)
+	assert(sl_narrow:find("[origin/feat→main]", 1, true), "60-col DiffFlag must compact arrow: " .. sl_narrow)
+	lua("vim.o.columns = 160")
 	local repo_refs = lua("return vim.fn.FugitiveRepoRefs(...)", ref_repo .. "/.git")
 	assert(repo_refs[r4].name == "main" and repo_refs[r4].kind == "branch", "FugitiveRepoRefs r4 mismatch: " .. vim.inspect(repo_refs[r4]))
 	assert(repo_refs[r3].name == "v3-ann" and repo_refs[r3].kind == "tag", "FugitiveRepoRefs r3 mismatch: " .. vim.inspect(repo_refs[r3]))
@@ -943,25 +949,25 @@ local ok, err = pcall(function()
 
 	-- Non-tip r1 falls back to short SHA; annotated tag v3-ann peels to r3 and beats origin/r3.
 	local sl_nontip_tag = open_ref_diff(r1, r3)
-	local exp_nontip_tag = "[" .. r1:sub(1, 7) .. " → v3-ann(" .. r3:sub(1, 7) .. ")]"
+	local exp_nontip_tag = "[" .. r1:sub(1, 7) .. " → v3-ann]"
 	assert(sl_nontip_tag:find(exp_nontip_tag, 1, true), "Expected " .. exp_nontip_tag .. ", got: " .. sl_nontip_tag)
 
 	-- Branch containing '%' must render safely without corrupting statusline.
 	git({ "branch", "feat/100%", r1 }, ref_repo)
 	local sl_pct = open_ref_diff(r1, r2)
-	local exp_pct = "[feat/100%(" .. r1:sub(1, 7) .. ") → origin/feat(" .. r2:sub(1, 7) .. ")]"
+	local exp_pct = "[feat/100% → origin/feat]"
 	assert(sl_pct:find(exp_pct, 1, true), "Expected " .. exp_pct .. ", got: " .. sl_pct)
 	git({ "branch", "-D", "feat/100%" }, ref_repo)
 
-	-- Detached HEAD on unlabeled r1 renders HEAD(<sha>); detached HEAD on r2 still prefers origin/feat.
+	-- Detached HEAD on unlabeled r1 renders HEAD; detached HEAD on r2 still prefers origin/feat.
 	git({ "checkout", "--detach", r1 }, ref_repo)
 	local sl_detached = open_ref_diff(r1, r2)
-	local exp_detached = "[HEAD(" .. r1:sub(1, 7) .. ") → origin/feat(" .. r2:sub(1, 7) .. ")]"
+	local exp_detached = "[HEAD → origin/feat]"
 	assert(sl_detached:find(exp_detached, 1, true), "Expected " .. exp_detached .. ", got: " .. sl_detached)
 
 	git({ "checkout", "--detach", r2 }, ref_repo)
 	local sl_detached_remote = open_ref_diff(r1, r2)
-	local exp_detached_remote = "[" .. r1:sub(1, 7) .. " → origin/feat(" .. r2:sub(1, 7) .. ")]"
+	local exp_detached_remote = "[" .. r1:sub(1, 7) .. " → origin/feat]"
 	assert(
 		sl_detached_remote:find(exp_detached_remote, 1, true),
 		"Expected " .. exp_detached_remote .. ", got: " .. sl_detached_remote
@@ -989,9 +995,11 @@ local ok, err = pcall(function()
 		vim.opt.runtimepath:prepend(nvim_dir)
 		vim.cmd.colorscheme("nord")
 		local sl = vim.api.nvim_get_hl(0, { name = "StatusLine" })
+		local sf = vim.api.nvim_get_hl(0, { name = "StatusLineFugitive" })
 		local st = vim.api.nvim_get_hl(0, { name = "StatusLineTitle" })
 		local sd = vim.api.nvim_get_hl(0, { name = "StatusLineDim" })
 		assert(st.bg == sl.bg and sd.bg == sl.bg, "StatusLineTitle/StatusLineDim must share StatusLine bg")
+		assert(not sf.bold and st.bold, "StatusLineFugitive must not over-bold so StatusLineTitle stands out")
 	]], repo_root .. "/xdg_config/nvim")
 
 	-- 2-way commit -> commit: left (r1) gets old-side deletion remap + keeps StatusLineFugitive; right (r2) stays normal.
@@ -1068,6 +1076,24 @@ local ok, err = pcall(function()
 	assert(whl_rev[2].whl:find("DiffAdd:DiffDeleteLine", 1, true),
 		"INDEX pane must get deletion remap even when on right: " .. whl_rev[2].whl)
 	lua("vim.cmd('tabclose!')")
+
+	-- 19. Quickfix statusline infers [peer → target] directly from qf items (survives :Cfilter).
+	lua([[
+		local repo, r2, r4, qf_ftplugin = ...
+		vim.cmd.cd(repo)
+		vim.cmd.edit(repo .. "/file.txt")
+		vim.cmd("G difftool --name-status " .. r2 .. ".." .. r4)
+		vim.cmd("Cfilter /file/")
+		vim.cmd("copen")
+		dofile(qf_ftplugin)
+	]], ref_repo, r2, r4, repo_root .. "/xdg_config/nvim/after/ftplugin/qf.lua")
+	local qf_sl = lua([[return vim.api.nvim_eval_statusline(vim.wo.statusline, { winid = vim.api.nvim_get_current_win() }).str]])
+	local exp_qf_range = "[1/1 │ origin/feat → aaa]"
+	assert(
+		qf_sl:find(exp_qf_range, 1, true) and qf_sl:find(":Cfilter /file/", 1, true),
+		"qf statusline must place diff range on the right after :Cfilter, got: " .. qf_sl
+	)
+	lua("vim.cmd('cclose')")
 end)
 
 pcall(vim.fn.jobstop, child)
