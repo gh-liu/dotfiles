@@ -40,7 +40,7 @@ local function parse_struct_tags(tag_string)
 	while true do
 		local key, value, next_pos = pair:match(text, pos)
 		if not key then
-			return order, tags, text:sub(pos):match("^%s*$") ~= nil
+			return order, tags
 		end
 		if tags[key] == nil then
 			order[#order + 1] = key
