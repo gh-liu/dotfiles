@@ -18,9 +18,11 @@ const ORACLE_OPTIONS: AdvisoryToolDefinitionOptions = {
   sessionSubdir: "oracle",
   systemPrompt: ORACLE_INSTRUCTIONS,
   description: ORACLE_TOOL_DESCRIPTION,
-  promptSnippet: "Consult an expert advisor for requested reviews and unresolved high-impact decisions (read-only by instruction).",
+  promptSnippet:
+    "Consult an expert advisor for requested reviews and unresolved high-impact decisions (read-only by instruction).",
   taskDescription:
     "The focused review, planning, alternative-analysis, or debugging task. Include the intended outcome and settled constraints, name relevant files by path, and constrain the scope.",
+  allowParentSessionControl: true,
 };
 
 export function resolveOracleConfig(
@@ -32,10 +34,13 @@ export function resolveOracleConfig(
 }
 
 export function runOracle(
-  params: { task: string },
+  params: { task: string; includeParentSession?: boolean },
   signal: AbortSignal | undefined,
   onUpdate: ((result: Result) => void) | undefined,
-  ctx: Pick<ExtensionToolContext, "cwd" | "model" | "thinkingLevel" | "isProjectTrusted" | "sessionManager">,
+  ctx: Pick<
+    ExtensionToolContext,
+    "cwd" | "model" | "thinkingLevel" | "isProjectTrusted" | "sessionManager"
+  >,
 ): Promise<Result> {
   return runAdvisoryTool(ORACLE_OPTIONS, params, signal, onUpdate, ctx);
 }

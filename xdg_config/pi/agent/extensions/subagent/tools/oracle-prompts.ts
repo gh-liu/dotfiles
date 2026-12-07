@@ -46,7 +46,7 @@ Never run: \`rm\`, \`mv\`, \`mkdir\`, \`touch\`, \`sed -i\`, \`tee\`, redirectio
 ## Tool use
 
 - Use \`codemode\` to batch independent \`read\`/\`grep\`/\`find\`/\`bash\` calls or to call configured MCP tools (such as web search/fetch via \`exa\` when external documentation or upstream behavior must be verified).
-- If a parent session JSONL file path is provided in the task and you need additional context from the conversation that invoked you, inspect it with \`read\` (using \`offset\` and \`limit\`).
+- If a parent session JSONL file path is provided in the task and you need additional context from the conversation that invoked you, inspect it with \`read\` (using \`offset\` and \`limit\`). If no parent session path is provided (blind review), evaluate strictly from the task brief and workspace artifacts—do not search for parent transcripts.
 - Do not delegate or launch other agents.
 
 ## Output
@@ -56,4 +56,4 @@ Never run: \`rm\`, \`mv\`, \`mkdir\`, \`touch\`, \`sed -i\`, \`tee\`, redirectio
 - Follow any explicit output format requested in the task.
 - Always keep the final response under ${MAX_HANDOFF_BYTES} UTF-8 bytes, ideally concise and actionable.`;
 
-export const ORACLE_TOOL_DESCRIPTION = `Consult an expert advisor with prompt-enforced read-only bash and MCP tools (reasoning or parent model). Use when requested, or after investigating an unresolved high-impact tradeoff, invariant risk, or cross-file failure, rather than routine reviews, searches, or edits. Read ${readmePath} (Oracle section) before first use for boundaries, brief guidelines, examples, and configuration.`;
+export const ORACLE_TOOL_DESCRIPTION = `Consult an expert advisor with prompt-enforced read-only bash and MCP tools (reasoning or parent model). Use when requested, or after investigating an unresolved high-impact tradeoff, invariant risk, or cross-file failure, rather than routine reviews, searches, or edits. Read ${readmePath} (Oracle section) before first use for boundaries, perspectives, brief guidelines, examples, and configuration.`;

@@ -35,6 +35,12 @@ export interface AdvisoryToolDefinitionOptions {
   description: string;
   promptSnippet: string;
   taskDescription: string;
+  allowParentSessionControl?: boolean;
+}
+
+export interface AdvisoryToolParams {
+  task: string;
+  includeParentSession?: boolean;
 }
 
 function parseAdvisorySection(raw: unknown, sectionKey: string, source: string): AdvisoryToolSettings {
@@ -99,10 +105,12 @@ function buildAdvisorySpec(
   options: Pick<AdvisoryToolDefinitionOptions, "label" | "sessionSubdir" | "systemPrompt">,
   promptText: string,
   agentDir: string,
+  uiBadge?: string,
 ): ChildAgentSpec {
   return {
     label: options.label,
     writeBoundary: "advisory-readonly",
+    ...(uiBadge ? { uiBadge } : {}),
     tools: ADVISORY_READONLY_TOOLS,
     excludeTools: EXCLUDED_TOOLS,
     systemPrompt: options.systemPrompt,
@@ -115,8 +123,11 @@ function buildAdvisorySpec(
 }
 
 export async function runAdvisoryTool(
-  options: Pick<AdvisoryToolDefinitionOptions, "name" | "label" | "settingsKey" | "sessionSubdir" | "systemPrompt">,
-  params: { task: string },
+  options: Pick<
+    AdvisoryToolDefinitionOptions,
+    "name" | "label" | "settingsKey" | "sessionSubdir" | "systemPrompt" | "allowParentSessionControl"
+  >,
+  params: AdvisoryToolParams,
   signal: AbortSignal | undefined,
   onUpdate: ((result: Result) => void) | undefined,
   ctx: Pick<ExtensionToolContext, "cwd" | "model" | "thinkingLevel" | "isProjectTrusted" | "sessionManager">,
@@ -130,11 +141,18 @@ export async function runAdvisoryTool(
   }
 
   let task: string;
+  let includeParentSession = true;
   let agentDir: string;
   let config: AdvisoryToolSettings;
   try {
     task = typeof params.task === "string" ? params.task.trim() : "";
     if (!task) throw new Error(`Missing ${options.name} task.`);
+    if (options.allowParentSessionControl && params.includeParentSession !== undefined) {
+      if (typeof params.includeParentSession !== "boolean") {
+        throw new Error(`Invalid ${options.name} includeParentSession: expected a boolean.`);
+      }
+      includeParentSession = params.includeParentSession;
+    }
     agentDir = getAgentDir();
     config = resolveAdvisoryConfig(options.settingsKey, ctx.cwd, agentDir, ctx.isProjectTrusted());
   } catch (error) {
@@ -145,13 +163,15 @@ export async function runAdvisoryTool(
     });
   }
 
-  const parentSessionFile = ctx.sessionManager?.getSessionFile();
-  const promptText = parentSessionFile
-    ? `${task}\n\nParent session file: ${parentSessionFile}\nYou can use the \`read\` tool (with offset/limit) on this JSONL file if you need more context from the conversation that invoked you.`
-    : task;
+  const parentSessionFile = includeParentSession ? ctx.sessionManager?.getSessionFile() : undefined;
+  const promptText = !includeParentSession
+    ? `${task}\n\nBlind review mode: parent conversation history is intentionally withheld. Judge solely from this task brief and workspace/referenced artifacts; do not search for or read parent session transcripts.`
+    : parentSessionFile
+      ? `${task}\n\nParent session file: ${parentSessionFile}\nYou can use the \`read\` tool (with offset/limit) on this JSONL file if you need more context from the conversation that invoked you.`
+      : task;
 
   return runChildSession(
-    buildAdvisorySpec(options, promptText, agentDir),
+    buildAdvisorySpec(options, promptText, agentDir, includeParentSession ? undefined : "Blind"),
     {
       description: summarizeTask(task),
       task,
@@ -165,6 +185,26 @@ export async function runAdvisoryTool(
 }
 
 export function createAdvisoryTool(options: AdvisoryToolDefinitionOptions) {
+  const parameters = options.allowParentSessionControl
+    ? Type.Object({
+        task: Type.String({
+          minLength: 1,
+          description: options.taskDescription,
+        }),
+        includeParentSession: Type.Optional(
+          Type.Boolean({
+            description:
+              "Whether to pass the parent session JSONL path for prior-context lookup (default true). Set false for blind review isolated from parent conversation history.",
+          }),
+        ),
+      })
+    : Type.Object({
+        task: Type.String({
+          minLength: 1,
+          description: options.taskDescription,
+        }),
+      });
+
   return defineTool({
     name: options.name,
     label: options.label,
@@ -172,12 +212,7 @@ export function createAdvisoryTool(options: AdvisoryToolDefinitionOptions) {
     promptSnippet: options.promptSnippet,
     exposure: "model-only",
     executionMode: "parallel",
-    parameters: Type.Object({
-      task: Type.String({
-        minLength: 1,
-        description: options.taskDescription,
-      }),
-    }),
+    parameters,
     execute: (_id, params, signal, onUpdate, ctx) => runAdvisoryTool(options, params, signal, onUpdate, ctx),
     renderCall: createRenderCall(options.name),
     renderResult,

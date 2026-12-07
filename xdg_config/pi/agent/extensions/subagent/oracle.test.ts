@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { initTheme, ModelRuntime, SessionManager, type ExtensionFactory, type ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { Container, stripTerminalSequences } from "@earendil-works/pi-tui";
 import { oracle, resolveOracleConfig } from "./tools/oracle.ts";
+import { explorer } from "./tools/explorer.ts";
 import { buildSubagentSpec } from "./tools/subagent.ts";
 import { createRenderCall, renderResult } from "./ui/renderer.ts";
 import { ARGS_TRUNCATED_SUFFIX } from "./core/bounds.ts";
@@ -753,4 +754,54 @@ test("oracle tool definition enforces prompt-only read-only wording, bounded des
   expect(oracle.description).toContain(readme);
   expect(oracle.description).toContain("prompt-enforced read-only");
   expect(oracle.description.replace(readme, "").length).toBeLessThanOrEqual(400);
+  expect((oracle.parameters as any).properties).toHaveProperty("includeParentSession");
+  expect((explorer.parameters as any).properties).not.toHaveProperty("includeParentSession");
+});
+
+test("withholds parent session file and marks Blind badge when includeParentSession is false", async () => {
+  respond = (_body, response) => answer(response, { content: "Blind review: doc omits retry semantics." });
+  const parentPath = join(root, "secret-parent-session.jsonl");
+  const ctx = await makeContext({ parentSessionFile: parentPath });
+
+  const result = await oracle.execute(
+    "call-blind",
+    { task: "Review docs/design.md as a fresh reader", includeParentSession: false },
+    undefined,
+    undefined,
+    ctx,
+  );
+
+  expect(result.isError).toBe(false);
+  expect(result.content[0]).toEqual({ type: "text", text: "Blind review: doc omits retry semantics." });
+  expect(result.details.uiBadge).toBe("Blind");
+
+  expect(requests).toHaveLength(1);
+  const req = requests[0];
+  const userContent = req.messages.find((m: any) => m.role === "user")?.content;
+  const userText = typeof userContent === "string"
+    ? userContent
+    : (userContent ?? []).map((part: any) => part.text ?? "").join("\n");
+  expect(userText).toContain("Review docs/design.md as a fresh reader");
+  expect(userText).toContain("Blind review mode");
+  expect(userText).not.toContain(parentPath);
+  expect(userText).not.toContain("Parent session file:");
+});
+
+test("rejects non-boolean includeParentSession with structured error Result", async () => {
+  const ctx = await makeContext();
+  const result = await oracle.execute(
+    "call-bad-flag",
+    { task: "Check invariant", includeParentSession: "false" as unknown as boolean },
+    undefined,
+    undefined,
+    ctx,
+  );
+
+  expect(result.isError).toBe(true);
+  expect(result.details.status).toBe("error");
+  expect(result.content[0]).toEqual({
+    type: "text",
+    text: "Oracle failed: Invalid oracle includeParentSession: expected a boolean.",
+  });
+  expect(requests).toHaveLength(0);
 });
