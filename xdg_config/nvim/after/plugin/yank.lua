@@ -30,32 +30,35 @@ api.nvim_create_autocmd("TextYankPost", {
 	end,
 })
 
--- Keep cursor position after yank using a fast Lua table instead of writing vim.w on every CursorMoved.
-local cursor_pos = {}
+-- Keep cursor position after Normal-mode yank without a global CursorMoved autocmd.
+local pre_yank
 local keep_group = api.nvim_create_augroup("liu/keep_pos_yankpost", { clear = true })
-api.nvim_create_autocmd({ "VimEnter", "WinEnter", "BufEnter", "CursorMoved" }, {
+api.nvim_create_autocmd("ModeChanged", {
 	group = keep_group,
+	pattern = "*:no*",
 	callback = function()
-		local win = api.nvim_get_current_win()
-		cursor_pos[win] = {
-			buf = api.nvim_get_current_buf(),
-			pos = api.nvim_win_get_cursor(win),
-		}
+		if vim.v.operator == "y" then
+			local win = api.nvim_get_current_win()
+			pre_yank = {
+				win = win,
+				buf = api.nvim_get_current_buf(),
+				pos = api.nvim_win_get_cursor(win),
+			}
+		end
 	end,
 })
 api.nvim_create_autocmd("TextYankPost", {
 	group = keep_group,
 	callback = function()
-		local win = api.nvim_get_current_win()
-		local entry = cursor_pos[win]
-		if vim.v.event.operator == "y" and entry and entry.buf == api.nvim_get_current_buf() then
-			pcall(api.nvim_win_set_cursor, win, entry.pos)
+		local snap = pre_yank
+		pre_yank = nil
+		if
+			vim.v.event.operator == "y"
+			and snap
+			and snap.win == api.nvim_get_current_win()
+			and snap.buf == api.nvim_get_current_buf()
+		then
+			pcall(api.nvim_win_set_cursor, snap.win, snap.pos)
 		end
-	end,
-})
-api.nvim_create_autocmd("WinClosed", {
-	group = keep_group,
-	callback = function(ev)
-		cursor_pos[tonumber(ev.match)] = nil
 	end,
 })
