@@ -1,5 +1,5 @@
 -- quickfixtextfunc.lua - Unified quickfix/loclist formatter and highlighter
--- 1. Single-source formatting & highlighting cached by (id, changedtick) for O(1) redraws.
+-- 1. Single-source formatting and highlighting; cached layouts avoid rescanning on redraw.
 -- 2. UTF-8 display-width alignment, directory dimming, consecutive same-file dimming,
 --    position-less `│` separator, and severity badges (E/W/I/N/H).
 -- 3. Pluggable renderers (first match wins): fugitive_status, fugitive_log,
@@ -465,42 +465,36 @@ end
 
 local function resolve_prefixes(item, meta, bufnames)
 	if item.valid ~= 1 then
-		return nil, nil
+		return nil
 	end
 	local raw = get_bufname(bufnames, item.bufnr)
 	local mod = meta.renderer.resolve_prefix and meta.renderer.resolve_prefix(item, raw, meta.state) or nil
-	if not mod and #item.module > 0 then
-		mod = { path = item.module, full = item.module }
+	if mod then
+		return mod
 	end
-	local fname
+	if #item.module > 0 then
+		return { path = item.module, full = item.module }
+	end
 	if item.bufnr > 0 then
 		local display = raw == "" and "[No Name]" or shorten_home(raw)
-		fname = { path = display, full = display }
+		return { path = display, full = display }
 	end
-	return mod, fname
 end
 
-local function render_range(items, start_idx, end_idx, meta, bufnames)
-	local mods, fnames = {}, {}
-	local lnum_max, col_max = 1, 1
-	for i = start_idx, end_idx do
-		local item = items[i]
-		local lnum = item.lnum > 99999 and -1 or item.lnum
-		local col = item.col > 999 and -1 or item.col
-		lnum_max = math.max(lnum_max, #tostring(lnum))
-		col_max = math.max(col_max, #tostring(col))
-		local m, f = resolve_prefixes(item, meta, bufnames)
-		mods[i], fnames[i] = m, f
-	end
-
-	local show_mod, show_fname = next(mods) ~= nil, next(fnames) ~= nil
-	local max_w = 0
-	if show_mod or show_fname then
-		for i = start_idx, end_idx do
-			local p = (show_mod and mods[i]) or fnames[i]
-			if p then
-				max_w = math.max(max_w, api.nvim_strwidth(p.full))
-			end
+local function list_layout(items, meta, bufnames)
+	local prefixes = {}
+	local lnum_max, col_max, max_w = 1, 1, 0
+	for i, item in ipairs(items) do
+		if meta.has_pos then
+			local lnum = item.lnum > 99999 and -1 or item.lnum
+			local col = item.col > 999 and -1 or item.col
+			lnum_max = math.max(lnum_max, #tostring(lnum))
+			col_max = math.max(col_max, #tostring(col))
+		end
+		local prefix = resolve_prefixes(item, meta, bufnames)
+		prefixes[i] = prefix
+		if prefix and (meta.has_pos or meta.has_text) then
+			max_w = math.max(max_w, api.nvim_strwidth(prefix.full))
 		end
 	end
 	local limit
@@ -510,15 +504,21 @@ local function render_range(items, start_idx, end_idx, meta, bufnames)
 			limit = math.min(66, max_w)
 		end
 	end
-	local pos_fmt = " |%" .. lnum_max .. "d:%-" .. col_max .. "d|"
+	local layout = {
+		has_prefix = next(prefixes) ~= nil,
+		with_text = meta.has_text or meta.has_pos,
+		pos_fmt = meta.has_pos and (" |%" .. lnum_max .. "d:%-" .. col_max .. "d|") or nil,
+		limit = limit,
+		renderer = meta.renderer.name,
+	}
+	return layout, prefixes
+end
 
+local function render_range(items, start_idx, end_idx, meta, layout, prefixes)
 	local prev_bufnr, prev_full
-	if start_idx > 1 and items[start_idx - 1] and items[start_idx - 1].valid == 1 then
-		local pm, pf = resolve_prefixes(items[start_idx - 1], meta, bufnames)
-		local pp = (show_mod and pm) or pf
-		if pp and pp.full ~= "" then
-			prev_bufnr, prev_full = items[start_idx - 1].bufnr, pp.full
-		end
+	local previous = prefixes[start_idx - 1]
+	if previous and previous.full ~= "" then
+		prev_bufnr, prev_full = items[start_idx - 1].bufnr, previous.full
 	end
 
 	local lines, spans_by_idx = {}, {}
@@ -542,12 +542,15 @@ local function render_range(items, start_idx, end_idx, meta, bufnames)
 			end
 		end
 
-		if item.valid ~= 1 or not (show_mod or show_fname) then
+		if item.valid ~= 1 or not layout.has_prefix then
 			emit(item.text or "")
 			prev_bufnr, prev_full = nil, nil
 		else
-			local prefix = (show_mod and mods[idx]) or fnames[idx] or { full = "" }
-			local dim_repeated = prefix.path ~= nil and prefix.full ~= "" and prev_bufnr == item.bufnr and prev_full == prefix.full
+			local prefix = prefixes[idx] or { full = "" }
+			local dim_repeated = prefix.path ~= nil
+				and prefix.full ~= ""
+				and prev_bufnr == item.bufnr
+				and prev_full == prefix.full
 			prev_bufnr, prev_full = item.bufnr, prefix.full
 
 			local raw_text = item.text or ""
@@ -555,15 +558,17 @@ local function render_range(items, start_idx, end_idx, meta, bufnames)
 			local text = vim.trim(raw_text)
 			local qtype = item.type == "" and "" or item.type:sub(1, 1):upper()
 
-			if not meta.has_pos and not meta.has_text then
+			if not layout.with_text then
 				emit_prefix(emit, prefix, nil, dim_repeated)
 			else
-				emit_prefix(emit, prefix, limit, dim_repeated)
-				if not meta.has_pos then
+				emit_prefix(emit, prefix, layout.limit, dim_repeated)
+				if not layout.pos_fmt then
 					emit(" ")
 					emit(SEP, "Delimiter")
 				else
-					emit(pos_fmt:format(item.lnum > 99999 and -1 or item.lnum, item.col > 999 and -1 or item.col))
+					emit(
+						layout.pos_fmt:format(item.lnum > 99999 and -1 or item.lnum, item.col > 999 and -1 or item.col)
+					)
 				end
 				if qtype ~= "" then
 					emit(" ")
@@ -582,18 +587,17 @@ local function render_range(items, start_idx, end_idx, meta, bufnames)
 	return lines, spans_by_idx
 end
 
-local rendered, win_state = {}, {}
+local rendered, win_state, pending_redraw = {}, {}, {}
 local hl_ns = api.nvim_create_namespace("liu/quickfixtextfunc")
 local provider_registered = false
 
-local function store_rendered(key, id, changedtick, start_idx, lines, spans)
-	local entry = rendered[key]
+local function store_rendered(buf, id, changedtick, start_idx, lines, spans, layout)
+	local entry = rendered[buf]
 	if not entry or entry.id ~= id or start_idx == 1 then
-		entry = { id = id, changedtick = changedtick, lines = {}, spans = {} }
-		rendered[key] = entry
-	else
-		entry.changedtick = changedtick
+		entry = { id = id, lines = {}, spans = {} }
+		rendered[buf] = entry
 	end
+	entry.changedtick, entry.layout = changedtick, layout
 	for offset, line in ipairs(lines) do
 		local idx = start_idx + offset - 1
 		entry.lines[idx] = line
@@ -604,6 +608,47 @@ end
 
 local function get_list(is_loclist, win, what)
 	return is_loclist and fn.getloclist(win, what) or fn.getqflist(what)
+end
+
+local function redraw_after_append(buf, id, is_loclist, win)
+	if pending_redraw[buf] == id then
+		return
+	end
+	pending_redraw[buf] = id
+	-- Neovim only consumes the appended suffix here. Reselect the current
+	-- history entry after the append finishes to refill the whole buffer.
+	vim.schedule(function()
+		if pending_redraw[buf] ~= id then
+			return
+		end
+		pending_redraw[buf] = nil
+		local function redraw()
+			local qf = get_list(is_loclist, 0, { id = 0, nr = 0, qfbufnr = 1, quickfixtextfunc = 1 })
+			if qf.id ~= id or qf.qfbufnr ~= buf or qf.quickfixtextfunc ~= "" then
+				return
+			end
+			local views = {}
+			for _, w in ipairs(fn.win_findbuf(buf)) do
+				views[w] = api.nvim_win_call(w, fn.winsaveview)
+			end
+			vim.cmd("silent " .. qf.nr .. (is_loclist and "lhistory" or "chistory"))
+			for w, view in pairs(views) do
+				if api.nvim_win_is_valid(w) and api.nvim_win_get_buf(w) == buf then
+					api.nvim_win_call(w, function()
+						fn.winrestview(view)
+					end)
+				end
+			end
+		end
+		if is_loclist then
+			local locwin = fn.win_findbuf(buf)[1] or win
+			if api.nvim_win_is_valid(locwin) then
+				api.nvim_win_call(locwin, redraw)
+			end
+		else
+			redraw()
+		end
+	end)
 end
 
 local function ensure_provider()
@@ -626,18 +671,14 @@ local function ensure_provider()
 				return false
 			end
 
-			local key = is_loclist and win or 0
-			local entry = rendered[key]
+			local entry = rendered[buf]
 			if not entry or entry.id ~= probe.id or entry.changedtick ~= probe.changedtick then
 				local qf = get_list(is_loclist, win, { id = probe.id, changedtick = 1, title = 1, context = 1, items = 1 })
-				local items = qf.items or {}
-				if #items == 0 then
-					store_rendered(key, qf.id, qf.changedtick or 0, 1, {}, {})
-					return false
-				end
-				local bufnames = {}
-				local lines, spans = render_range(items, 1, #items, analyze_list(qf, bufnames), bufnames)
-				entry = store_rendered(key, qf.id, qf.changedtick or 0, 1, lines, spans)
+				local items, bufnames = qf.items or {}, {}
+				local meta = analyze_list(qf, bufnames)
+				local layout, prefixes = list_layout(items, meta, bufnames)
+				local lines, spans = render_range(items, 1, #items, meta, layout, prefixes)
+				entry = store_rendered(buf, qf.id, qf.changedtick or 0, 1, lines, spans, layout)
 			end
 			win_state[win] = entry
 		end,
@@ -668,11 +709,23 @@ end
 local function quickfixTextFunc(info)
 	ensure_provider()
 	local is_loclist = info.quickfix == 0
-	local qf = get_list(is_loclist, info.winid, { id = info.id, changedtick = 1, title = 1, context = 1, items = 1 })
-	local bufnames = {}
-	local lines, spans = render_range(qf.items or {}, info.start_idx, info.end_idx, analyze_list(qf, bufnames), bufnames)
-	if qf.id and qf.id > 0 then
-		store_rendered(is_loclist and info.winid or 0, qf.id, qf.changedtick or 0, info.start_idx, lines, spans)
+	local qf = get_list(
+		is_loclist,
+		info.winid,
+		{ id = info.id, changedtick = 1, title = 1, context = 1, items = 1, qfbufnr = 1 }
+	)
+	local buf, items, bufnames = qf.qfbufnr, qf.items or {}, {}
+	local meta = analyze_list(qf, bufnames)
+	local layout, prefixes = list_layout(items, meta, bufnames)
+	local lines, spans = render_range(items, info.start_idx, info.end_idx, meta, layout, prefixes)
+	if qf.id and qf.id > 0 and buf and buf > 0 then
+		local entry = rendered[buf]
+		if info.start_idx == 1 then
+			pending_redraw[buf] = nil
+		elseif not entry or entry.id ~= qf.id or not vim.deep_equal(entry.layout, layout) then
+			redraw_after_append(buf, qf.id, is_loclist, info.winid)
+		end
+		store_rendered(buf, qf.id, qf.changedtick or 0, info.start_idx, lines, spans, layout)
 	end
 	return lines
 end
@@ -685,10 +738,10 @@ api.nvim_create_autocmd("FileType", {
 	once = true,
 	callback = ensure_provider,
 })
-api.nvim_create_autocmd("WinClosed", {
+api.nvim_create_autocmd("BufWipeout", {
 	group = qf_group,
 	callback = function(ev)
-		rendered[tonumber(ev.match)] = nil
+		rendered[ev.buf], pending_redraw[ev.buf] = nil, nil
 	end,
 })
 for _, w in ipairs(api.nvim_list_wins()) do

@@ -520,6 +520,68 @@ local function run()
 	assert_span(lines, marks, 1, "main.go", "Directory", "vimgrep base")
 	assert_span(lines, marks, 1, "handleError", "PmenuMatch", "vimgrep match")
 
+	-- Narrow appends use the existing widths; wider appends realign old and new rows.
+	fn.setqflist({}, " ", {
+		items = { { filename = "lib/mid.lua", lnum = 12, col = 34, text = "initial" } },
+	})
+	vim.cmd.copen()
+	local function append(item)
+		assert(fn.setqflist({}, "a", { items = { item } }) == 0)
+	end
+	local function qf_lines()
+		return api.nvim_buf_get_lines(0, 0, -1, false)
+	end
+	append({ filename = "x.lua", lnum = 1, col = 2, text = "narrow" })
+	assert(
+		vim.deep_equal(qf_lines(), {
+			"lib/mid.lua |12:34| initial",
+			"x.lua       | 1:2 | narrow",
+		}),
+		vim.inspect(qf_lines())
+	)
+
+	local initial_id = fn.getqflist({ id = 0 }).id
+	api.nvim_win_set_cursor(0, { 2, 0 })
+	local efm = vim.o.errorformat
+	vim.o.errorformat = "%f:%l:%c:%m"
+	vim.cmd([[caddexpr "lib/longer.lua:123:456:wide"]])
+	vim.o.errorformat = efm
+	append({ filename = "x.lua", lnum = 1, col = 2, text = "latest" })
+	local expected = {
+		"lib/mid.lua    | 12:34 | initial",
+		"x.lua          |  1:2  | narrow",
+		"lib/longer.lua |123:456| wide",
+		"x.lua          |  1:2  | latest",
+	}
+	assert(
+		vim.wait(100, function()
+			return vim.deep_equal(qf_lines(), expected)
+		end),
+		vim.inspect(qf_lines())
+	)
+	assert(fn.getqflist({ id = 0 }).id == initial_id)
+	assert(api.nvim_win_get_cursor(0)[1] == 2, "Realignment should preserve the quickfix cursor row")
+	recorded = {}
+	vim.cmd("redraw!")
+	assert_span(expected, recorded, 1, "mid.lua", "Directory", "realigned initial basename")
+	assert_span(expected, recorded, 3, "longer.lua", "Directory", "realigned wide basename")
+	vim.cmd.cclose()
+
+	-- Location-list appends use the same layout even when requested from the owning window.
+	local owner = api.nvim_get_current_win()
+	fn.setloclist(owner, {}, " ", { items = { { filename = "x.lua", text = "initial", valid = 1 } } })
+	vim.cmd.lopen()
+	assert(fn.setloclist(owner, {}, "a", {
+		items = { { filename = "lib/longer.lua", text = "wide", valid = 1 } },
+	}) == 0)
+	assert(
+		vim.wait(100, function()
+			return vim.deep_equal(qf_lines(), { "x.lua          │ initial", "lib/longer.lua │ wide" })
+		end),
+		vim.inspect(qf_lines())
+	)
+	vim.cmd.lclose()
+
 	-- 13. Per-list quickfixtextfunc override must skip decoration provider.
 	lines, marks = render_qf({
 		title = ":Git difftool --name-status HEAD",
