@@ -1,13 +1,9 @@
 local api = vim.api
 local dap = require("dap")
 
-local adapters_dir = vim.fs.joinpath(vim.fn.stdpath("config"), "lua", "liu", "dap", "adapters")
-if vim.uv.fs_stat(adapters_dir) then
-	for name, kind in vim.fs.dir(adapters_dir) do
-		if kind == "file" and name:sub(-4) == ".lua" then
-			require("liu.dap.adapters." .. name:sub(1, -5))
-		end
-	end
+-- Load DAP adapters from runtimepath (`dap/*.lua`, including `after/dap/*.lua`).
+for _, file in ipairs(api.nvim_get_runtime_file("dap/*.lua", true)) do
+	dofile(file)
 end
 
 dap.defaults.fallback.switchbuf = "usetab,uselast"
