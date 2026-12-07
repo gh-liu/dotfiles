@@ -8,26 +8,30 @@ metadata:
 
 # Gemini Decisions
 
-[Gemini Decision 1](https://aistudio.google.com/docs/models/gemini-decision-1) is a multimodal decision model. It returns calibrated probabilities for predefined outcomes without generating text. Ask for a judgment the input supports, such as whether a customer requested a replacement. Keep the policy for approving that replacement in application code.
+[Gemini Decision 1](https://aistudio.google.com/docs/models/gemini-decision-1) is a multimodal decision model returning calibrated probabilities for predefined outcomes without generating text. Ask only for judgments the input supports (e.g., whether a customer requested a replacement); keep approval policy in application code.
 
 ## Build the request
 
-- Call the Gemini Developer API beta endpoint with model `gemini-decision-1`, a non-empty shared `input`, and a `questions` object. Put independent questions about the same input in one request. Questions cannot see each other or their IDs, so put all context needed for each decision in its `instructions`.
-- Give each question a stable ID matching `[A-Za-z0-9_-]{1,64}`, a `type`, and explicit text `instructions`. A request accepts 1–1,000 questions, subject to the shared 262,144-token context limit.
-- Use `noul` for a yes/no check. Optionally specify `criteria.true_description` and `criteria.false_description` to clarify the boundary. The returned `noul` is P(yes), from 0.01 to 0.99, not a boolean.
-- Use `choice` for one of 2–255 options. Set `criteria` to an object mapping option IDs to descriptions. Read `choice` for the top option and `probabilities` for the distribution. Include an explicit fallback option if none of the categories may fit.
-- Use `score` for 2–255 ordered rubric levels. Set `criteria` to an array of non-empty descriptions, lowest first. Read `score` as the probability-weighted mean of zero-based levels, not a discrete label. If code needs a discrete level, select the most probable index and look it up in `legend`; rounding the mean can select an unlikely level.
-- For plain text, pass a string. Serialize structured data as text or combine `{"type":"text","text":"…"}` blocks with media blocks. Use `image`, `audio`, `video`, or `document` (PDF), with `mime_type` and either base64 `data` or a supported `uri`. Check the official documentation for per-format and size limits before sending media.
+| Type | Criteria shape | Returned value & pitfall |
+| --- | --- | --- |
+| `noul` | Optional `criteria.true_description` / `false_description` | Returns `P(yes)` in `0.01–0.99`, not a boolean; confidence can be high when `P(yes)` is low because it measures the more likely outcome. |
+| `choice` | Object mapping 2–255 option IDs to descriptions | Returns top `choice` plus `probabilities`; add an explicit fallback option when none may fit. |
+| `score` | Array of 2–255 ordered descriptions, lowest first | Returns probability-weighted mean of zero-based levels; for a discrete level, pick the highest-probability index in `legend` rather than rounding the mean. |
 
-## Call the API
+- Call model `gemini-decision-1` with a non-empty shared `input` and 1–1,000 `questions` (shared 262,144-token limit). Batch independent questions about the same input in one request.
+- Give each question a stable ID matching `[A-Za-z0-9_-]{1,64}`, a `type`, and self-contained `instructions`—questions cannot see each other or their IDs.
+- Pass plain text as a string, or combine `{"type":"text","text":"…"}` with `image`, `audio`, `video`, or `document` (PDF) blocks using `mime_type` and base64 `data` or a supported `uri` (check official docs for per-format size limits).
 
-Use the Python or JavaScript SDK (see the [Decisions API guide](https://aistudio.google.com/docs/decisions-api)), or any HTTP client. For REST, POST JSON to `https://generativelanguage.googleapis.com/v1beta/decisions` with `Content-Type: application/json` and the `x-goog-api-key` header set from `GEMINI_API_KEY`. If `GEMINI_API_HTTP_PROXY` is set, use it for this request; otherwise keep the client's normal proxy settings.
+## Call and verify the endpoint
 
-To verify Google's endpoint and API key, send a synthetic input with a known answer (for example, ask whether “The mug arrived cracked” reports damage). Read the typed answer from Google's response; a gateway response does not verify this endpoint or key. Keep credentials out of command arguments, URLs, and logs. Send real input only if the user has authorized Google to process it.
+- Use the Python/JS SDK ([Decisions API guide](https://aistudio.google.com/docs/decisions-api)) or POST JSON to `https://generativelanguage.googleapis.com/v1beta/decisions` with `x-goog-api-key` from `GEMINI_API_KEY`.
+- Use `GEMINI_API_HTTP_PROXY` when set; otherwise keep the client's normal proxy settings.
+- Verify the endpoint and key with a synthetic input with a known answer (e.g., whether "The mug arrived cracked" reports damage) and read the typed answer from Google's response—a gateway response does not verify the endpoint or key.
+- Keep credentials out of command arguments, URLs, and logs, and send real input only when the user has authorized Google to process it.
 
 ## Interpret the result
 
-- Check the HTTP status before consuming the response. On HTTP or transport failure, report the failure without exposing credentials or payloads. If Google says `User location is not supported for the API use`, check [Gemini API available regions](https://ai.google.dev/gemini-api/docs/available-regions); changing the question will not fix it.
+- Check HTTP status before reading the body; on HTTP or transport failure, report it without exposing credentials or payloads. If Google returns `User location is not supported for the API use`, check [available regions](https://ai.google.dev/gemini-api/docs/available-regions) instead of rewriting the question.
 - Treat `prompt_feedback.block_reason` and missing or mismatched answers as no decision, not a negative answer.
-- Read `answers[question_id]` and check the returned type. Report the value and confidence separately. For `noul`, confidence can be high when P(yes) is low because confidence refers to the more likely outcome.
-- Choose automation thresholds using representative labeled inputs and the cost of errors. Escalate ambiguous or high-stakes outcomes instead of inventing a default threshold or acting solely on the top answer.
+- Read `answers[question_id]`, verify its returned type, and report value and confidence separately.
+- Calibrate automation thresholds on representative labeled inputs using error costs; escalate ambiguous or high-stakes outcomes instead of inventing a default threshold or acting solely on the top answer.

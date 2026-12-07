@@ -11,20 +11,16 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 
 ## Decompose around change, not steps
 
-- Inspect surrounding callers, data ownership, and error conventions before reshaping code so new boundaries align with existing seams instead of introducing a parallel style.
+- Inspect surrounding callers, data ownership, and error conventions before reshaping code so new boundaries fit existing seams instead of introducing a parallel style.
 - Decompose modules around design decisions likely to change (data representations, wire or storage formats, external policies) rather than sequential execution steps, favoring deep modules with narrow interfaces over shallow pass-through wrappers.
-- Extract a helper or module only when it reduces caller cognitive load, shares non-trivial logic across call sites, or owns a distinct invariant; inline single-use wrappers that merely forward arguments.
+- Extract a helper or module only when it reduces caller cognitive load, shares non-trivial logic, or owns a distinct invariant; inline single-use forwarding wrappers.
 
 ## Separate refactoring from behavior changes
 
-- Keep structural refactors strictly behavior-preserving, and complete preparatory tidying separately from behavior changes so any regression stays easy to isolate.
-- Sequence shared-interface edits so each step keeps in-repository callers, tests, and configurations consistent; when migrating a widely used contract, prefer an additive transition (expand, migrate callers, then remove the old form) over a flag day.
-- When implementation reveals a broken assumption, hidden coupling, or contract conflict that invalidates the agreed approach, stop and surface the finding—keeping partial edits intact rather than silently reverting or stacking workarounds, and listing the modified files and incomplete state.
-
-## Design clean boundaries and comments
-
-- Design operations so harmless edge cases need no special-case error handling where domain semantics allow, defining trivial failure modes out of existence instead of pushing boilerplate checks onto every caller.
-- Reserve comments for non-obvious rationale, trade-offs, and interface invariants that types and code cannot express; never restate what the implementation already says.
+- Complete preparatory structural tidying as strictly behavior-preserving steps before changing behavior so regressions stay easy to isolate.
+- Sequence shared-interface migrations additively (expand, migrate callers and tests, then remove the old form) instead of a flag day.
+- Define harmless edge cases out of existence where domain semantics allow, rather than forcing boilerplate error handling onto callers.
+- Reserve comments for non-obvious rationale, trade-offs, and invariants that types and code cannot express; never restate what the implementation already says.
 
 ## Examples
 

@@ -24,7 +24,7 @@ Use a minimal, evidence-grounded diagram, table, diff, or screenshot only when i
 
 ## Ground and adapt to the medium
 
-- Verify every current-behavior relationship against code, configuration, logs, or test results and cite supporting locations; mark statically unverified dispatch paths or runtime branches as unverified, and label planned elements explicitly so they are not mistaken for current behavior.
+- Mark statically unverified dispatch paths or runtime branches explicitly, and label planned elements so they are never mistaken for current behavior.
 - Match the output medium: use compact text trees, pseudocode, Markdown tables, or simple ASCII flows where Mermaid cannot render, and keep copyable commands or code as plain text.
 - When the real app is unavailable for UI explanations, prefer a minimal HTML/SVG prototype where previewable—or a text wireframe in plain-text or read-only sessions—over a generated image; reserve generated images for visual concepts and mark what still needs verification in the real app.
 
@@ -36,8 +36,8 @@ Use a minimal, evidence-grounded diagram, table, diff, or screenshot only when i
 
 ## Examples
 
-**Trim a sequence diagram to the answer.** To show why a webhook retries twice after saving, include only `Gateway`, `Handler`, and `DB` with the timeout edge—omit internal logger, metrics, and middleware boxes that do not affect retry behavior.
+**Trim a sequence diagram to the answer.** To explain why a webhook retries twice after saving, show only `Gateway`, `Handler`, and `DB` with the timeout edge—omit internal logger, metrics, and middleware boxes that do not affect retry behavior.
 
-**Compare options in a table instead of nested prose.** When weighing three caching strategies across consistency, failure mode, and invalidation cost, use a three-row Markdown table with parallel columns rather than a multi-paragraph narrative.
+**Separate planned from current elements.** In a migration flowchart, tag the new outbox worker `(planned)` and dashed edges so readers do not assume the worker already runs in production.
 
-References: Edward R. Tufte, *The Visual Display of Quantitative Information*; Simon Brown, *The C4 Model for Visualising Software Architecture*; Jill H. Larkin and Herbert A. Simon, *Why a Diagram is (Sometimes) Worth Ten Thousand Words* (Cognitive Science 1987); William S. Cleveland and Robert McGill, *Graphical Perception* (JASA 1984).
+References: Edward R. Tufte, *The Visual Display of Quantitative Information*; Simon Brown, *The C4 Model for Visualising Software Architecture*; William S. Cleveland and Robert McGill, *Graphical Perception* (JASA 1984).
