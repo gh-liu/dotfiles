@@ -1,4 +1,5 @@
 " Delete the current buffer without closing windows (Vim 8.2+ and Neovim).
+" Provides :BufDelete[!] and d<leader>.
 function! s:BufDelete(bang) abort
   let cur = bufnr('%')
   if !a:bang && &modified

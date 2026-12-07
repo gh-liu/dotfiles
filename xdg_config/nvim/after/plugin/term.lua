@@ -1,3 +1,5 @@
+-- Terminal UX: `\ / `- split openers, terminal nav/quit maps, auto-hide statusline,
+-- OSC 7 buffer-local :bcd, and OSC 133 shell prompt gutter signs.
 vim.cmd([[
 nnoremap `\ <cmd> vsplit <bar> term <cr>
 nnoremap `- <cmd> bo split  <bar> term <cr>

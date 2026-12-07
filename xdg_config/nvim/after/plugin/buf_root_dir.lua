@@ -1,3 +1,6 @@
+-- Directory navigation & auto-root:
+--   cdc / cdu / cdr / cd-  window-local :lcd (file dir, parent, git root, previous)
+--   cD                     tabpage-local :tcd to project root (also runs on VimEnter)
 local default_markers = {
 	".git",
 	"go.mod",

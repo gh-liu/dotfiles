@@ -1,3 +1,4 @@
+-- Per-project persistent uppercase bookmarks (A-Z) and dynamic bookmarks (~, C, w, r) for mini.files.
 local augroup = vim.api.nvim_create_augroup("liu.mini.files.bookmarks", { clear = true })
 
 local bookmark_sessions = {}

@@ -1,4 +1,4 @@
-" Run Just recipes through vim-dispatch.
+" Run Just recipes through vim-dispatch (:Just <recipe> [args] with recipe completion).
 if exists(':Dispatch') != 2
   finish
 endif

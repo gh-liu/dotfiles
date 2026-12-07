@@ -1,5 +1,7 @@
--- mini.files workflow extensions (bookmarks live in after/plugin/mini_files_bookmarks.lua).
--- Base setup lives in lua/liu/pack.lua.
+-- mini.files workflow extensions (base setup in lua/liu/pack.lua; bookmarks in mini_files_bookmarks.lua):
+--   <leader>e / <leader>E / :DirOpen  open at current file/ancestor, cwd, or explicit dir
+--   gx / `- / <CR> / <leader><CR>     OS open, terminal in dir, open-and-close, synchronize
+--   Highlights argv files with Todo, deletes matching buffers on unlink, and clamps reused-float topline.
 
 local api = vim.api
 local aug_files = api.nvim_create_augroup("liu/mini_files", { clear = true })

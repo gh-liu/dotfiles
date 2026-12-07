@@ -1,3 +1,4 @@
+" Enhanced <C-g>: prints file info + mtime, cwd scope, git branch, session, PID, and nearest top-level line.
 function! s:CtrlG() abort
   let msg = []
 

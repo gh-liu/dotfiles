@@ -1,3 +1,4 @@
+-- Yank enhancements: :h yankring ("1-"9 history on unnamed yank) and cursor restoration on Normal-mode y<motion>.
 local api = vim.api
 
 -- :h yankring — push previous "0 into numbered registers 1..9 on unnamed yank.

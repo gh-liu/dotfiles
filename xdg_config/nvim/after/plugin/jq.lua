@@ -1,3 +1,4 @@
+-- JSON buffer transformations via jq: :FromJsonText, :ToJsonText, and :FormatJsonText[!] [filter].
 ---@param args string[]
 local function run_jq(args)
 	if vim.fn.executable("jq") == 0 then
