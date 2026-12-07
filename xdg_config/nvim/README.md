@@ -32,15 +32,6 @@ Requires Nvim `v0.13.0`
 
 本质：显式优于隐式，可发现优于隐藏。
 
-### 事后录宏
-
-- 完成一组操作后，按 `N<leader>@`，将最近 N 个可重放动作送入命令窗口；最多保留 20 个动作。这里一个动作指一个 CmdAtom，例如一次完整插入，而不是一个按键。
-- 在命令窗口修改 `vim.g.atom_macro` 的步骤，按 `<Enter>` 保存（不会立即重放），`:q` 取消。`<Esc>`、`<CR>` 等特殊键以可编辑的键名显示。
-- 不带计数按 `<leader>@` 重放已保存的宏；当前 leader 是 Space，例如 `3 Space @` 编辑最近三步，`Space @` 重放。
-- 不记录宏管理操作、命令窗口编辑和无法重放的动作。其他移动、修改、撤销等动作都会占用历史步骤，需要时从草稿中删除。
-- 宏仅保存在当前 Neovim 会话中，不持久化。传统 `q` 宏和 Normal `.` 的行为不变。
-- 进入 Insert 模式或触发 `CursorHold` 时自动清除搜索高亮，不注入按键，避免干扰 CmdAtom；再次搜索会恢复高亮。
-
 ### Mermaid 预览与图片链接
 
 - **本地浮窗预览（`:MermaidPreview`）**：将光标放到任意 Mermaid 围栏代码块内执行 `:MermaidPreview`，异步调用本地 `selkie` 渲染 PNG 并通过 Neovim 内置 `vim.ui.img`（Kitty Graphics Protocol）在居中浮窗中展示；按 `q`、`<Esc>` 或离开浮窗时自动清理图片，相同内容与主题的结果会在当前会话中缓存。
@@ -81,6 +72,11 @@ nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/mini-files-bookmarks.lu
 - 扩展 Vim 插件（如 `vim-fugitive`、`vim-dispatch`）：用 `Vimscript`
 - 扩展 Lua 插件（如 `mini.files`）或编写独立模块/回调/闭包（LSP attach 等）：用 Lua
 - 纯声明、短且稳定、无需复用（`:set`/`:hi`/简单 `:autocmd`）：用 `Vimscript`/`vim.cmd`
+
+## after/ftplugin vs after/plugin
+
+- **`after/ftplugin/<ft>.lua`**：只放轻量、buffer-local 的 filetype 配置——局部选项（`vim.bo`/`vim.wo`）、窗口样式、简单局部 keymap（无复杂跨窗口逻辑或持久状态）。
+- **`after/plugin/*.{lua,vim}`**：放自包含的功能/工作流插件（自定义命令、autocmd、状态管理、可复用逻辑），顶部注释声明提供的能力，并按需配套 `tests/` 回归测试。
 
 ## How I Use Fold
 
