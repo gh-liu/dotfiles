@@ -565,11 +565,12 @@ api.nvim_create_autocmd("InsertEnter", {
 					draw = {
 						treesitter = { "lsp" },
 						columns = {
-							{ "label", "label_description", gap = 1 },
-							{ "kind_icon", "kind", gap = 1 },
+							{ "kind_icon", "label", gap = 1 },
+							{ "label_description", gap = 1 },
 							{ "source_name", gap = 1 },
 						},
 						components = {
+							label_description = { width = { max = 18 } },
 							source_name = {
 								text = function(ctx)
 									return ("[%s]"):format(ctx.item.source_name:sub(1, 3))
@@ -584,15 +585,10 @@ api.nvim_create_autocmd("InsertEnter", {
 									return select(2, require("mini.icons").get("lsp", ctx.kind))
 								end,
 							},
-							kind = {
-								highlight = function(ctx)
-									return select(2, require("mini.icons").get("lsp", ctx.kind))
-								end,
-							},
 						},
 					},
 				}),
-				documentation = { auto_show = true, auto_show_delay_ms = 200, window = float_opts },
+				documentation = { auto_show = true, auto_show_delay_ms = 400, window = float_opts },
 			},
 			signature = { enabled = true, window = float_opts },
 			sources = {
