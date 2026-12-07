@@ -34,6 +34,32 @@ try
     call assert_equal(0, buflisted(s:b1))
     call assert_equal(2, winnr('$'))
     only!
+
+    " Refusing to delete a running terminal must leave all its windows intact.
+    if has('nvim') || has('terminal')
+        set hidden
+        if has('nvim')
+            terminal /bin/sh -c 'read -r line'
+        else
+            call term_start(['/bin/sh', '-c', 'read -r line'], {'curwin': 1})
+        endif
+        let s:term = bufnr('%')
+        call assert_equal('terminal', &buftype)
+        vsplit
+        let s:wins = win_findbuf(s:term)
+        call assert_equal(2, len(s:wins))
+        messages clear
+        BufDelete
+        call assert_match('Terminal job is still running', execute('messages'))
+        call assert_equal(s:term, bufnr('%'))
+        call assert_equal(s:wins, win_findbuf(s:term))
+
+        " The bang still kills and removes the terminal without closing splits.
+        BufDelete!
+        call assert_equal(0, buflisted(s:term))
+        call assert_equal([], win_findbuf(s:term))
+        call assert_equal(2, winnr('$'))
+    endif
 finally
     call delete(s:tmp, 'rf')
 endtry

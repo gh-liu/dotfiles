@@ -2,22 +2,30 @@
 " Provides :BufDelete[!] and d<leader>.
 function! s:BufDelete(bang) abort
   let cur = bufnr('%')
+  if !a:bang && &buftype ==# 'terminal'
+    let running = has('nvim') ? jobwait([&channel], 0)[0] == -1 : term_getstatus(cur) =~# '\<running\>'
+    if running
+      echohl ErrorMsg | echomsg 'Terminal job is still running (add ! to end the job)' | echohl None
+      return
+    endif
+  endif
   if !a:bang && &modified
     echohl ErrorMsg | echomsg 'E89: No write since last change for buffer ' . cur | echohl None
     return
   endif
   let alt = bufnr('#')
   let target = (alt > 0 && alt != cur && buflisted(alt)) ? alt : get(filter(range(1, bufnr('$')), 'v:val != cur && buflisted(v:val)'), 0, 0)
+  let bang = a:bang ? '!' : ''
   for win in win_findbuf(cur)
     if target > 0
-      call win_execute(win, 'buffer ' . target)
+      call win_execute(win, 'buffer' . bang . ' ' . target)
     else
-      call win_execute(win, 'enew')
+      call win_execute(win, 'enew' . bang)
       let target = winbufnr(win)
     endif
   endfor
   if bufexists(cur)
-    silent! execute 'bdelete' . (a:bang ? '!' : '') . ' ' . cur
+    silent execute 'bdelete' . bang . ' ' . cur
   endif
 endfunction
 
