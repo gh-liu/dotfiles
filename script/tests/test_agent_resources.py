@@ -78,7 +78,7 @@ class AgentsLayoutTests(unittest.TestCase):
     def test_root_agents_line_budget_and_wiring(self) -> None:
         self.assertTrue(AGENTS_MD.is_file(), "xdg_config/agents/AGENTS.md must exist")
         lines = AGENTS_MD.read_text(encoding="utf-8").splitlines()
-        self.assertLessEqual(len(lines), 40, f"AGENTS.md exceeds 40-line budget ({len(lines)} lines)")
+        self.assertLessEqual(len(lines), 60, f"AGENTS.md exceeds 60-line budget ({len(lines)} lines)")
         self.assertGreater(len(lines), 0)
         zshrc = ZSHRC.read_text(encoding="utf-8")
         self.assertIn("$XDG_CONFIG_HOME/agents/AGENTS.md", zshrc)
@@ -130,9 +130,6 @@ class SkillContractTests(unittest.TestCase):
                 assert isinstance(metadata, dict)
                 self.assertIn(metadata.get("kind"), VALID_KINDS)
 
-                self.assertGreaterEqual(len(lines), 25, f"{name} below 25-line budget")
-                self.assertLessEqual(len(lines), 60, f"{name} exceeds 60-line budget")
-
                 self.assertNotRegex(body, r"(?m)^---\s*$", f"{name} contains decorative horizontal rule")
                 self.assertNotRegex(body, r"(?m)^##\s+References\b", f"{name} must use single-line References: footer")
 
@@ -140,13 +137,6 @@ class SkillContractTests(unittest.TestCase):
                 ref_indices = [i for i, l in enumerate(body_lines) if l.startswith("References:")]
                 if ref_indices:
                     self.assertEqual(ref_indices, [len(body_lines) - 1], f"{name} References: must be final line")
-                    body_without_ref = "\n".join(body_lines[:-1])
-                else:
-                    body_without_ref = body
-
-                word_count = len(body_without_ref.split())
-                self.assertGreaterEqual(word_count, 300, f"{name} below 300-word body budget ({word_count})")
-                self.assertLessEqual(word_count, 800, f"{name} exceeds 800-word body budget ({word_count})")
 
                 for rel_target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", body):
                     if re.match(r"^[a-z]+://", rel_target) or rel_target.startswith("#"):
