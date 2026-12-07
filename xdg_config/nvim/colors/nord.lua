@@ -226,6 +226,8 @@ local highlights = {
 	diffChanged = { link = "DiffText" },
 	diffLine = { fg = c.lightblue, bold = true },
 	StatusLineFugitive = { fg = c.cyan, bg = c.gray, bold = true },
+	StatusLineTitle = { fg = c.magenta, bg = c.gray, bold = true },
+	StatusLineDim = { fg = c.dimgray, bg = c.gray },
 	DapBreakpoint = { fg = c.red },
 	DapBreakpointCondition = { fg = c.yellow },
 	DapLogPoint = { fg = c.blue },

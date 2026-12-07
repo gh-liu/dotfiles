@@ -147,11 +147,12 @@ local ok, err = pcall(function()
 	)
 
 	-- 1. 1Ub / 1UB must not register '1' as a Normal-mode mapping prefix,
-	-- and fudiff.vim must export only FugitiveQfDiffTarget().
+	-- and fudiff.vim must export only FugitiveQfDiffTarget() and FugitiveRepoRefs().
 	assert(lua("return vim.fn.maparg('1Ub', 'n')") == "", "1Ub must not be mapped separately")
 	assert(lua("return vim.fn.maparg('1UB', 'n')") == "", "1UB must not be mapped separately")
 	assert(lua("return vim.fn.mapcheck('1', 'n')") == "", "Digit 1 must not be a Normal-mode prefix")
 	assert(lua("return vim.fn.exists('*FugitiveQfDiffTarget')") == 1, "FugitiveQfDiffTarget must exist")
+	assert(lua("return vim.fn.exists('*FugitiveRepoRefs')") == 1, "FugitiveRepoRefs must exist")
 	assert(lua("return vim.fn.exists(':Fudiff')") == 0, ":Fudiff command must not exist")
 	assert(lua("return vim.fn.exists('*FugitiveQfReviewContext')") == 0, "FugitiveQfReviewContext must not be global")
 	assert(lua("return vim.fn.exists('*FugitiveQfDiffOpen')") == 0, "FugitiveQfDiffOpen must not be global")
@@ -179,10 +180,24 @@ local ok, err = pcall(function()
 	local msgs = lua("return vim.fn.execute('messages')")
 	assert(not msgs:find("Diff peer:", 1, true), "Ud must not emit Diff peer echomsg: " .. msgs)
 
-	-- Statusline DiffFlag for commit <-> commit highlights the focused side.
+	-- Statusline DiffFlag for commit <-> commit highlights the focused side, shows qf progress, and dims '→' / '│'.
 	local sl = eval_statusline()
-	local expected_commits = "[" .. root_sha:sub(1, 7) .. "->" .. c2_sha:sub(1, 7) .. "]"
+	local expected_commits = "[1/1 │ " .. root_sha:sub(1, 7) .. " → " .. c2_sha:sub(1, 7) .. "]"
 	assert(sl.str:find(expected_commits, 1, true), "Expected " .. expected_commits .. " in statusline: " .. sl.str)
+	local arrow_hl_ok, pipe_hl_ok = false, false
+	for idx, hl in ipairs(sl.highlights or {}) do
+		if hl.group == "NonText" then
+			local next_hl = sl.highlights[idx + 1]
+			local stop = next_hl and next_hl.start or #sl.str
+			local seg = sl.str:sub(hl.start + 1, stop)
+			if seg == "→" then
+				arrow_hl_ok = true
+			elseif seg == "│" then
+				pipe_hl_ok = true
+			end
+		end
+	end
+	assert(arrow_hl_ok and pipe_hl_ok, "DiffFlag '→' and '│' separators must use NonText fallback highlight: " .. vim.inspect(sl))
 
 	-- Ud while already in diff mode refreshes diff without creating a 3rd window.
 	input("Ud")
@@ -203,14 +218,14 @@ local ok, err = pcall(function()
 	assert(#unstaged_wins == 2, "Expected 2 diff windows for unstaged Ud")
 	assert(unstaged_wins[1]:find("//0/" .. new_rel, 1, true), "Unstaged peer must be stage 0: " .. unstaged_wins[1])
 	local sl_unstaged = eval_statusline().str
-	assert(sl_unstaged:find("[INDEX->WORKTREE]", 1, true), "Expected [INDEX->WORKTREE], got: " .. sl_unstaged)
+	assert(sl_unstaged:find("[1/1 │ INDEX → WORKTREE]", 1, true), "Expected [1/1 │ INDEX → WORKTREE], got: " .. sl_unstaged)
 	input("Uq")
 
 	lua("vim.cmd('G difftool --name-status --cached')")
 	lua("vim.cmd('cfirst')")
 	input("Ud")
 	local sl_staged = eval_statusline().str
-	local expected_staged = "[main(" .. c3_sha:sub(1, 7) .. ")->INDEX]"
+	local expected_staged = "[1/1 │ main(" .. c3_sha:sub(1, 7) .. ") → INDEX]"
 	assert(sl_staged:find(expected_staged, 1, true), "Expected " .. expected_staged .. ", got: " .. sl_staged)
 	input("Uq")
 
@@ -242,7 +257,7 @@ local ok, err = pcall(function()
 		vim.g._orig_dir = orig_dir
 	]], work, work_link, new_rel)
 	local sl_sym = eval_statusline().str
-	assert(sl_sym:find("[INDEX->WORKTREE]", 1, true), "Symlinked git_dir must match in DiffFlag: " .. sl_sym)
+	assert(sl_sym:find("[1/1 │ INDEX → WORKTREE]", 1, true), "Symlinked git_dir must match in DiffFlag: " .. sl_sym)
 	lua("vim.b.git_dir = vim.g._orig_dir; vim.cmd('tabclose!')")
 
 	-- 5. Ud without a quickfix peer falls back to interactive :Gvdiffsplit! cmdline without clobbering @:.
@@ -428,6 +443,22 @@ local ok, err = pcall(function()
 		input("Ud")
 		local dw = diff_wins()
 		assert(#dw == 2, "Expected 2 diff windows for c4..c5 item " .. i .. " (" .. c5_items[i].text .. ")")
+		local sl_prog = eval_statusline().str
+		local exp_prog = "[" .. i .. "/3 │ " .. c4_sha:sub(1, 7) .. " → " .. c5_sha:sub(1, 7) .. "]"
+		assert(sl_prog:find(exp_prog, 1, true), "Expected " .. exp_prog .. " in statusline, got: " .. sl_prog)
+		if i == 2 then
+			-- Focusing the left (peer) diff pane must keep the same qf progress.
+			lua([[
+				for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+					if vim.wo[w].diff then
+						vim.api.nvim_set_current_win(w)
+						break
+					end
+				end
+			]])
+			local sl_left_prog = eval_statusline().str
+			assert(sl_left_prog:find(exp_prog, 1, true), "Left diff pane must keep " .. exp_prog .. ", got: " .. sl_left_prog)
+		end
 		input("Uq")
 	end
 
@@ -779,9 +810,9 @@ local ok, err = pcall(function()
 	local c3_wins = diff_wins()
 	assert(#c3_wins == 3, "Conflict Ud<CR> must open 3-way diff windows, got " .. vim.inspect(c3_wins))
 	local sl_3way = eval_statusline()
-	assert(sl_3way.str:find("[TARGET|WORKTREE|MERGE]", 1, true), "Expected [TARGET|WORKTREE|MERGE], got: " .. sl_3way.str)
+	assert(sl_3way.str:find("[1/1 │ TARGET|WORKTREE|MERGE]", 1, true), "Expected [1/1 │ TARGET|WORKTREE|MERGE], got: " .. sl_3way.str)
 
-	-- Focusing the left (:2:) pane updates the Title highlight onto TARGET, and adding :1: renders 4-way [BASE|TARGET|WORKTREE|MERGE].
+	-- Focusing the left (:2:) pane updates the Title highlight onto TARGET, and adding :1: renders 4-way [1/1 │ BASE|TARGET|WORKTREE|MERGE].
 	lua([[
 		for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
 			if vim.wo[w].diff then
@@ -791,7 +822,7 @@ local ok, err = pcall(function()
 		end
 	]])
 	local sl_left = eval_statusline()
-	assert(sl_left.str:find("[TARGET|WORKTREE|MERGE]", 1, true), "Left pane must keep [TARGET|WORKTREE|MERGE]: " .. sl_left.str)
+	assert(sl_left.str:find("[1/1 │ TARGET|WORKTREE|MERGE]", 1, true), "Left pane must keep [1/1 │ TARGET|WORKTREE|MERGE]: " .. sl_left.str)
 	local focused_text = ""
 	for idx, hl in ipairs(sl_left.highlights or {}) do
 		if hl.group == "Title" then
@@ -811,7 +842,7 @@ local ok, err = pcall(function()
 	lua("local r = ...; vim.cmd('topleft vsplit fugitive://' .. r .. '/.git//1/both.txt'); vim.cmd('diffthis')", conflict_repo)
 	assert(#diff_wins() == 4, "Expected 4 diff windows after adding :1: BASE")
 	local sl_4way = eval_statusline().str
-	assert(sl_4way:find("[BASE|TARGET|WORKTREE|MERGE]", 1, true), "Expected [BASE|TARGET|WORKTREE|MERGE], got: " .. sl_4way)
+	assert(sl_4way:find("[1/1 │ BASE|TARGET|WORKTREE|MERGE]", 1, true), "Expected [1/1 │ BASE|TARGET|WORKTREE|MERGE], got: " .. sl_4way)
 	input("Uq")
 	assert(#diff_wins() == 0, "Uq must close 4-way diff")
 
@@ -903,30 +934,34 @@ local ok, err = pcall(function()
 
 	-- Checked-out main beats aaa/tag/remote; remote keeps origin/ prefix.
 	local sl_main_remote = open_ref_diff(r2, r4)
-	local exp_main_remote = "[origin/feat(" .. r2:sub(1, 7) .. ")->main(" .. r4:sub(1, 7) .. ")]"
+	local exp_main_remote = "[origin/feat(" .. r2:sub(1, 7) .. ") → main(" .. r4:sub(1, 7) .. ")]"
 	assert(sl_main_remote:find(exp_main_remote, 1, true), "Expected " .. exp_main_remote .. ", got: " .. sl_main_remote)
+	local repo_refs = lua("return vim.fn.FugitiveRepoRefs(...)", ref_repo .. "/.git")
+	assert(repo_refs[r4].name == "main" and repo_refs[r4].kind == "branch", "FugitiveRepoRefs r4 mismatch: " .. vim.inspect(repo_refs[r4]))
+	assert(repo_refs[r3].name == "v3-ann" and repo_refs[r3].kind == "tag", "FugitiveRepoRefs r3 mismatch: " .. vim.inspect(repo_refs[r3]))
+	assert(repo_refs[r2].name == "origin/feat" and repo_refs[r2].kind == "remote", "FugitiveRepoRefs r2 mismatch: " .. vim.inspect(repo_refs[r2]))
 
 	-- Non-tip r1 falls back to short SHA; annotated tag v3-ann peels to r3 and beats origin/r3.
 	local sl_nontip_tag = open_ref_diff(r1, r3)
-	local exp_nontip_tag = "[" .. r1:sub(1, 7) .. "->v3-ann(" .. r3:sub(1, 7) .. ")]"
+	local exp_nontip_tag = "[" .. r1:sub(1, 7) .. " → v3-ann(" .. r3:sub(1, 7) .. ")]"
 	assert(sl_nontip_tag:find(exp_nontip_tag, 1, true), "Expected " .. exp_nontip_tag .. ", got: " .. sl_nontip_tag)
 
 	-- Branch containing '%' must render safely without corrupting statusline.
 	git({ "branch", "feat/100%", r1 }, ref_repo)
 	local sl_pct = open_ref_diff(r1, r2)
-	local exp_pct = "[feat/100%(" .. r1:sub(1, 7) .. ")->origin/feat(" .. r2:sub(1, 7) .. ")]"
+	local exp_pct = "[feat/100%(" .. r1:sub(1, 7) .. ") → origin/feat(" .. r2:sub(1, 7) .. ")]"
 	assert(sl_pct:find(exp_pct, 1, true), "Expected " .. exp_pct .. ", got: " .. sl_pct)
 	git({ "branch", "-D", "feat/100%" }, ref_repo)
 
 	-- Detached HEAD on unlabeled r1 renders HEAD(<sha>); detached HEAD on r2 still prefers origin/feat.
 	git({ "checkout", "--detach", r1 }, ref_repo)
 	local sl_detached = open_ref_diff(r1, r2)
-	local exp_detached = "[HEAD(" .. r1:sub(1, 7) .. ")->origin/feat(" .. r2:sub(1, 7) .. ")]"
+	local exp_detached = "[HEAD(" .. r1:sub(1, 7) .. ") → origin/feat(" .. r2:sub(1, 7) .. ")]"
 	assert(sl_detached:find(exp_detached, 1, true), "Expected " .. exp_detached .. ", got: " .. sl_detached)
 
 	git({ "checkout", "--detach", r2 }, ref_repo)
 	local sl_detached_remote = open_ref_diff(r1, r2)
-	local exp_detached_remote = "[" .. r1:sub(1, 7) .. "->origin/feat(" .. r2:sub(1, 7) .. ")]"
+	local exp_detached_remote = "[" .. r1:sub(1, 7) .. " → origin/feat(" .. r2:sub(1, 7) .. ")]"
 	assert(
 		sl_detached_remote:find(exp_detached_remote, 1, true),
 		"Expected " .. exp_detached_remote .. ", got: " .. sl_detached_remote
@@ -953,6 +988,10 @@ local ok, err = pcall(function()
 		local nvim_dir = ...
 		vim.opt.runtimepath:prepend(nvim_dir)
 		vim.cmd.colorscheme("nord")
+		local sl = vim.api.nvim_get_hl(0, { name = "StatusLine" })
+		local st = vim.api.nvim_get_hl(0, { name = "StatusLineTitle" })
+		local sd = vim.api.nvim_get_hl(0, { name = "StatusLineDim" })
+		assert(st.bg == sl.bg and sd.bg == sl.bg, "StatusLineTitle/StatusLineDim must share StatusLine bg")
 	]], repo_root .. "/xdg_config/nvim")
 
 	-- 2-way commit -> commit: left (r1) gets old-side deletion remap + keeps StatusLineFugitive; right (r2) stays normal.

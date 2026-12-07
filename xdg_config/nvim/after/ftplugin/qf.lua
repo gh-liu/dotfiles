@@ -16,9 +16,10 @@ end
 
 _G.QF_STACK_LABEL = qf_stack_label
 
+local title_hl = vim.fn.hlexists("StatusLineTitle") == 1 and "StatusLineTitle" or "Title"
 vim.wo[0][0].signcolumn = "no"
 vim.wo[0][0].statusline =
-	'%#Title#%{v:lua.QF_STACK_LABEL()}%* %{exists("w:quickfix_title") ? w:quickfix_title : ""} %= %l/%L'
+	"%#" .. title_hl .. '#%{v:lua.QF_STACK_LABEL()}%* %{exists("w:quickfix_title") ? w:quickfix_title : ""} %= %l/%L'
 
 local info = vim.fn.getwininfo(vim.fn.win_getid())[1] or {}
 local is_loclist = info.loclist == 1

@@ -9,6 +9,13 @@ local api, fn = vim.api, vim.fn
 local HOME = vim.env.HOME and vim.env.HOME:gsub("/+$", "") or nil
 
 local STAGE_LABELS = { ["0"] = "INDEX", ["1"] = "BASE", ["2"] = "TARGET", ["3"] = "MERGE" }
+local REF_KIND_HL = {
+	head = "Keyword",
+	tag = "Type",
+	branch = "Function",
+	remote = "Function",
+	stash = "Title",
+}
 local STATUS_HL = {
 	A = "Added", D = "Removed", M = "Changed", T = "Changed",
 	R = "DiagnosticInfo", C = "DiagnosticInfo", U = "DiagnosticError",
@@ -55,12 +62,51 @@ local function extract_peer(item, ctx_item)
 	end
 end
 
-local function parse_fugitive_prefix(module, bufname)
+local function lookup_commit_ref(ref_cache, dir, sha)
+	if not ref_cache or not dir or dir == "" then
+		return nil
+	end
+	local refs = ref_cache[dir]
+	if refs == nil then
+		if fn.exists("*FugitiveRepoRefs") == 1 then
+			local ok, res = pcall(fn.FugitiveRepoRefs, dir)
+			refs = (ok and type(res) == "table") and res or false
+		else
+			refs = false
+		end
+		ref_cache[dir] = refs
+	end
+	if not refs then
+		return nil
+	end
+	local entry = refs[sha]
+	if type(entry) == "table" and type(entry.name) == "string" and entry.name ~= "" then
+		return entry.name, REF_KIND_HL[entry.kind] or "Function"
+	elseif type(entry) == "string" and entry ~= "" then
+		return entry, "Function"
+	end
+end
+
+local function parse_fugitive_prefix(module, bufname, ref_cache)
 	if vim.startswith(bufname, "fugitive://") then
-		local target, target_path = bufname:match("^fugitive://.*//(%x+)/(.+)$")
+		local dir, target, target_path = bufname:match("^fugitive://(.+)//(%x+)/(.+)$")
 		if target and (#target == 40 or #target == 64) then
 			local q = target:sub(1, 7)
-			return { qualifier = q, qualifier_hl = "Number", path = target_path, full = q .. ":" .. target_path }
+			local unescaped_dir = dir:find("%%", 1, true)
+					and dir:gsub("%%(%x%x)", function(h)
+						return string.char(tonumber(h, 16))
+					end)
+				or dir
+			local ref, ref_hl = lookup_commit_ref(ref_cache, unescaped_dir, target)
+			local full = ref and (ref .. "(" .. q .. "):" .. target_path) or (q .. ":" .. target_path)
+			return {
+				ref = ref,
+				ref_hl = ref_hl,
+				qualifier = q,
+				qualifier_hl = "Number",
+				path = target_path,
+				full = full,
+			}
 		end
 		local stage, stage_path = bufname:match("^fugitive://.*//([0-3])/(.+)$")
 		if stage and STAGE_LABELS[stage] then
@@ -233,9 +279,9 @@ end
 
 -- Pluggable renderers (first match wins) -------------------------------------
 
-local function resolve_fugitive_prefix(item, raw_fname)
+local function resolve_fugitive_prefix(item, raw_fname, state)
 	if #item.module > 0 or vim.startswith(raw_fname, "fugitive://") then
-		return parse_fugitive_prefix(item.module, raw_fname)
+		return parse_fugitive_prefix(item.module, raw_fname, state and state.ref_cache or nil)
 	end
 end
 
@@ -243,9 +289,22 @@ local function is_difftool_title(title)
 	return title:match("^:Git%s+.*difftool") ~= nil or title:match("^:Git%s+.*mergetool") ~= nil
 end
 
+local emit_prefix
+
+local function split_status_badge(text)
+	local status = parse_git_status(text) or vim.trim(text or "")
+	local kind, pct = status:match("^([RC])(%d+)$")
+	if kind then
+		return kind, tostring(tonumber(pct)) .. "%"
+	end
+	return status, nil
+end
+
 local renderers = {
 	{
 		name = "fugitive_status",
+		dedup_qualifier = true,
+		status_left = true,
 		match = function(_, scan)
 			if not (scan.has_valid and not scan.has_pos and scan.all_status) then
 				return nil
@@ -256,22 +315,26 @@ local renderers = {
 				and fn.exists("*FugitiveExtractGitDir") == 1
 				and (select(2, pcall(fn.FugitiveExtractGitDir, scan.worktree_path)) or "") ~= ""
 			if is_difftool_title(scan.title) or scan.has_fugitive or filtered_mergetool then
-				return { ctx_items = scan.ctx_items }
+				return { ctx_items = scan.ctx_items, ref_cache = {} }
 			end
 		end,
 		resolve_prefix = resolve_fugitive_prefix,
-		emit_text = function(emit, _, item, idx, prefix, text, _, _, state)
-			local status = parse_git_status(text) or text
+		emit_item = function(emit, _, item, idx, prefix, text, dim_repeated, layout, state)
+			local status, pct = split_status_badge(text)
 			local hl = status:find("U", 1, true) and "DiagnosticError" or (STATUS_HL[status:sub(1, 1)] or "Normal")
 			emit(status, hl)
+			local pad = (layout.status_max or 1) - api.nvim_strwidth(status)
+			emit(string.rep(" ", (pad > 0 and pad or 0) + 2))
+			emit_prefix(emit, prefix, nil, dim_repeated)
 			if status:sub(1, 1) == "R" or status:sub(1, 1) == "C" then
 				local peer = extract_peer(item, state.ctx_items and state.ctx_items[idx])
-				if peer then
-					local old = peer:match("^fugitive://.*//[^/]+/(.+)$") or shorten_home(fn.fnamemodify(peer, ":."))
-					if old ~= "" and old ~= (prefix.path or prefix.full) then
-						emit("  ")
-						emit("← " .. old, "Comment")
-					end
+				local old = peer and (peer:match("^fugitive://.*//[^/]+/(.+)$") or shorten_home(fn.fnamemodify(peer, ":.")))
+				if old and old ~= "" and old ~= (prefix.path or prefix.full) then
+					emit("  ")
+					emit("← " .. old .. (pct and (" (" .. pct .. ")") or ""), "Comment")
+				elseif pct then
+					emit("  ")
+					emit("(" .. pct .. ")", "Comment")
 				end
 			end
 		end,
@@ -293,9 +356,10 @@ local renderers = {
 	},
 	{
 		name = "fugitive_difftool",
+		dedup_qualifier = true,
 		match = function(_, scan)
 			if scan.has_valid and (is_difftool_title(scan.title) or scan.has_fugitive) then
-				return {}
+				return { ref_cache = {} }
 			end
 		end,
 		resolve_prefix = resolve_fugitive_prefix,
@@ -432,14 +496,26 @@ local function emit_path(emit, path, dim_all)
 	end
 end
 
-local function emit_prefix(emit, prefix, limit, dim_repeated)
-	local full_w = api.nvim_strwidth(prefix.full)
+local function emit_qualifier(emit, prefix, dim_repeated, include_ref)
 	local qual_hl = dim_repeated and "NonText" or prefix.qualifier_hl
+	local delim_hl = dim_repeated and "NonText" or "Delimiter"
+	if include_ref and prefix.ref then
+		emit(prefix.ref, dim_repeated and "NonText" or prefix.ref_hl)
+		emit("(", delim_hl)
+		emit(prefix.qualifier, qual_hl)
+		emit(")", delim_hl)
+	else
+		emit(prefix.qualifier, qual_hl)
+	end
+end
+
+emit_prefix = function(emit, prefix, limit, dim_repeated)
+	local full_w = api.nvim_strwidth(prefix.full)
 	local colon_hl = dim_repeated and "NonText" or "Delimiter"
 
 	if not limit or full_w <= limit then
 		if prefix.qualifier then
-			emit(prefix.qualifier, qual_hl)
+			emit_qualifier(emit, prefix, dim_repeated, true)
 			if prefix.path then
 				emit(":", colon_hl)
 				emit_path(emit, prefix.path, dim_repeated)
@@ -454,8 +530,13 @@ local function emit_prefix(emit, prefix, limit, dim_repeated)
 	end
 
 	local qual_w = prefix.qualifier and api.nvim_strwidth(prefix.qualifier) or 0
-	if prefix.qualifier and prefix.path and limit > qual_w + 4 then
-		emit(prefix.qualifier, qual_hl)
+	local full_qual_w = (prefix.ref and (api.nvim_strwidth(prefix.ref) + 2) or 0) + qual_w
+	if prefix.qualifier and prefix.path and limit > full_qual_w + 4 then
+		emit_qualifier(emit, prefix, dim_repeated, true)
+		emit(":", colon_hl)
+		emit_path(emit, "…" .. tail_by_width(prefix.path, limit - full_qual_w - 2), dim_repeated)
+	elseif prefix.qualifier and prefix.path and limit > qual_w + 4 then
+		emit_qualifier(emit, prefix, dim_repeated, false)
 		emit(":", colon_hl)
 		emit_path(emit, "…" .. tail_by_width(prefix.path, limit - qual_w - 2), dim_repeated)
 	else
@@ -481,9 +562,37 @@ local function resolve_prefixes(item, meta, bufnames)
 	end
 end
 
+local function deduplicate_uniform_qualifier(items, prefixes)
+	local shared_ref, shared_qual, has_any
+	for i, item in ipairs(items) do
+		if item.valid == 1 then
+			local p = prefixes[i]
+			if not p or not p.qualifier or not p.path then
+				return nil
+			end
+			if not has_any then
+				shared_ref, shared_qual, has_any = p.ref, p.qualifier, true
+			elseif p.ref ~= shared_ref or p.qualifier ~= shared_qual then
+				return nil
+			end
+		end
+	end
+	if not has_any then
+		return nil
+	end
+	for i, item in ipairs(items) do
+		if item.valid == 1 then
+			local p = prefixes[i]
+			prefixes[i] = { path = p.path, full = p.path }
+		end
+	end
+	return shared_ref and (shared_ref .. "(" .. shared_qual .. ")") or shared_qual
+end
+
 local function list_layout(items, meta, bufnames)
 	local prefixes = {}
 	local lnum_max, col_max, max_w = 1, 1, 0
+	local status_max = meta.renderer.status_left and 1 or nil
 	for i, item in ipairs(items) do
 		if meta.has_pos then
 			local lnum = item.lnum > 99999 and -1 or item.lnum
@@ -491,10 +600,19 @@ local function list_layout(items, meta, bufnames)
 			lnum_max = math.max(lnum_max, #tostring(lnum))
 			col_max = math.max(col_max, #tostring(col))
 		end
-		local prefix = resolve_prefixes(item, meta, bufnames)
-		prefixes[i] = prefix
-		if prefix and (meta.has_pos or meta.has_text) then
-			max_w = math.max(max_w, api.nvim_strwidth(prefix.full))
+		if status_max and item.valid == 1 then
+			local status = split_status_badge(item.text)
+			status_max = math.max(status_max, api.nvim_strwidth(status))
+		end
+		prefixes[i] = resolve_prefixes(item, meta, bufnames)
+	end
+	local shared_qualifier = meta.renderer.dedup_qualifier and deduplicate_uniform_qualifier(items, prefixes) or nil
+	if not status_max and (meta.has_pos or meta.has_text) then
+		for i = 1, #items do
+			local prefix = prefixes[i]
+			if prefix then
+				max_w = math.max(max_w, api.nvim_strwidth(prefix.full))
+			end
 		end
 	end
 	local limit
@@ -509,6 +627,8 @@ local function list_layout(items, meta, bufnames)
 		with_text = meta.has_text or meta.has_pos,
 		pos_fmt = meta.has_pos and (" |%" .. lnum_max .. "d:%-" .. col_max .. "d|") or nil,
 		limit = limit,
+		status_max = status_max,
+		shared_qualifier = shared_qualifier,
 		renderer = meta.renderer.name,
 	}
 	return layout, prefixes
@@ -558,7 +678,9 @@ local function render_range(items, start_idx, end_idx, meta, layout, prefixes)
 			local text = vim.trim(raw_text)
 			local qtype = item.type == "" and "" or item.type:sub(1, 1):upper()
 
-			if not layout.with_text then
+			if meta.renderer.emit_item then
+				meta.renderer.emit_item(emit, span, item, idx, prefix, text, dim_repeated, layout, meta.state)
+			elseif not layout.with_text then
 				emit_prefix(emit, prefix, nil, dim_repeated)
 			else
 				emit_prefix(emit, prefix, layout.limit, dim_repeated)

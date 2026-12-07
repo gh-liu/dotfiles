@@ -129,24 +129,21 @@ local function run()
 		},
 	})
 	assert(not lines[1]:find("|0:0|", 1, true), "difftool must omit |0:0|: " .. lines[1])
-	assert(lines[1]:match("^0e6bb05:apis/del%.go%s+│ D$"), "Unexpected D line: " .. lines[1])
-	assert(lines[2]:match("^0e6bb05:apis/mod%.go%s+│ M$"), "Unexpected M line: " .. lines[2])
-	assert(lines[3]:match("^0e6bb05:apis/add%.go%s+│ A$"), "Unexpected A line: " .. lines[3])
-	assert(lines[4] == "0e6bb05:apis/new | │ ← name.go │ R095  ← apis/old_name.go", "Unexpected R095 line: " .. lines[4])
-	assert(lines[5]:match("^0e6bb05:apis/conflict%.go%s+│ U$"), "Unexpected U line: " .. lines[5])
+	assert(lines[1] == "D  apis/del.go", "Unexpected D line: " .. lines[1])
+	assert(lines[2] == "M  apis/mod.go", "Unexpected M line: " .. lines[2])
+	assert(lines[3] == "A  apis/add.go", "Unexpected A line: " .. lines[3])
+	assert(lines[4] == "R  apis/new | │ ← name.go  ← apis/old_name.go (95%)", "Unexpected R095 line: " .. lines[4])
+	assert(lines[5] == "U  apis/conflict.go", "Unexpected U line: " .. lines[5])
 
-	assert_span(lines, marks, 1, "0e6bb05", "Number", "difftool hash")
-	assert_span(lines, marks, 1, ":", "Delimiter", "difftool colon")
+	assert_span(lines, marks, 1, "D", "Removed", "difftool D")
 	assert_span(lines, marks, 1, "apis/", "NonText", "difftool dir dimmed")
 	assert_span(lines, marks, 1, "del.go", "Directory", "difftool basename")
-	assert_span(lines, marks, 1, "│", "Delimiter", "difftool sep")
-	assert_span(lines, marks, 1, "D", "Removed", "difftool D")
 	assert_span(lines, marks, 2, "M", "Changed", "difftool M")
 	assert_span(lines, marks, 3, "A", "Added", "difftool A")
 	assert_span(lines, marks, 4, "apis/", "NonText", "difftool special dir")
 	assert_span(lines, marks, 4, "new | │ ← name.go", "Directory", "difftool special basename")
-	assert_span(lines, marks, 4, "R095", "DiagnosticInfo", "difftool R095")
-	assert_span(lines, marks, 4, "← apis/old_name.go", "Comment", "difftool rename old path")
+	assert_span(lines, marks, 4, "R", "DiagnosticInfo", "difftool R")
+	assert_span(lines, marks, 4, "← apis/old_name.go (95%)", "Comment", "difftool rename old path")
 	assert_span(lines, marks, 5, "U", "DiagnosticError", "difftool U")
 
 	-- 2. O(1) redraw cache hit + cold-cache reload recovery on an already-open qf window.
@@ -157,7 +154,7 @@ local function run()
 	vim.cmd("redraw!")
 	assert(bufname_calls == 0, "Cached redraw must not call bufname(), got " .. bufname_calls)
 	assert_span(lines, recorded, 1, "D", "Removed", "cached redraw D")
-	assert_span(lines, recorded, 4, "R095", "DiagnosticInfo", "cached redraw R095")
+	assert_span(lines, recorded, 4, "R", "DiagnosticInfo", "cached redraw R")
 
 	vim.fn = spy_fn
 	dofile("xdg_config/nvim/after/plugin/quickfixtextfunc.lua")
@@ -165,13 +162,13 @@ local function run()
 	recorded = {}
 	vim.cmd("redraw!")
 	assert_span(lines, recorded, 1, "D", "Removed", "cold-cache reload D")
-	assert_span(lines, recorded, 4, "← apis/old_name.go", "Comment", "cold-cache reload rename")
+	assert_span(lines, recorded, 4, "← apis/old_name.go (95%)", "Comment", "cold-cache reload rename")
 	bufname_calls = 0
 	vim.cmd("redraw!")
 	assert(bufname_calls == 0, "Post-reload redraw must hit cache again, got " .. bufname_calls)
 	vim.cmd("cclose")
 
-	-- 3. Staged (--cached) formats :0: as INDEX: (Title), with nord.lua bg-only QuickFixLine check.
+	-- 3. Staged (--cached) deduplicates uniform INDEX qualifier & status-left, with nord.lua bg-only QuickFixLine check.
 	dofile("xdg_config/nvim/colors/nord.lua")
 	vim.cmd("syntax on")
 	fn.setqflist({}, " ", {
@@ -185,21 +182,19 @@ local function run()
 	vim.cmd("redraw!")
 	lines = api.nvim_buf_get_lines(api.nvim_get_current_buf(), 0, -1, false)
 	marks = recorded
-	assert(lines[1] == "INDEX:src/staged.lua │ M", "Unexpected cached line: " .. lines[1])
-	assert_span(lines, marks, 1, "INDEX", "Title", "cached INDEX")
-	assert_span(lines, marks, 1, ":", "Delimiter", "cached colon")
+	assert(lines[1] == "M  src/staged.lua", "Unexpected cached line: " .. lines[1])
+	assert_span(lines, marks, 1, "M", "Changed", "cached M")
 	assert_span(lines, marks, 1, "src/", "NonText", "cached dir")
 	assert_span(lines, marks, 1, "staged.lua", "Directory", "cached basename")
-	assert_span(lines, marks, 1, "M", "Changed", "cached M")
-	local p_idx = fn.screenpos(0, 1, 1)
-	local p_base = fn.screenpos(0, 1, 11)
-	local p_stat = fn.screenpos(0, 1, #lines[1])
-	local a_idx = fn.screenattr(p_idx.row, p_idx.col)
-	local a_base = fn.screenattr(p_base.row, p_base.col)
+	local p_stat = fn.screenpos(0, 1, 1)
+	local p_dir = fn.screenpos(0, 1, 4)
+	local p_base = fn.screenpos(0, 1, 8)
 	local a_stat = fn.screenattr(p_stat.row, p_stat.col)
+	local a_dir = fn.screenattr(p_dir.row, p_dir.col)
+	local a_base = fn.screenattr(p_base.row, p_base.col)
 	assert(
-		a_idx ~= a_base and a_base ~= a_stat and a_idx ~= a_stat,
-		string.format("Active QuickFixLine must preserve distinct colors (INDEX=%d base=%d M=%d)", a_idx, a_base, a_stat)
+		a_stat ~= a_dir and a_dir ~= a_base and a_stat ~= a_base,
+		string.format("Active QuickFixLine must preserve distinct colors (M=%d dir=%d base=%d)", a_stat, a_dir, a_base)
 	)
 	vim.cmd("cclose")
 
@@ -217,7 +212,7 @@ local function run()
 			},
 		},
 	})
-	assert(lines[1] == "apis/error_handler.go │ M", "Unexpected Cfilter worktree line: " .. lines[1])
+	assert(lines[1] == "M  apis/error_handler.go", "Unexpected Cfilter worktree line: " .. lines[1])
 	assert_span(lines, marks, 1, "M", "Changed", "Cfilter worktree M")
 
 	lines, marks = render_qf({
@@ -240,7 +235,7 @@ local function run()
 			{ filename = "both.txt", lnum = 0, col = 0, text = "U", valid = 1 },
 		},
 	})
-	assert(lines[1] == "both.txt │ U", "Unexpected Cfilter mergetool line: " .. lines[1])
+	assert(lines[1] == "U  both.txt", "Unexpected Cfilter mergetool line: " .. lines[1])
 	assert_span(lines, marks, 1, "U", "DiagnosticError", "Cfilter mergetool U")
 	vim.cmd("delfunction FugitiveExtractGitDir")
 
@@ -440,8 +435,7 @@ local function run()
 			{ filename = "fugitive:///repo/.git//" .. sha_a .. "/only.go", module = "HEAD:only.go", lnum = 0, col = 0, text = "", valid = 1 },
 		},
 	})
-	assert(lines[1] == "0e6bb05:only.go", "name-only must omit separator: " .. lines[1])
-	assert_span(lines, marks, 1, "0e6bb05", "Number", "name-only hash")
+	assert(lines[1] == "only.go", "name-only uniform qualifier must omit prefix and separator: " .. lines[1])
 	assert_span(lines, marks, 1, "only.go", "Directory", "name-only path")
 
 	-- 9. Diagnostics & compiler severity badges (E/W/I/N/H) + consecutive same-file dimming
@@ -594,6 +588,132 @@ local function run()
 	})
 	assert(lines[1] == "custom line", "Per-list quickfixtextfunc must take precedence: " .. lines[1])
 	assert(next(marks) == nil, "Per-list quickfixtextfunc must skip decoration provider: " .. vim.inspect(marks))
+
+	-- 14. Fugitive commit ref display (branch/tag/HEAD/remote), memoization, truncation, grep dimming, and :Gclog non-duplication.
+	local sha_tag = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	local sha_head = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	local sha_long = "cccccccccccccccccccccccccccccccccccccccc"
+	vim.g._ref_calls = 0
+	vim.g._mock_refs = {
+		[sha_a] = { name = "main", kind = "branch" },
+		[sha_b] = { name = "origin/feat", kind = "remote" },
+		[sha_tag] = { name = "v1.0", kind = "tag" },
+		[sha_head] = { name = "HEAD", kind = "head" },
+		[sha_long] = { name = "feature/very-long-branch-name-for-truncation", kind = "branch" },
+	}
+	vim.cmd([[
+		function! FugitiveRepoRefs(dir) abort
+			let g:_ref_calls += 1
+			return a:dir ==# '/repo/.git' ? g:_mock_refs : {}
+		endfunction
+	]])
+
+	vim.o.columns = 160
+	fn.setqflist({}, " ", {
+		title = ":Git difftool --name-status " .. sha_b .. ".." .. sha_a,
+		items = {
+			{ filename = "fugitive:///repo/.git//" .. sha_a .. "/apis/mod.go", module = "HEAD:apis/mod.go", lnum = 0, col = 0, text = "M", valid = 1 },
+			{ filename = "fugitive:///repo/.git//" .. sha_tag .. "/apis/tag.go", module = "v1.0:apis/tag.go", lnum = 0, col = 0, text = "A", valid = 1 },
+			{ filename = "fugitive:///repo/.git//" .. sha_head .. "/apis/head.go", module = "HEAD:apis/head.go", lnum = 0, col = 0, text = "D", valid = 1 },
+			{ filename = "fugitive:///repo/.git//" .. sha_b .. "/apis/rem.go", module = "origin/feat:apis/rem.go", lnum = 0, col = 0, text = "M", valid = 1 },
+		},
+	})
+	vim.g._ref_calls = 0
+	recorded = {}
+	vim.cmd("copen")
+	vim.cmd("redraw!")
+	lines = api.nvim_buf_get_lines(api.nvim_get_current_buf(), 0, -1, false)
+	marks = recorded
+	assert(vim.g._ref_calls == 1, "FugitiveRepoRefs must be memoized per render (4 items -> 1 call), got " .. vim.g._ref_calls)
+	vim.cmd("redraw!")
+	assert(vim.g._ref_calls == 1, "Cached redraw must not re-query FugitiveRepoRefs, got " .. vim.g._ref_calls)
+	vim.cmd("cclose")
+	assert(lines[1] == "M  main(0e6bb05):apis/mod.go", "Unexpected branch ref line: " .. lines[1])
+	assert(lines[2] == "A  v1.0(aaaaaaa):apis/tag.go", "Unexpected tag ref line: " .. lines[2])
+	assert(lines[3] == "D  HEAD(bbbbbbb):apis/head.go", "Unexpected HEAD ref line: " .. lines[3])
+	assert(lines[4] == "M  origin/feat(636dace):apis/rem.go", "Unexpected remote ref line: " .. lines[4])
+	assert_span(lines, marks, 1, "M", "Changed", "difftool mixed status M")
+	assert_span(lines, marks, 1, "main", "Function", "difftool branch ref")
+	assert_span(lines, marks, 1, "(", "Delimiter", "difftool ref open paren")
+	assert_span(lines, marks, 1, "0e6bb05", "Number", "difftool ref hash")
+	assert_span(lines, marks, 1, ")", "Delimiter", "difftool ref close paren")
+	assert_span(lines, marks, 1, "apis/", "NonText", "difftool ref dir")
+	assert_span(lines, marks, 1, "mod.go", "Directory", "difftool ref base")
+	assert_span(lines, marks, 2, "v1.0", "Type", "difftool tag ref")
+	assert_span(lines, marks, 3, "HEAD", "Keyword", "difftool detached HEAD ref")
+	assert_span(lines, marks, 4, "origin/feat", "Function", "difftool remote ref")
+
+	-- Truncation with mixed refs in fugitive_difftool: normal ref keeps ref(hash):…tail; overly long ref falls back to hash:…tail, all aligned.
+	vim.o.columns = 90
+	lines, marks = render_qf({
+		title = ":Git difftool --numstat HEAD",
+		items = {
+			{ filename = "fugitive:///repo/.git//" .. sha_a .. "/" .. long_path, module = "HEAD:" .. long_path, lnum = 0, col = 0, text = "+1 -0", valid = 1 },
+			{ filename = "fugitive:///repo/.git//" .. sha_long .. "/" .. long_path, module = "HEAD:" .. long_path, lnum = 0, col = 0, text = "+2 -1", valid = 1 },
+			{ filename = "fugitive:///repo/.git//" .. sha_a .. "/short.go", module = "HEAD:short.go", lnum = 0, col = 0, text = "+3 -0", valid = 1 },
+		},
+	})
+	assert(vim.startswith(lines[1], "main(0e6bb05):…"), "Normal ref must stay visible on truncation: " .. lines[1])
+	assert(vim.startswith(lines[2], "ccccccc:…"), "Overly long ref must fall back to short SHA on truncation: " .. lines[2])
+	local rw1 = api.nvim_strwidth(lines[1]:sub(1, lines[1]:find(" │", 1, true) - 1))
+	local rw2 = api.nvim_strwidth(lines[2]:sub(1, lines[2]:find(" │", 1, true) - 1))
+	local rw3 = api.nvim_strwidth(lines[3]:sub(1, lines[3]:find(" │", 1, true) - 1))
+	assert(
+		rw1 == rw2 and rw2 == rw3,
+		string.format("Ref truncated widths must align (%d, %d, %d):\n%s\n%s\n%s", rw1, rw2, rw3, lines[1], lines[2], lines[3])
+	)
+	assert_span(lines, marks, 1, "main", "Function", "truncated ref preserved")
+	assert_span(lines, marks, 1, "0e6bb05", "Number", "truncated ref hash preserved")
+	assert_span(lines, marks, 2, "ccccccc", "Number", "fallback hash preserved")
+
+	-- Uniform-commit :G grep <rev> deduplicates repeated ref prefix and dims consecutive same-file matches.
+	vim.o.columns = 160
+	lines, marks = render_qf({
+		title = ":Git grep handleError main",
+		items = {
+			{ filename = "fugitive:///repo/.git//" .. sha_a .. "/pkg/server.go", lnum = 10, col = 5, end_lnum = 10, end_col = 16, text = "    handleError(err)", valid = 1 },
+			{ filename = "fugitive:///repo/.git//" .. sha_a .. "/pkg/server.go", lnum = 20, col = 5, end_lnum = 20, end_col = 16, text = "    handleError(nil)", valid = 1 },
+		},
+	})
+	assert(vim.startswith(lines[1], "pkg/server.go |10:5|"), "Uniform grep must omit repeated ref prefix: " .. lines[1])
+	assert_span(lines, marks, 1, "pkg/", "NonText", "grep dir line 1")
+	assert_span(lines, marks, 1, "server.go", "Directory", "grep base line 1")
+	assert_span(lines, marks, 2, "pkg/server.go", "NonText", "grep repeated path dimmed")
+	assert_no_hl(lines, marks, 2, "Directory", "grep repeated path must not keep Directory")
+
+	-- Mixed-commit :G grep keeps per-row ref and dims full repeated prefix on consecutive matches.
+	lines, marks = render_qf({
+		title = ":Git grep handleError",
+		items = {
+			{ filename = "fugitive:///repo/.git//" .. sha_a .. "/pkg/server.go", lnum = 10, col = 5, end_lnum = 10, end_col = 16, text = "    handleError(err)", valid = 1 },
+			{ filename = "fugitive:///repo/.git//" .. sha_a .. "/pkg/server.go", lnum = 20, col = 5, end_lnum = 20, end_col = 16, text = "    handleError(nil)", valid = 1 },
+			{ filename = "fugitive:///repo/.git//" .. sha_b .. "/pkg/other.go", lnum = 5, col = 5, end_lnum = 5, end_col = 16, text = "    handleError(ok)", valid = 1 },
+		},
+	})
+	assert(vim.startswith(lines[1], "main(0e6bb05):pkg/server.go"), "Mixed grep must keep ref prefix: " .. lines[1])
+	assert_span(lines, marks, 1, "main", "Function", "mixed grep ref line 1")
+	assert_span(lines, marks, 2, "main", "NonText", "mixed grep repeated ref dimmed")
+	assert_span(lines, marks, 2, "0e6bb05", "NonText", "mixed grep repeated hash dimmed")
+	assert_span(lines, marks, 2, "pkg/server.go", "NonText", "mixed grep repeated path dimmed")
+	assert_no_hl(lines, marks, 2, "Function", "mixed grep repeated ref must not keep Function")
+
+	-- :Gclog must NOT duplicate refs into prefix (refs are already in text via %d).
+	lines, marks = render_qf({
+		title = ":Gclog -n 1",
+		items = {
+			{
+				filename = "fugitive:///repo/.git//" .. sha_a .. "/apis/mod.go",
+				module = "0e6bb051:apis/mod.go",
+				lnum = 0,
+				col = 0,
+				text = "2026-12-04 gh-liu     feat: test (HEAD -> main)",
+				valid = 1,
+			},
+		},
+	})
+	assert(vim.startswith(lines[1], "0e6bb05:apis/mod.go │"), "Gclog must not duplicate ref in prefix: " .. lines[1])
+	vim.cmd("delfunction FugitiveRepoRefs")
+	vim.g._ref_calls, vim.g._mock_refs = nil, nil
 
 	print("All quickfixtextfunc tests passed")
 end

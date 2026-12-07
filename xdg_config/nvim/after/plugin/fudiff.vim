@@ -262,18 +262,18 @@ function! s:RepoRefs(dir) abort
       if refname =~# '^refs/heads/'
         let prio = head ==# '*' ? 1 : 2
         let has_head_branch = has_head_branch || prio == 1
-        let name = refname[11:]
+        let [kind, name] = ['branch', refname[11:]]
       elseif refname =~# '^refs/tags/'
-        let [prio, name] = [3, refname[10:]]
+        let [prio, kind, name] = [3, 'tag', refname[10:]]
       elseif refname =~# '^refs/remotes/'
-        let [prio, name] = [4, refname[13:]]
+        let [prio, kind, name] = [4, 'remote', refname[13:]]
       elseif refname ==# 'refs/stash'
-        let [prio, name] = [6, 'stash']
+        let [prio, kind, name] = [6, 'stash', 'stash']
       else
         continue
       endif
       if !has_key(best, sha) || prio < best[sha][0]
-        let best[sha] = [prio, name]
+        let best[sha] = [prio, {'name': name, 'kind': kind}]
       endif
     endfor
   endif
@@ -282,7 +282,7 @@ function! s:RepoRefs(dir) abort
     let head_res = fugitive#Execute([{'git_dir': a:dir}, 'rev-parse', '-q', '--verify', 'HEAD^{commit}'])
     let head_sha = head_res.exit_status == 0 ? get(head_res.stdout, 0, '') : ''
     if head_sha =~# s:sha_pat . '$' && (!has_key(best, head_sha) || 5 < best[head_sha][0])
-      let best[head_sha] = [5, 'HEAD']
+      let best[head_sha] = [5, {'name': 'HEAD', 'kind': 'head'}]
     endif
   endif
 
@@ -291,9 +291,13 @@ function! s:RepoRefs(dir) abort
   return refs
 endfunction
 
+function! FugitiveRepoRefs(dir) abort
+  return type(a:dir) == v:t_string && !empty(a:dir) ? s:RepoRefs(a:dir) : {}
+endfunction
+
 function! s:CommitLabel(rev, dir) abort
   let short = a:rev[:6]
-  let ref = get(s:RepoRefs(a:dir), a:rev, '')
+  let ref = get(get(s:RepoRefs(a:dir), a:rev, {}), 'name', '')
   return empty(ref) ? short : substitute(ref, '%', '%%', 'g') . '(' . short . ')'
 endfunction
 
@@ -419,6 +423,23 @@ function! s:SyncDiffWinHighlight(...) abort
   endfor
 endfunction
 
+function! s:QfProgress(panes) abort
+  let qf = getqflist({'idx': 0, 'size': 0})
+  if qf.idx < 1 || qf.idx > qf.size
+    return ''
+  endif
+  let item = get(getqflist({'idx': qf.idx, 'items': 1}).items, 0, {})
+  if !get(item, 'valid', 0) || get(item, 'bufnr', 0) <= 0
+    return ''
+  endif
+  for p in a:panes
+    if winbufnr(p.winid) == item.bufnr
+      return qf.idx . '/' . qf.size
+    endif
+  endfor
+  return ''
+endfunction
+
 function! s:DiffFlag() abort
   if !&diff
     return ''
@@ -428,8 +449,13 @@ function! s:DiffFlag() abort
     return ''
   endif
   let current = win_getid()
-  let labels = map(panes, {_, p -> p.winid == current ? '%#Title#' . p.label . '%*' : p.label})
-  return '[' . join(labels, len(labels) == 2 ? '->' : '|') . ']'
+  let progress = s:QfProgress(panes)
+  let title_hl = hlexists('StatusLineTitle') ? 'StatusLineTitle' : 'Title'
+  let dim_hl = hlexists('StatusLineDim') ? 'StatusLineDim' : 'NonText'
+  let labels = map(panes, {_, p -> p.winid == current ? '%#' . title_hl . '#' . p.label . '%*' : p.label})
+  let sep = len(labels) == 2 ? ' %#' . dim_hl . '#→%* ' : '%#' . dim_hl . '#|%*'
+  let prefix = empty(progress) ? '' : progress . ' %#' . dim_hl . '#│%* '
+  return '[' . prefix . join(labels, sep) . ']'
 endfunction
 
 nnoremap <expr> <Plug>(fudiff-qf-difftool) <SID>QfDifftoolCmd(0)
