@@ -1,11 +1,11 @@
 ---
-name: testing
+name: behavior-testing
 description: Design, run, and interpret tests and realistic entry-point checks to verify code or configuration behavior. Use when adding or updating tests, checking a fix against the original failure, or showing that a change preserves a contract, rather than when diagnosing an unknown failure cause, isolating a single factor's effect in an experiment, or building a verifier for candidate search.
 metadata:
   kind: practice
 ---
 
-# Testing
+# Behavior testing
 
 Design and run tests that catch real regressions while staying resilient to valid refactors. Scale depth to blast radius: targeted tests and static checks fit local low-risk edits, whereas contract, schema, or cross-component changes need realistic entry-point and compatibility checks.
 
@@ -28,9 +28,8 @@ Design and run tests that catch real regressions while staying resilient to vali
 
 - Focus each test on one behavior with descriptive, localized setup (DAMP) instead of opaque shared fixtures or conditionals, so a failure pinpoints the broken contract.
 - Keep tests deterministic and isolated: avoid wall-clock sleeps, unawaited async races, order dependencies, shared mutable state, or live external services unless explicitly testing an integration.
-- Run affected tests alongside applicable build, type, and lint checks, separating pre-existing failures from new regressions; re-run after the final edit and report observed outcomes.
-- When a test fails, check both the assertion and behavior against the contract: fix a flawed test when in scope, but leave valid failing tests intact when production code breaks the contract—never weaken or delete assertions to force green.
-- When missing credentials, dependencies, or environments block critical checks, state what is blocked, what executed checks cover, and which specific risk remains unverified.
+- Re-run affected tests and static checks after the final edit, separating pre-existing failures from new regressions; when missing credentials or environments block a check, name the exact unverified risk.
+- When a test fails, fix a flawed test when in scope, but leave valid failing tests intact when production code breaks the contract—never weaken or delete assertions to force green.
 
 ## Examples
 
@@ -40,4 +39,4 @@ Design and run tests that catch real regressions while staying resilient to vali
 
 **Configuration entry-point check.** After editing a routing or lint configuration file, run the tool's real validation or dry-run command against representative inputs instead of relying on syntax highlighting alone.
 
-References: Gerard Meszaros, *xUnit Test Patterns*; Titus Winters, Tom Manshreck, and Hyrum Wright (eds.), *Software Engineering at Google* (Testing chapters); Vladimir Khorikov, *Unit Testing Principles, Practices, and Patterns*; Michael C. Feathers, *Working Effectively with Legacy Code*; Ding Yuan et al., *Simple Testing Can Prevent Most Critical Failures* (OSDI 2014); Qingzhou Luo et al., *An Empirical Analysis of Flaky Tests* (FSE 2014); Koen Claessen and John Hughes, *QuickCheck* (ICFP 2000).
+References: Gerard Meszaros, *xUnit Test Patterns*; Vladimir Khorikov, *Unit Testing Principles, Practices, and Patterns*; Ding Yuan et al., *Simple Testing Can Prevent Most Critical Failures* (OSDI 2014).

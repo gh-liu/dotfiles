@@ -1,11 +1,11 @@
 ---
-name: git-commits
+name: git-commit
 description: Split changes into atomic commits, fold follow-up edits into unpushed local commits with git-absorb or fixup, and write or review commit messages. Use when staging and committing changes, splitting commits, absorbing or fixing up local commits, or drafting or reviewing commit messages, rather than for code reviews, pull request descriptions, or branch and worktree management.
 metadata:
   kind: tactic
 ---
 
-# Git commits
+# Git commit
 
 Keep git history atomic, reviewable, and consistent with repository conventions and commit templates. When asked only to draft or review a commit message, reply without running git mutations.
 
@@ -19,9 +19,9 @@ Keep git history atomic, reviewable, and consistent with repository conventions 
 ## Stage and commit atomically
 
 - Stage explicit paths or hunks, preserving existing staging. Never run `git add -A` or `git add .` blindly when untracked, generated, or sensitive files may exist. Clarify first if staged changes conflict with the requested scope.
-- For mixed edits in a non-interactive shell, start from `git diff -- <path>` and keep only the intended hunks. To split a hunk, keep skipped original lines as context and arrange the remaining additions so the patched text reads in the intended order. Check the patch with `git apply --cached --recount --check` before applying it with `git apply --cached --recount`; remove any temporary patch afterward.
+- When one file mixes unrelated edits in a non-interactive shell, or when unstaged edits could mask an intermediate commit failure during splitting, follow [references/splitting-hunks.md](references/splitting-hunks.md).
 - Review `git diff --cached` before running `git commit`. Never pass `--no-verify` unless explicitly requested, or `--amend` unless asked or confirmed. On hook failure, fix and re-stage in-scope causes, or report the blocking hook and reason.
-- Run applicable build and test checks on committed code; when unstaged edits could mask an intermediate failure during splitting, verify via `git worktree add --detach /tmp/<name> <sha>` and clean up with `git worktree remove` even on failure. Report missing dependencies or config blocking a check.
+- Run applicable build and test checks on committed code, reporting missing dependencies or config blocking a check.
 - Confirm each commit with `git show --stat -1` and `git status --short`.
 
 ## Fold follow-up edits into local commits
@@ -46,4 +46,4 @@ Solution:
 - Add a round-trip test that exports and imports account ID 00123.
 ```
 
-References: Chris Beams, *How to Write a Git Commit Message*; Scott Chacon and Ben Straub, *Pro Git*; Kim Herzig and Andreas Zeller, *The Impact of Tangled Code Changes* (MSR 2013); Leslie Lamport, *State the Problem Before Describing the Solution* (ACM SIGSOFT SEN 1978); Pieter Hintjens, *Social Architecture* (C4).
+References: Chris Beams, *How to Write a Git Commit Message*; Kim Herzig and Andreas Zeller, *The Impact of Tangled Code Changes* (MSR 2013); Leslie Lamport, *State the Problem Before Describing the Solution* (ACM SIGSOFT SEN 1978).

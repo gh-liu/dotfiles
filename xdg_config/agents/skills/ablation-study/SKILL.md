@@ -1,11 +1,11 @@
 ---
-name: ablation-studies
+name: ablation-study
 description: Design or run a matched comparison to isolate a factor's effect. Use when a component, setting, input, or training choice can be removed or replaced to measure what changes, rather than when searching for the best overall configuration or verifying general correctness.
 metadata:
   kind: practice
 ---
 
-# Ablation studies
+# Ablation study
 
 Isolate one factor's causal effect by comparing the full baseline against a matched variant with only that factor removed, disabled, or replaced on the same task. Skip ablation when tuning for the best overall configuration rather than attributing an effect to a single factor.
 
