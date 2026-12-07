@@ -400,18 +400,43 @@ augroup END
 --====== lsp & dap {{{
 vim.pack.add({ "https://github.com/neovim/nvim-lspconfig" })
 
-vim.pack.add({ "https://github.com/gh-liu/nvim-peek" })
+vim.pack.add({ "https://github.com/gh-liu/nvim-peek" }, { load = function() end })
 api.nvim_create_autocmd("LspAttach", {
 	group = augroup("peek"),
 	callback = function(args)
 		vim.keymap.set("n", "grp", function()
+			if not package.loaded.peek then
+				vim.cmd.packadd("nvim-peek")
+			end
 			require("peek").peek_definition()
 		end, { buf = args.buf })
 	end,
 })
 
-vim.pack.add({ "https://github.com/mfussenegger/nvim-dap" })
-require("liu.dap")
+vim.pack.add({ "https://github.com/mfussenegger/nvim-dap" }, { load = function() end })
+do
+	local dap_loaded = false
+	local function load_dap()
+		if dap_loaded then
+			return
+		end
+		dap_loaded = true
+		vim.cmd.packadd("nvim-dap")
+		require("liu.dap")
+	end
+	api.nvim_create_autocmd("CmdUndefined", {
+		group = augroup("dap"),
+		pattern = "Dap*",
+		once = true,
+		callback = load_dap,
+	})
+	for _, plug in ipairs({ "<Plug>(DapHover)", "<Plug>(DapPreview)" }) do
+		vim.keymap.set("x", plug, function()
+			load_dap()
+			return plug
+		end, { expr = true })
+	end
+end
 -- }}}
 
 --====== picker (snacks.nvim) {{{
