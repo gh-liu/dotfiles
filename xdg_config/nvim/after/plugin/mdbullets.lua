@@ -210,34 +210,89 @@ local function guarded(buf, fn, ...)
 	end
 end
 
-local function renumber_ordered_after_deletion(buf, row)
-	if row < 0 or vim.bo[buf].filetype ~= "markdown" then
-		return
-	end
+local function renumber_ordered_after_deletion(buf, deletion)
+	local row = deletion.row
 	local cur_indent, cur_num, cur_delim = parse_ordered(get_line(buf, row))
-	if not cur_num or in_fenced_code(buf, row) then
+	if cur_indent ~= deletion.indent or cur_delim ~= deletion.delim or in_fenced_code(buf, row) then
 		return
 	end
 	local prev = row > 0 and get_line(buf, row - 1) or ""
 	local prev_indent, prev_num, prev_delim = parse_ordered(prev)
+	local expected
 	if prev_num and prev_indent == cur_indent and prev_delim == cur_delim then
-		local expected = tonumber(prev_num) + 1
-		if tonumber(cur_num) > expected then
-			pcall(vim.cmd, "undojoin")
-			renumber_ordered(buf, row, cur_indent, cur_delim, expected)
-		end
-	elseif (row == 0 or is_empty(prev)) and tonumber(cur_num) > 1 then
-		pcall(vim.cmd, "undojoin")
-		renumber_ordered(buf, row, cur_indent, cur_delim, 1)
+		expected = tonumber(prev_num) + 1
+	elseif is_empty(prev) then
+		expected = 1
 	end
+	if expected and tonumber(cur_num) > expected and pcall(vim.cmd, "undojoin") then
+		renumber_ordered(buf, row, cur_indent, cur_delim, expected)
+	end
+end
+
+local function deleted_list_marker(lines, first, last)
+	local indent, _, delim = parse_ordered(lines[first + 1])
+	if not indent then
+		return
+	end
+	for i = first + 2, last do
+		local line = lines[i]
+		local sibling_indent, _, sibling_delim = parse_ordered(line)
+		if sibling_indent ~= indent or sibling_delim ~= delim then
+			if #line:match("^%s*") <= #indent or is_empty(line) or is_blocked(line) or line:match("^%s*~~~") then
+				return
+			end
+		end
+	end
+	return indent, delim
+end
+
+local function track_deletions(buf, state)
+	if state.lines then
+		return
+	end
+	local function reset()
+		state.lines = api.nvim_buf_get_lines(buf, 0, -1, false)
+		state.deletion = nil
+	end
+	reset()
+	-- on_lines provides the old range, not its text. Keep the snapshot in sync
+	-- with each edit so deletion evidence does not depend on the cursor or register.
+	api.nvim_buf_attach(buf, false, {
+		on_lines = function(_, _, tick, first, old_last, new_last)
+			local lines = state.lines
+			state.deletion = nil
+			if new_last == first and old_last > first and old_last - first <= MAX_RENUMBER_LINES then
+				local indent, delim = deleted_list_marker(lines, first, old_last)
+				if indent then
+					state.deletion = { tick = tick, row = first, indent = indent, delim = delim }
+				end
+			end
+			local old_count = #lines
+			if old_last ~= new_last then
+				table.move(lines, old_last + 1, old_count, new_last + 1)
+			end
+			for i, line in ipairs(api.nvim_buf_get_lines(buf, first, new_last, false)) do
+				lines[first + i] = line
+			end
+			for i = old_count + new_last - old_last + 1, old_count do
+				lines[i] = nil
+			end
+		end,
+		on_reload = reset,
+		on_detach = function()
+			state.lines, state.deletion = nil, nil
+		end,
+	})
 end
 
 local function setup_buf(buf)
 	if buf_states[buf] then
+		track_deletions(buf, buf_states[buf])
 		return
 	end
-	local state = { line_count = api.nvim_buf_line_count(buf) }
+	local state = {}
 	buf_states[buf] = state
+	track_deletions(buf, state)
 
 	-- o / O: open a continued list item synchronously (no CmdAtom/InsertEnter guessing).
 	local function open_line(below)
@@ -310,16 +365,23 @@ local function setup_buf(buf)
 		group = augroup,
 		buffer = buf,
 		callback = function()
-			local prev_count = state.line_count
-			state.line_count = api.nvim_buf_line_count(buf)
-			if api.nvim_get_current_buf() ~= buf or state.line_count >= prev_count then
+			local deletion = state.deletion
+			state.deletion = nil
+			-- Undo/redo advances changedtick again after delivering on_lines.
+			if
+				not deletion
+				or deletion.tick ~= api.nvim_buf_get_changedtick(buf)
+				or api.nvim_get_current_buf() ~= buf
+			then
 				return
 			end
 			local undo = vim.fn.undotree()
 			if undo.seq_cur < undo.seq_last then
 				return
 			end
-			renumber_ordered_after_deletion(buf, api.nvim_win_get_cursor(0)[1] - 1)
+			guarded(buf, function()
+				renumber_ordered_after_deletion(buf, deletion)
+			end)
 		end,
 	})
 
@@ -327,7 +389,8 @@ local function setup_buf(buf)
 		group = augroup,
 		buffer = buf,
 		callback = function()
-			state.line_count = api.nvim_buf_line_count(buf)
+			state.deletion = nil
+			track_deletions(buf, state)
 		end,
 	})
 

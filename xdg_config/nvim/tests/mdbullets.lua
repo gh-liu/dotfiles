@@ -46,6 +46,46 @@ vim.cmd.normal({ args = { "dd" }, bang = true })
 text_changed()
 assert_lines({ "# Title", "", "1. b", "2. c" })
 
+-- A line deletion before an ordered list must not renumber it.
+open_list({ "Title", "", "temporary text", "7. body", "8. next" })
+api.nvim_win_set_cursor(0, { 3, 0 })
+vim.cmd.normal({ args = { "dd" }, bang = true })
+text_changed()
+assert_lines({ "Title", "", "7. body", "8. next" })
+
+-- A list-looking item with a different delimiter does not belong to the list below.
+open_list({ "Title", "", "1) other", "7. body", "8. next" })
+api.nvim_win_set_cursor(0, { 3, 0 })
+vim.cmd.normal({ args = { "dd" }, bang = true })
+text_changed()
+assert_lines({ "Title", "", "7. body", "8. next" })
+
+-- Use the changed range even if the cursor is no longer on the deletion.
+open_list({ "Title", "", "1. a", "2. b", "3. c" })
+api.nvim_buf_set_lines(0, 2, 3, false, {})
+api.nvim_win_set_cursor(0, { 1, 0 })
+text_changed()
+assert_lines({ "Title", "", "1. b", "2. c" })
+
+-- A black-hole deletion still renumbers siblings, but not nested children or parents.
+open_list({ "1. parent", "   1. a", "   2. b", "   3. c", "      1. child", "   4. d", "2. next parent" })
+api.nvim_win_set_cursor(0, { 3, 0 })
+vim.bo.undolevels = vim.bo.undolevels
+vim.cmd.normal({ args = { '"_dd' }, bang = true })
+text_changed()
+assert_lines({ "1. parent", "   1. a", "   2. c", "      1. child", "   3. d", "2. next parent" })
+vim.cmd.undo()
+text_changed()
+assert_lines({ "1. parent", "   1. a", "   2. b", "   3. c", "      1. child", "   4. d", "2. next parent" })
+vim.cmd.redo()
+text_changed()
+assert_lines({ "1. parent", "   1. a", "   2. c", "      1. child", "   3. d", "2. next parent" })
+
+open_list({ "~~~", "1. example", "2. example", "~~~", "7. body", "8. next" })
+vim.cmd.normal({ args = { "dd" }, bang = true })
+text_changed()
+assert_lines({ "~~~", "2. example", "~~~", "7. body", "8. next" })
+
 -- Fast Insert <CR> continuation without waiting for debounce.
 open_list({ "- first" })
 api.nvim_win_set_cursor(0, { 1, 7 })
