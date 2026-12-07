@@ -883,27 +883,7 @@ augroup END
 
 -- vim-tbone {{{
 vim.pack.add({ "https://github.com/tpope/vim-tbone" })
-vim.cmd([[
-function! s:TboneTarget() abort
-  let l:target = get(b:, 'tbone_write_pane', '')
-  if v:count > 0 || empty(l:target)
-    let l:target = input('Twrite target: ', l:target, 'custom,tbone#complete_panes')
-    if empty(l:target) | return '' | endif
-    let b:tbone_write_pane = l:target
-  endif
-  return l:target
-endfunction
-function! s:TboneTwrite() abort
-  let l:target = s:TboneTarget()
-  if !empty(l:target) | execute "'<,'>Twrite " . l:target | endif
-endfunction
-function! s:TboneSendKeys() abort
-  let l:target = s:TboneTarget()
-  if !empty(l:target) | call tbone#send_keys(l:target, join(getline(line("'<"), line("'>")), "\r") . "\r") | endif
-endfunction
-xnoremap <silent> gz :<C-U>call <SID>TboneTwrite()<CR>
-xnoremap <silent> gZ :<C-U>call <SID>TboneSendKeys()<CR>
-]])
+-- operators (gz/gZ): after/plugin/tbone.vim
 -- }}}
 
 vim.pack.add({ "https://github.com/gh-liu/fold_line.nvim" })
