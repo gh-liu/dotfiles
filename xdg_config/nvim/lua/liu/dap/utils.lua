@@ -4,33 +4,6 @@ local dap = require("dap")
 
 local M = {}
 
-local get_root = function()
-	local root = vim.fs.root(0, ".git")
-	if not root then
-		root = vim.fn.getcwd(0)
-	end
-	return vim.fs.normalize(root)
-end
-
-local args_cache = {} ---@type table<string,table<string,boolean>>
-setmetatable(args_cache, {
-	__index = function(t, k)
-		rawset(t, k, {})
-		return t[k]
-	end,
-})
-
--- :h command-completion-custom
-_G.DAP_ARGS_CACHE = function(ArgLead)
-	local keys = vim.tbl_keys(args_cache[get_root()])
-	if not ArgLead or ArgLead == "" then
-		return keys
-	end
-	return vim.tbl_filter(function(item)
-		return vim.startswith(item, ArgLead)
-	end, keys)
-end
-
 local lpeg = vim.lpeg
 local P, S, C = lpeg.P, lpeg.S, lpeg.C
 local whitespace = S(" \t\r\n")
@@ -51,7 +24,6 @@ M.args_fn = function()
 	return coroutine.create(function(dap_run_co)
 		vim.ui.input({
 			prompt = "Enter arguments: ",
-			completion = "customlist,v:lua.DAP_ARGS_CACHE",
 		}, function(args)
 			if args == nil then
 				coroutine.resume(dap_run_co, dap.ABORT)
@@ -63,9 +35,6 @@ M.args_fn = function()
 				vim.notify("Invalid debug arguments: check quotes and escapes", vim.log.levels.ERROR)
 				coroutine.resume(dap_run_co, dap.ABORT)
 				return
-			end
-			if #argv > 0 then
-				args_cache[get_root()][args] = true
 			end
 			vim.cmd.stopinsert()
 			coroutine.resume(dap_run_co, argv)
