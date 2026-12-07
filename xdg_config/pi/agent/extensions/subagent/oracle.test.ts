@@ -434,7 +434,7 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
   expect(collapsed.trimEnd().split("\n").at(-1)?.trim()).toBe("Took 2m 22s · 6 tools · $0.04");
   expect(collapsed).not.toContain("Child session:");
 
-  // Expanded view shows indented nested calls, script body, Markdown output, and still hides Child session on success
+  // Expanded view shows indented nested calls, script body, Markdown output, and reveals Child session when entries are truncated
   const expanded = stripTerminalSequences(renderResult(
     { content: [{ type: "text", text: "### Summary\n**All checks passed**" }], details },
     { expanded: true, isPartial: false },
@@ -451,7 +451,7 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
   expect(expanded).toContain("All checks passed");
   expect(expanded).toContain("Thinking xhigh · ↑1.5k ↓320 · 2.4k cached");
   expect(expanded).not.toContain("**All checks passed**");
-  expect(expanded).not.toContain("Child session:");
+  expect(expanded).toContain("Child session: /tmp/oracle-session.jsonl");
 
   // Child session appears on error or omitted > 0; tiny cost avoids scientific notation
   const errorDetails: Details = {
@@ -459,12 +459,12 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
     status: "error",
     usage: { ...details.usage!, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.00001 } },
   };
-  const errored = renderResult(
+  const errored = stripTerminalSequences(renderResult(
     { content: [{ type: "text", text: "**Error text**" }], details: errorDetails },
     { expanded: true, isPartial: false },
     theme,
     { isError: true } as any,
-  ).render(120).join("\n");
+  ).render(120).join("\n"));
   expect(errored).toContain("**Error text**");
   expect(errored).toContain("<$0.0001");
   expect(errored).toContain("Child session: /tmp/oracle-session.jsonl");
@@ -590,12 +590,12 @@ test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThin
   expect(styledCollapsed).toContain("<bashMode>$ </bashMode>");
   expect(styledCollapsed).toContain("<muted>…</muted>");
 
-  const styledOut = renderResult(
+  const styledOut = stripTerminalSequences(renderResult(
     { content: [], details: styledDetails },
     { expanded: true, isPartial: false },
     colorSpy,
     { isError: false } as any,
-  ).render(240).join("\n");
+  ).render(240).join("\n"));
   expect(styledOut).toContain("<dim> · </dim><warning>35.0s</warning>");
   expect(styledOut).toContain("<dim>╭─</dim>  <thinkingText>Inspect </thinkingText><mdCode>`fitJsonString`</mdCode>");
   expect(styledOut).toContain("<mdCode>``a `b` c``</mdCode>");
@@ -712,12 +712,12 @@ test("renderer replays legacy persisted Details.calls and keeps evicted-parent n
     ],
   } as unknown as Details;
 
-  const legacyRendered = renderResult(
+  const legacyRendered = stripTerminalSequences(renderResult(
     { content: [{ type: "text", text: "Legacy handoff" }], details: legacyDetails },
     { expanded: true, isPartial: false },
     theme,
     { args: { readOnly: true }, isError: false } as any,
-  ).render(100).join("\n");
+  ).render(100).join("\n"));
   expect(legacyRendered).toContain("Legacy thought");
   expect(legacyRendered).toContain("✗ read legacy.ts 5ms");
   expect(legacyRendered).toContain("ENOENT");
@@ -734,12 +734,12 @@ test("renderer replays legacy persisted Details.calls and keeps evicted-parent n
       { kind: "tool", id: "cm/1", parentId: "evicted-cm", parentEvicted: true, name: "read", argsJson: JSON.stringify({ path: "nested.ts" }), status: "running", startedAt: 0 },
     ],
   };
-  const orphanRendered = renderResult(
+  const orphanRendered = stripTerminalSequences(renderResult(
     { content: [], details: orphanDetails },
     { expanded: false, isPartial: true },
     theme,
     { isError: false } as any,
-  ).render(100).join("\n");
+  ).render(100).join("\n"));
   expect(orphanRendered).toContain("nested calls from earlier evicted parent");
   expect(orphanRendered).toContain("  … read nested.ts");
   expect(orphanRendered).not.toContain("more tools running");

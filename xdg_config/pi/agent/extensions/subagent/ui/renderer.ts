@@ -6,7 +6,7 @@ import {
   type ThemeColor,
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
-import { Container, Markdown, Spacer, Text, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
+import { Container, Markdown, Spacer, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import { ARGS_TRUNCATED_SUFFIX } from "../core/bounds.ts";
 import type {
   Details,
@@ -25,6 +25,7 @@ import {
   formatTokenUsage,
   formatToolCall,
   highlightJsLines,
+  linkPath,
   parseJsonObject,
   statusIconAndColor,
   styleInlineBackticks,
@@ -46,12 +47,23 @@ interface TimelineTree {
 }
 
 function preview(text: string, limit: number, hint: (hidden: number) => string): Component {
+  let cachedWidth: number | undefined;
+  let cachedLines: readonly string[] | undefined;
   return {
     render(width) {
+      if (cachedLines !== undefined && cachedWidth === width) return cachedLines;
       const { visualLines, skippedCount } = truncateToVisualLines(text, limit, width, 0, "start");
-      return skippedCount ? [...visualLines, ...new Text(hint(skippedCount), 0, 0).render(width)] : visualLines;
+      const lines: readonly string[] = skippedCount
+        ? [...visualLines, truncateToWidth(hint(skippedCount), width, "…")]
+        : visualLines;
+      cachedLines = lines;
+      cachedWidth = width;
+      return lines;
     },
-    invalidate() {},
+    invalidate() {
+      cachedWidth = undefined;
+      cachedLines = undefined;
+    },
   };
 }
 
@@ -67,18 +79,29 @@ function gutterBlock(
   const mid = `${indent}${theme.fg(color, "│ ")}${gap}`;
   const last = `${indent}${theme.fg(color, "╰─")}${gap}`;
   const prefixWidth = visibleWidth(first);
+  let cachedWidth: number | undefined;
+  let cachedLines: readonly string[] | undefined;
   return {
     render(width) {
+      if (cachedLines !== undefined && cachedWidth === width) return cachedLines;
       const contentWidth = Math.max(1, width - prefixWidth);
       const visual: string[] = [];
       for (const line of lines) {
         visual.push(...(line ? wrapTextWithAnsi(line, contentWidth) : [""]));
       }
-      if (visual.length === 0) return [];
-      if (visual.length === 1) return [`${last}${visual[0]}`];
-      return visual.map((line, i) => `${i === 0 ? first : i === visual.length - 1 ? last : mid}${line}`);
+      const next: readonly string[] = visual.length === 0
+        ? []
+        : visual.length === 1
+          ? [`${last}${visual[0]}`]
+          : visual.map((line, i) => `${i === 0 ? first : i === visual.length - 1 ? last : mid}${line}`);
+      cachedLines = next;
+      cachedWidth = width;
+      return next;
     },
-    invalidate() {},
+    invalidate() {
+      cachedWidth = undefined;
+      cachedLines = undefined;
+    },
   };
 }
 
@@ -208,34 +231,60 @@ function renderErrorGutter(component: Container, errorSummary: string | undefine
   }
 }
 
+function visibleNestedChildren(
+  entry: ToolCallEntry,
+  childrenByParent: Map<string, ToolCallEntry[]>,
+  expanded: boolean,
+): ToolCallEntry[] {
+  const nested = childrenByParent.get(entry.id);
+  if (!nested || nested.length === 0) return [];
+  if (expanded) return nested;
+  return entry.status === "running"
+    ? nested.filter((child) => child.status === "running").slice(0, MAX_COLLAPSED_NESTED_RUNNING)
+    : [];
+}
+
+function countVisibleRunningTool(
+  entry: ToolCallEntry,
+  childrenByParent: Map<string, ToolCallEntry[]>,
+  expanded: boolean,
+  visited = new Set<string>(),
+): number {
+  if (visited.has(entry.id)) return 0;
+  visited.add(entry.id);
+  let count = entry.status === "running" ? 1 : 0;
+  for (const child of visibleNestedChildren(entry, childrenByParent, expanded)) {
+    count += countVisibleRunningTool(child, childrenByParent, expanded, visited);
+  }
+  return count;
+}
+
 function renderToolEntry(
   component: Container,
   entry: ToolCallEntry,
-  nested: ToolCallEntry[] | undefined,
+  childrenByParent: Map<string, ToolCallEntry[]>,
   expanded: boolean,
   theme: Theme,
   cwd: string | undefined,
   indent = "",
+  visited = new Set<string>(),
 ): void {
+  if (visited.has(entry.id)) return;
+  visited.add(entry.id);
+
+  const nested = childrenByParent.get(entry.id);
   const { icon, color } = statusIconAndColor(entry.status);
   const durPart = entry.durationMs === undefined
     ? ""
     : theme.fg(durationColor(entry.durationMs, "tool"), ` ${duration(entry.durationMs)}`);
   component.addChild(
-    new Text(`${indent}${theme.fg(color, icon)} ${formatToolCall(entry, theme, expanded, cwd, nested)}${durPart}`, 0, 0),
+    new Text(`${indent}${theme.fg(color, icon)} ${formatToolCall(entry, theme, expanded, cwd, nested, true)}${durPart}`, 0, 0),
   );
 
   if (expanded) renderErrorGutter(component, entry.errorSummary, `${indent}  `, theme);
 
-  if (nested && nested.length > 0) {
-    const nestedToShow = expanded
-      ? nested
-      : entry.status === "running"
-        ? nested.filter((child) => child.status === "running").slice(0, MAX_COLLAPSED_NESTED_RUNNING)
-        : [];
-    for (const child of nestedToShow) {
-      renderToolEntry(component, child, undefined, expanded, theme, cwd, `${indent}  `);
-    }
+  for (const child of visibleNestedChildren(entry, childrenByParent, expanded)) {
+    renderToolEntry(component, child, childrenByParent, expanded, theme, cwd, `${indent}  `, visited);
   }
 
   if (expanded && entry.name === "codemode") {
@@ -276,17 +325,14 @@ function renderTimeline(
     component.addChild(new Text(theme.fg("muted", `… (${hidden} hidden activities${suffix})`), 0, 0));
   }
 
-  let shownRunningCount = visibleOrphans.filter((child) => child.status === "running").length;
+  let shownRunningCount = 0;
+  const counted = new Set<string>();
+  for (const orphan of visibleOrphans) {
+    shownRunningCount += countVisibleRunningTool(orphan, childrenByParent, options.expanded, counted);
+  }
   for (const entry of shown) {
-    if (entry.kind === "tool" && entry.status === "running") shownRunningCount++;
-    const children = childrenByParent.get(entry.id);
-    if (children) {
-      const runningChildren = children.filter((child) => child.status === "running").length;
-      shownRunningCount += options.expanded
-        ? runningChildren
-        : entry.status === "running"
-          ? Math.min(runningChildren, MAX_COLLAPSED_NESTED_RUNNING)
-          : 0;
+    if (entry.kind === "tool") {
+      shownRunningCount += countVisibleRunningTool(entry, childrenByParent, options.expanded, counted);
     }
   }
   const hiddenRunning = (details?.running ?? 0) - shownRunningCount;
@@ -294,18 +340,19 @@ function renderTimeline(
     component.addChild(new Text(theme.fg("muted", `… (${hiddenRunning} more tools running)`), 0, 0));
   }
 
+  const rendered = new Set<string>();
   for (const entry of shown) {
     if (entry.kind === "thinking") {
       renderThinkingEntry(component, entry, options.expanded, theme);
     } else {
-      renderToolEntry(component, entry, childrenByParent.get(entry.id), options.expanded, theme, cwd);
+      renderToolEntry(component, entry, childrenByParent, options.expanded, theme, cwd, "", rendered);
     }
   }
 
   if (visibleOrphans.length > 0) {
     component.addChild(new Text(theme.fg("muted", "… (nested calls from earlier evicted parent)"), 0, 0));
     for (const orphan of visibleOrphans) {
-      renderToolEntry(component, orphan, undefined, options.expanded, theme, cwd, "  ");
+      renderToolEntry(component, orphan, childrenByParent, options.expanded, theme, cwd, "  ", rendered);
     }
   }
 
@@ -352,9 +399,16 @@ function resolveUiBadge(details: Details, args: Partial<SubagentParams> | undefi
   return undefined;
 }
 
+function hasTruncatedEntries(entries: TimelineEntry[]): boolean {
+  return entries.some((entry) =>
+    entry.kind === "thinking" ? Boolean(entry.truncated) : Boolean(entry.argsTruncated),
+  );
+}
+
 function renderFooter(
   component: Container,
   details: Details,
+  entries: TimelineEntry[],
   options: { expanded: boolean; isPartial: boolean },
   ctx: Parameters<NonNullable<ToolDefinition<any, Details>["renderResult"]>>[3],
   theme: Theme,
@@ -392,8 +446,13 @@ function renderFooter(
   if (details.effectiveCwd && details.parentCwd && details.effectiveCwd !== details.parentCwd) {
     component.addChild(new Text(theme.fg("dim", `Cwd: ${display(details.effectiveCwd)}`), 0, 0));
   }
-  if (details.sessionFile && (ctx?.isError || details.omitted)) {
-    component.addChild(new Text(theme.fg("dim", `Child session: ${display(details.sessionFile)}`), 0, 0));
+  if (details.sessionFile && (ctx?.isError || details.omitted || (options.expanded && hasTruncatedEntries(entries)))) {
+    const linked = linkPath(
+      theme.fg("dim", display(details.sessionFile)),
+      details.sessionFile,
+      details.effectiveCwd ?? ctx?.cwd,
+    );
+    component.addChild(new Text(`${theme.fg("dim", "Child session: ")}${linked}`, 0, 0));
   }
 }
 
@@ -404,7 +463,12 @@ export function createRenderCall(title: string) {
     ctx: Parameters<NonNullable<ToolDefinition["renderCall"]>>[2],
   ) => {
     const component = reuseContainer(ctx?.lastComponent);
-    component.addChild(new Text(boldTitle(theme, title), 0, 0));
+    const invalidDesc = args?.description !== undefined && typeof args.description !== "string";
+    const invalidTask = args?.task !== undefined && typeof args.task !== "string";
+    const header = invalidDesc || invalidTask
+      ? `${boldTitle(theme, title)} ${theme.fg("error", "[invalid arg]")}`
+      : boldTitle(theme, title);
+    component.addChild(new Text(header, 0, 0));
     const desc = typeof args?.description === "string" ? display(args.description).trim() : "";
     const task = typeof args?.task === "string" ? display(args.task).trim() : "";
 
@@ -468,7 +532,7 @@ export const renderResult: NonNullable<ToolDefinition<any, Details>["renderResul
   }
 
   if (details) {
-    renderFooter(component, details, options, ctx, theme);
+    renderFooter(component, details, entries, options, ctx, theme);
   }
   return component;
 };

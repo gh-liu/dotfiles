@@ -1,7 +1,9 @@
 import { homedir } from "node:os";
-import { isAbsolute, relative, sep } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { Usage } from "@earendil-works/pi-ai";
 import { highlightCode, type Theme, type ThemeColor } from "@earendil-works/pi-coding-agent";
+import { getCapabilities, hyperlink } from "@earendil-works/pi-tui";
 import { ARGS_TRUNCATED_SUFFIX } from "../core/bounds.ts";
 import type { RunStatus, Thinking, ToolCallEntry } from "../types.ts";
 
@@ -38,9 +40,11 @@ export function duration(ms: number): string {
   if (safeMs < 1000) return `${Math.round(safeMs)}ms`;
   const seconds = safeMs / 1000;
   if (seconds < 59.95) return `${seconds.toFixed(1)}s`;
-  const mins = Math.floor(seconds / 60);
-  const rem = Math.round(seconds % 60);
-  return rem === 60 ? `${mins + 1}m 0s` : `${mins}m ${rem}s`;
+  const totalSeconds = Math.round(seconds);
+  const hours = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const rem = totalSeconds % 60;
+  return hours > 0 ? `${hours}h ${mins}m ${rem}s` : `${mins}m ${rem}s`;
 }
 
 export function durationColor(ms: number, kind: "thinking" | "tool"): "warning" | "dim" {
@@ -102,6 +106,20 @@ export function shortenPath(raw: string, cwd?: string): string {
     }
   }
   return raw;
+}
+
+export function linkPath(styledText: string, rawPath: string, cwd?: string): string {
+  if (!getCapabilities().hyperlinks) return styledText;
+  const trimmed = rawPath.trim();
+  if (!trimmed) return styledText;
+  const home = homedir();
+  const expanded = trimmed === "~"
+    ? home
+    : trimmed.startsWith("~/") || trimmed.startsWith(`~${sep}`)
+      ? `${home}${trimmed.slice(1)}`
+      : trimmed;
+  const abs = isAbsolute(expanded) ? expanded : cwd ? resolve(cwd, expanded) : resolve(expanded);
+  return hyperlink(styledText, pathToFileURL(abs).href);
 }
 
 export function boldTitle(theme: Theme, text: string): string {
@@ -228,8 +246,13 @@ export function formatToolCall(
   expanded: boolean,
   cwd?: string,
   nestedChildren?: ToolCallEntry[],
+  linkPaths = false,
 ): string {
   const parsed = parseJsonObject(call.argsJson);
+  const formatPath = (rawPath: string) => {
+    const styled = theme.fg("syntaxVariable", singleLine(shortenPath(rawPath, cwd)));
+    return linkPaths ? linkPath(styled, rawPath, cwd) : styled;
+  };
   if (call.name === "codemode") {
     if (nestedChildren && nestedChildren.length > 0) {
       const summary = summarizeNestedChildren(nestedChildren, call.status === "running", theme);
@@ -265,7 +288,7 @@ export function formatToolCall(
           : typeof parsed.file_path === "string" ? parsed.file_path : undefined;
         if (rawPath) {
           const range = formatReadRange(parsed.offset, parsed.limit);
-          return `${boldTitle(theme, "read")} ${theme.fg("syntaxVariable", singleLine(shortenPath(rawPath, cwd)))}${range ? theme.fg("syntaxNumber", range) : ""}`;
+          return `${boldTitle(theme, "read")} ${formatPath(rawPath)}${range ? theme.fg("syntaxNumber", range) : ""}`;
         }
         break;
       }
@@ -275,7 +298,7 @@ export function formatToolCall(
           ? parsed.path
           : typeof parsed.file_path === "string" ? parsed.file_path : undefined;
         if (rawPath) {
-          return `${boldTitle(theme, call.name)} ${theme.fg("syntaxVariable", singleLine(shortenPath(rawPath, cwd)))}`;
+          return `${boldTitle(theme, call.name)} ${formatPath(rawPath)}`;
         }
         break;
       }
@@ -285,13 +308,13 @@ export function formatToolCall(
           : typeof parsed.file_path === "string" && parsed.file_path.trim()
             ? parsed.file_path.trim()
             : ".";
-        return `${boldTitle(theme, "ls")} ${theme.fg("syntaxVariable", singleLine(shortenPath(rawPath, cwd)))}`;
+        return `${boldTitle(theme, "ls")} ${formatPath(rawPath)}`;
       }
       case "grep": {
         if (typeof parsed.pattern === "string") {
           const pat = clipInline(parsed.pattern, 48, expanded);
           const trimmedPath = typeof parsed.path === "string" ? parsed.path.trim() : "";
-          const inPath = trimmedPath ? ` ${theme.fg("dim", "in")} ${theme.fg("syntaxVariable", singleLine(shortenPath(trimmedPath, cwd)))}` : "";
+          const inPath = trimmedPath ? ` ${theme.fg("dim", "in")} ${formatPath(trimmedPath)}` : "";
           return `${boldTitle(theme, "grep")} ${theme.fg("syntaxString", `/${pat}/`)}${inPath}`;
         }
         break;
@@ -299,7 +322,7 @@ export function formatToolCall(
       case "find": {
         if (typeof parsed.pattern === "string") {
           const trimmedPath = typeof parsed.path === "string" ? parsed.path.trim() : "";
-          const inPath = trimmedPath ? ` ${theme.fg("dim", "in")} ${theme.fg("syntaxVariable", singleLine(shortenPath(trimmedPath, cwd)))}` : "";
+          const inPath = trimmedPath ? ` ${theme.fg("dim", "in")} ${formatPath(trimmedPath)}` : "";
           return `${boldTitle(theme, "find")} ${theme.fg("syntaxString", clipInline(parsed.pattern, 48, expanded))}${inPath}`;
         }
         break;
