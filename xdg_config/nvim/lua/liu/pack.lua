@@ -900,6 +900,7 @@ xnoremap <silent> gZ :<C-U>call <SID>TboneSendKeys()<CR>
 ]])
 -- }}}
 
+vim.pack.add({ "https://github.com/gh-liu/fold_line.nvim" })
 vim.pack.add({ "https://github.com/gh-liu/nvim-tester" })
 vim.pack.add({ "https://github.com/chrisbra/csv.vim" })
 -- }}}
