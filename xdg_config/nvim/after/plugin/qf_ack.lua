@@ -4,6 +4,18 @@
 --   g<C-t> / gK          open entry in new tab / preview window
 local api = vim.api
 
+local function place_cursor(win, item, lnum)
+	-- The entry may predate edits that shortened the file.
+	if lnum > api.nvim_buf_line_count(api.nvim_win_get_buf(win)) then
+		return
+	end
+	local col = item.col
+	if item.vcol == 1 then
+		col = vim.fn.virtcol2col(win, lnum, col)
+	end
+	api.nvim_win_set_cursor(win, { lnum, math.max(0, col - 1) })
+end
+
 local function go_to(item, mod)
 	if type(item) ~= "table" or not item.bufnr or item.bufnr <= 0 then
 		return false
@@ -18,12 +30,12 @@ local function go_to(item, mod)
 		if mod == "pedit" then
 			for _, w in ipairs(api.nvim_tabpage_list_wins(0)) do
 				if vim.wo[w].previewwindow and api.nvim_win_get_buf(w) == item.bufnr then
-					pcall(api.nvim_win_set_cursor, w, { lnum, item.col - 1 })
+					place_cursor(w, item, lnum)
 					break
 				end
 			end
 		else
-			pcall(api.nvim_win_set_cursor, 0, { lnum, item.col - 1 })
+			place_cursor(api.nvim_get_current_win(), item, lnum)
 		end
 	end
 	return true
