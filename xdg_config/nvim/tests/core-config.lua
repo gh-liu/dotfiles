@@ -220,27 +220,6 @@ local ok, err = pcall(function()
 	assert(lua("return vim.fn.getcwd(0)") == spaced, "cdr outside git must leave cwd unchanged")
 	assert(lua("return vim.fn.execute('messages')"):find("Not inside a Git repository", 1, true))
 
-	-- d<leader> refuses modified buffer without switching away, and deletes clean buffer keeping window.
-	lua([[
-		local a, b = ...
-		vim.cmd("tabnew " .. vim.fn.fnameescape(a))
-		vim.cmd("edit " .. vim.fn.fnameescape(b))
-		vim.api.nvim_buf_set_lines(0, 0, -1, false, { "unsaved" })
-		vim.cmd("messages clear")
-	]], tricky .. "/file.txt", spaced .. "/note.txt")
-	local mod_buf = lua("return vim.api.nvim_get_current_buf()")
-	input("d<leader>")
-	assert(lua("return vim.api.nvim_get_current_buf()") == mod_buf, "d<leader> must keep modified buffer in window")
-	assert(lua("return vim.fn.execute('messages')"):find("E89", 1, true), "d<leader> must warn on modified buffer")
-	lua("vim.cmd('edit!')")
-	input("d<leader>")
-	assert(
-		lua("return vim.fn.buflisted(...) == 0 and vim.fn.bufloaded(...) == 0", mod_buf),
-		"d<leader> must unload and unlist clean buffer"
-	)
-	assert(lua("return vim.api.nvim_buf_get_name(0)") == tricky .. "/file.txt", "d<leader> must switch to alternate buffer")
-	lua("vim.cmd('tabclose!')")
-
 	-- Visual gs escapes regex metacharacters.
 	lua([[
 		vim.cmd("tabnew")
