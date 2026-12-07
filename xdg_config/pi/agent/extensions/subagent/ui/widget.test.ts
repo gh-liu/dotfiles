@@ -38,38 +38,22 @@ test("widget settings default to on and report invalid values", () => {
 test("tracks only top-level runs and keeps finished runs until the batch is cleared", () => {
   const store = new SubagentWidgetStore();
   expect(store.start(start("nested", "oracle", "parent"), "/repo", 1000)).toBe(false);
-  expect(store.start(start("nested-exp", "explorer", "parent"), "/repo", 1000)).toBe(false);
   expect(store.start(start("other", "read"), "/repo", 1000)).toBe(false);
   store.start(start("err"), "/repo", 1000);
   store.start(start("cancelled"), "/repo", 1000);
   store.start(start("last", "oracle"), "/repo", 1000);
-  store.start(start("scan", "explorer"), "/repo", 1000);
   store.end(end("err", { details: {}, content: [{ type: "text", text: "Blocked\nMore info" }] }, true), 1500);
   store.end(end("cancelled", { details: details({ status: "cancelled", durationMs: 300 }) }, true), 1600);
   expect(store.runs).toMatchObject([
     { title: "Review err", status: "error", error: "Blocked", durationMs: 500, readOnly: true },
     { title: "Review cancelled", status: "cancelled", durationMs: 300 },
     { title: "Inspect race", status: "running", readOnly: false },
-    { toolName: "explorer", title: "Inspect race", status: "running", readOnly: false },
   ]);
   expect(store.update(update("err", details()))).toBe(false);
   store.end({ ...end("last"), toolName: "oracle" });
-  store.end({ ...end("scan"), toolName: "explorer" });
-  expect(store.runs.map(({ status }) => status)).toEqual(["error", "cancelled", "ok", "ok"]);
+  expect(store.runs.map(({ status }) => status)).toEqual(["error", "cancelled", "ok"]);
   store.clear();
   expect(store.runs).toEqual([]);
-});
-
-test("blank explorer or oracle task keeps title empty instead of using a fallback label", () => {
-  const store = new SubagentWidgetStore();
-  store.start({ ...start("blank-exp", "explorer"), args: { task: "   \n  " } }, "/repo", 1000);
-  store.start({ ...start("blank-ora", "oracle"), args: { task: "" } }, "/repo", 1000);
-  expect(store.runs).toMatchObject([
-    { toolName: "explorer", title: "" },
-    { toolName: "oracle", title: "" },
-  ]);
-  expect(renderWidgetRow(store.runs[0]!, 80, theme, 1000)).toContain("● explorer · ");
-  expect(renderWidgetRow(store.runs[0]!, 80, theme, 1000)).not.toContain("Oracle consultation");
 });
 
 test("updates the start timestamp and read-only badge from telemetry", () => {

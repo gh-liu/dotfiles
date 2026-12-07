@@ -7,7 +7,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { initTheme, ModelRuntime, SessionManager, type ExtensionFactory, type ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { Container, stripTerminalSequences } from "@earendil-works/pi-tui";
 import { oracle, resolveOracleConfig } from "./tools/oracle.ts";
-import { explorer } from "./tools/explorer.ts";
 import { buildSubagentSpec } from "./tools/subagent.ts";
 import { createRenderCall, renderResult } from "./ui/renderer.ts";
 import { ARGS_TRUNCATED_SUFFIX } from "./core/bounds.ts";
@@ -755,7 +754,6 @@ test("oracle tool definition enforces prompt-only read-only wording, bounded des
   expect(oracle.description).toContain("prompt-enforced read-only");
   expect(oracle.description.replace(readme, "").length).toBeLessThanOrEqual(400);
   expect((oracle.parameters as any).properties).toHaveProperty("includeParentSession");
-  expect((explorer.parameters as any).properties).not.toHaveProperty("includeParentSession");
 });
 
 test("withholds parent session file and marks Blind badge when includeParentSession is false", async () => {

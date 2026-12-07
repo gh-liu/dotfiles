@@ -27,7 +27,7 @@ export function display(text: string): string {
 }
 
 export function summarizeTask(task: string): string {
-  const firstLine = task.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "";
+  const firstLine = task.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "Oracle consultation";
   return firstLine.length > 120 ? `${firstLine.slice(0, 117)}…` : firstLine;
 }
 

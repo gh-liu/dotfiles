@@ -17,7 +17,7 @@ import { renderCall, renderResult } from "../ui/renderer.ts";
 
 export const WRITE_TOOLS = ["read", "write", "edit", "bash", "codemode"];
 export const READ_ONLY_TOOLS = ["read", "grep", "find", "ls", "codemode"];
-export const EXCLUDED_TOOLS = ["subagent", "oracle", "explorer"];
+const EXCLUDED_TOOLS = ["subagent", "oracle"];
 
 const readmePath = fileURLToPath(new URL("../README.md", import.meta.url));
 
