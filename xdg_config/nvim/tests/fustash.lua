@@ -214,20 +214,41 @@ local ok, err = pcall(function()
 	git({ "reset", "--hard", "HEAD" })
 	lua("vim.cmd('silent! checktime')")
 
-	-- 6. czb prefills branch cmdline and czp shows untracked file patch.
+	-- 6. czp shows untracked file patch; czb pins the stash across reflog changes.
 	lua("vim.api.nvim_win_set_cursor(0, { 2, 0 })")
-	input("czb")
-	assert(lua("return vim.fn.getcmdline()") == "G stash branch  stash@{1}", "czb cmdline mismatch")
-	assert(lua("return vim.fn.getcmdpos()") == 16, "czb cursor must sit between `branch ` and ref")
-	input("<Esc>")
-
 	input("czp")
 	local patch_lines = table.concat(lua("return vim.api.nvim_buf_get_lines(0, 0, -1, false)"), "\n")
 	assert(
 		patch_lines:find("brand new untracked file", 1, true),
 		"czp on [+u] stash must include untracked file contents"
 	)
-	lua("vim.cmd('bwipeout!'); vim.cmd('copen')")
+	lua("vim.cmd('bwipeout!'); vim.cmd('copen'); vim.api.nvim_win_set_cursor(0, { 2, 0 })")
+	lua("vim.cmd('messages clear')")
+	input("czb")
+	write_lines("app.txt", { "line1", "line2-while-typing", "line3" })
+	git({ "stash", "push", "-m", "while-typing" })
+	assert(git({ "rev-parse", "stash@{1}" }) == stash_top_sha, "External push must shift the selected stash")
+	local stashes_after_push = git({ "stash", "list", "--format=%H" })
+	assert(
+		lua("return vim.fn.getcmdline()") == "G stash branch  " .. stash_untracked_sha,
+		"czb must pin the selected SHA"
+	)
+	assert(lua("return vim.fn.getcmdpos()") == 16, "czb cursor must sit between `branch ` and SHA")
+	input("from-stash<CR>")
+	assert(git({ "branch", "--show-current" }) == "from-stash", "czb must create and switch to the named branch")
+	assert(vim.fn.readfile(work .. "/app.txt")[2] == "line2-untracked", "Branch must apply the selected stash")
+	assert(
+		vim.fn.filereadable(work .. "/extra_untracked.txt") == 1,
+		"Branch must restore the selected stash's untracked file"
+	)
+	assert(git({ "stash", "list", "--format=%H" }) == stashes_after_push, "Branch by SHA must not drop any stash")
+	assert(lua("return vim.fn.execute('messages')"):find("will not be dropped automatically", 1, true))
+
+	git({ "reset", "--hard", "HEAD" })
+	assert(vim.fn.delete(work .. "/extra_untracked.txt") == 0)
+	git({ "switch", "main" })
+	git({ "stash", "drop", "stash@{0}" })
+	lua("vim.cmd('silent! checktime'); vim.cmd('GStashList')")
 
 	-- 7. :Cfilter preserves user_data.fustash so czd still drops the targeted stash and prints recovery SHA.
 	lua("vim.cmd('messages clear'); vim.cmd('Cfilter /with-untracked/')")

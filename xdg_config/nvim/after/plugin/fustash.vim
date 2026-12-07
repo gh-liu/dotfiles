@@ -1,7 +1,7 @@
 " fustash.vim - Unified Quickfix stash workflow for vim-fugitive
 " Commands: :GStashList / :LGStashList
 " Fugitive status: czl (list), czm (push -m)
-" Stash qf/loclist: cza/czA (apply), czo/czO (pop), czd (drop), czb (branch), czp (patch), czr (refresh)
+" Stash qf/loclist: cza/czA (apply), czo/czO (pop), czd (drop), czb (branch by SHA), czp (patch), czr (refresh)
 
 if exists('g:loaded_fustash') || !exists('*FugitiveGitDir')
   finish
@@ -243,7 +243,8 @@ endfunction
 function! s:PrefillBranch() abort
   let [_, meta] = s:VerifiedStash()
   if !empty(meta)
-    call feedkeys(':' . s:GitCmdPrefix(meta.dir) . 'stash branch  ' . meta.ref . repeat("\<Left>", len(meta.ref) + 1), 'n')
+    call s:Echo('Branching by SHA: the stash will not be dropped automatically', '')
+    call feedkeys(':' . s:GitCmdPrefix(meta.dir) . 'stash branch  ' . meta.sha . repeat("\<Left>", len(meta.sha) + 1), 'n')
   endif
 endfunction
 
