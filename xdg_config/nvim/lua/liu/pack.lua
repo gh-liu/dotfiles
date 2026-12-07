@@ -519,13 +519,16 @@ picker_map("O", "lsp_symbols", { layout = "left" })
 --====== cmp (blink.cmp) {{{
 vim.pack.add({
 	"https://github.com/rafamadriz/friendly-snippets",
-	{ src = "https://github.com/saghen/blink.cmp", version = vim.version.range("1.*") },
+	"https://github.com/saghen/blink.lib",
+	-- v2 is on main until the first v2 release is tagged.
+	{ src = "https://github.com/saghen/blink.cmp", version = "main" },
 }, { load = function() end })
 api.nvim_create_autocmd("InsertEnter", {
 	group = augroup("blink_cmp"),
 	once = true,
 	callback = function()
 		vim.cmd.packadd("friendly-snippets")
+		vim.cmd.packadd("blink.lib")
 		vim.cmd.packadd("blink.cmp")
 		local float_opts = {
 			border = vim.o.winborder,
@@ -605,8 +608,9 @@ api.nvim_create_autocmd("InsertEnter", {
 					},
 				},
 			},
-			cmdline = { enabled = false, sources = { "cmdline", "buffer" } },
-			term = { enabled = false, sources = { "buffer" } },
+			cmdline = { enabled = false },
+			term = { enabled = false },
+			-- Build the Rust matcher manually after install/update with require("blink.cmp").build():pwait().
 			fuzzy = { implementation = "prefer_rust_with_warning" },
 		})
 	end,
