@@ -53,21 +53,25 @@ def probe(binary, folder, index, node):
         "route": {"default_domain_resolver": "system"},
         "outbounds": [node],
     }
+    payload = json.dumps(config)
     path = folder / f"probe-{index}.json"
-    path.write_text(json.dumps(config))
+    path.write_text(payload)
     try:
         result = subprocess.run(
             [binary, "tools", "fetch", "-c", str(path), "-o", node["tag"], TRACE_URL],
             capture_output=True, text=True, timeout=12, check=True,
         )
-        fields = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
-        ipaddress.ip_address(fields["ip"])
-        country = fields["loc"]
-        return country if re.fullmatch(r"[A-Z]{2}", country) else None
-    except (ValueError, KeyError, subprocess.SubprocessError):
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
         return None
     finally:
-        path.unlink()
+        path.unlink(missing_ok=True)
+    fields = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+    try:
+        ipaddress.ip_address(fields["ip"])
+        country = fields["loc"]
+    except (KeyError, ValueError):
+        return None
+    return country if re.fullmatch(r"[A-Z]{2}", country) else None
 
 
 def main(binary, source):
@@ -78,7 +82,11 @@ def main(binary, source):
     candidates = []
     tags = {"direct", "block"}
     for node in config["outbounds"]:
-        tag = node.get("tag", "")
+        if not isinstance(node, dict):
+            raise ValueError("each outbound entry must be a JSON object")
+        tag = node.get("tag")
+        if not isinstance(tag, str):
+            raise ValueError("each outbound entry must include a string tag")
         if not node.get("server") or not node.get("server_port") or node.get("type") in {"hysteria2", "tuic"} or STATUS.search(tag):
             continue
         country = expected_country(tag)
