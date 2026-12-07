@@ -16,7 +16,6 @@ Identify who will read the text and what they need to do afterward. When revisin
 - **Making a decision.** State what needs deciding and the recommended option first (or summarize options neutrally when no recommendation is requested), followed by constraints, evidence, trade-offs, and unverified conditions that would flip the choice.
 - **Following a procedure.** Put preconditions first and real risks before their step. Order steps for execution, keep commands copyable, and include verification, rollback or recovery for state-changing steps, and failure investigation points.
 - **Taking over work.** Lead with current status and impact scope, then completed work, verification results (flagging any results made stale by later edits), remaining tasks, blockers, and durable on-disk artifacts with their persistence state separately from session-only findings.
-
 - **Documenting a component contract.** Record external interfaces, invariants, side effects, error boundaries, and verification commands anchored to exact `file:symbol` references; omit internal loops, variable names, and private helpers. When checking docs against live code, report only concrete divergences rather than summarizing what still matches.
 
 ## Keep claims clear and verifiable

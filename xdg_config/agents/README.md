@@ -97,20 +97,20 @@ Skills 通过 [`skillsu`](../bin/skillsu) 安装，用法为 `skillsu [agent]`�
 
 ## 4. 自建 Skills 与维护习惯
 
-自建 Skills（L2）按 `理解 → 决策 → 实现 → 验证 → 交付` 覆盖通用工程策略：
+自建 Skills（L2）按 **纵 4 环（工程主循环）+ 横 2 轴（贯穿支撑）** 组织，编码环节保持克制，重投入放在左端（理解/诊断/建模/设计）、右端（审查/验证）与横轴（工具/表达）：
 
-- **理解**：`problem-modeling`（界定模糊问题）、`code-reading`（追踪并按合适层级讲清代码行为与 diff）、`failure-diagnosis`（定位异常根因）
-- **决策**：`design-options`（推导硬约束与权衡方案）、`architecture-decision`（ADR 查阅、生命周期治理与记录规程）
-- **实现**：`code-writing`（模块分解、结构重构与接口边界设计）
-- **验证**：`code-review`（审阅改动正确性、必要性与测试缺口）、`behavior-testing`（真实入口测试与不变量验证）、`verifier-building`（为候选探索和验收构建可重复的判定机制）、`ablation-study`（单因素对照实验）
-- **交付**：`problem-stating`（独立于实现陈述问题与解空间约束）、`visual-explanation`（图表、diff 与界面展示）、`technical-writing`（结构化技术写作与清晰表达）、`git-commit`（原子提交与本地历史整理）
+- **理解与诊断（逆向/存量）**：`code-reading`（追踪并按合适层级讲清代码行为与 diff）、`failure-diagnosis`（定位未知故障与回归根因）、`performance-profiling`（基于可复现测量定位瓶颈与验证优化收益）
+- **问题建模与设计（正向定义）**：`problem-modeling`（界定模糊问题与边界）、`problem-stating`（独立于实现陈述问题与正确性条件）、`design-options`（推导硬约束与权衡方案）、`architecture-decision`（ADR 查阅、生命周期治理与记录规程）
+- **编码**：`code-writing`（模块分解、结构重构与接口边界设计）
+- **审查与验证**：`code-review`（审阅代码、配置、设计与计划的正确性、必要性与测试缺口）、`behavior-testing`（真实入口测试与不变量验证）、`verifier-building`（为候选探索和验收构建可重复的判定机制）、`ablation-study`（单因素对照实验）
+- **工具使用**：`git-commit`（原子提交与本地历史整理）、`gemini-decisions`（Gemini Decision 1 请求设计与概率解读）；第三方工具见上方 `skillsu` 清单
+- **人类交互与记忆沉淀**：`technical-writing`（面向决策、操作、交接与组件契约的技术写作）、`visual-explanation`（基于证据的最小图表、表格与 diff 展示）
 
-上述 Skills 同时在 frontmatter 中以 `metadata.kind` 标注治理属性（`strategy` 纯道 / `tactic` 纯术 / `practice` 闭环共生），分类红线见 [skills/README.md](skills/README.md)。
+上述 4+2 分类作为仓库全局盘点地图，单一真源维护在本节，不在各 `SKILL.md` frontmatter 中重复加分类标签。各 Skill 仅在 frontmatter 中以 `metadata.kind` 标注编写边界（`strategy` 纯道 / `tactic` 纯术 / `practice` 闭环共生），编写与治理细则见 [skills/README.md](skills/README.md)。
 
 各 Harness 的任务入口模板（如 Pi 的 Prompts，见 [pi/README.md](../pi/README.md#prompts)）独立维护，不与具体 Skill 绑定。
 
 ### 使用习惯
 
-- **定期回收与瘦身**：
-  - 同类任务中反复纠正的判断或步骤 → 按第 2 节判断是否沉淀为 Skill；需要随任务入口显式声明的读写护栏 → 放在 Prompt。
-  - 长期不再触发的 Skill 或 Prompt → 及时清理，保持路由清晰。
+- **问题驱动演进**：同类任务中反复纠正的判断或真实暴露的盲区 → 按第 2 节沉淀为 Skill 或补充反例；需要随任务入口显式声明的读写护栏 → 放在 Prompt；不为填满分类表预先造 Skill。
+- **定期回收与瘦身**：长期不再触发或增量（delta）已被 L0/其他 Skill 吸收的 Skill 或 Prompt → 及时合并或清理，保持路由清晰。
