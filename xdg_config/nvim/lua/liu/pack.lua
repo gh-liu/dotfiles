@@ -29,6 +29,37 @@ local ts_available
 local ts_installed
 local ts_installing = {}
 
+local function compute_ts_caps(lang)
+	return {
+		highlight = true,
+		fold = vim.treesitter.query.get(lang, "folds") ~= nil,
+		indent = vim.treesitter.query.get(lang, "indents") ~= nil,
+	}
+end
+
+local function attach_ts(buf, caps)
+	if not api.nvim_buf_is_valid(buf) then
+		return
+	end
+	if caps.highlight then
+		local ok, err = pcall(vim.treesitter.start, buf)
+		if not ok then
+			api.nvim_echo({ { err } }, true, { err = true })
+		end
+	end
+	if caps.fold then
+		for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+			if not vim.wo[win].diff then
+				vim.wo[win][0].foldmethod = "expr"
+				vim.wo[win][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+			end
+		end
+	end
+	if caps.indent then
+		vim.bo[buf].indentexpr = "v:lua.require('nvim-treesitter').indentexpr()"
+	end
+end
+
 api.nvim_create_autocmd("FileType", {
 	group = aug_treesitter,
 	callback = function(event)
@@ -55,38 +86,39 @@ api.nvim_create_autocmd("FileType", {
 				end
 			end
 			if not ts_installed[lang] then
-				if not ts_installing[lang] then
-					require("nvim-treesitter").install(lang, {})
-					ts_installing[lang] = true
-					ts_installed = nil
+				local pending = ts_installing[lang]
+				if pending then
+					pending[event.buf] = filetype
+					return
+				end
+				pending = { [event.buf] = filetype }
+				ts_installing[lang] = pending
+				local task = require("nvim-treesitter").install(lang, {})
+				if task and task.await then
+					task:await(function(err)
+						vim.schedule(function()
+							ts_installing[lang] = nil
+							ts_installed = nil
+							if err then
+								return
+							end
+							local installed_caps = compute_ts_caps(lang)
+							for buf, ft in pairs(pending) do
+								ts_cache_fts[ft] = installed_caps
+								if api.nvim_buf_is_valid(buf) and vim.bo[buf].filetype == ft then
+									attach_ts(buf, installed_caps)
+								end
+							end
+						end)
+					end)
 				end
 				return
 			end
-			caps = {
-				highlight = true,
-				fold = vim.treesitter.query.get(lang, "folds") ~= nil,
-				indent = vim.treesitter.query.get(lang, "indents") ~= nil,
-			}
+			caps = compute_ts_caps(lang)
 			ts_cache_fts[filetype] = caps
 		end
 
-		if caps.highlight then
-			local ok, err = pcall(vim.treesitter.start, event.buf)
-			if not ok then
-				api.nvim_echo({ { err } }, true, { err = true })
-			end
-		end
-		if caps.fold then
-			for _, win in ipairs(vim.fn.win_findbuf(event.buf)) do
-				if not vim.wo[win].diff then
-					vim.wo[win][0].foldmethod = "expr"
-					vim.wo[win][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
-				end
-			end
-		end
-		if caps.indent then
-			vim.bo[event.buf].indentexpr = "v:lua.require('nvim-treesitter').indentexpr()"
-		end
+		attach_ts(event.buf, caps)
 	end,
 })
 -- }}}
@@ -118,6 +150,7 @@ package.preload["nvim-web-devicons"] = function()
 	return package.loaded["nvim-web-devicons"]
 end
 
+-- Project-local .nvim.lua may configure vim.g.minihipatterns_highlighters.
 require("mini.hipatterns").setup({})
 require("mini.pairs").setup({
 	modes = { insert = true, command = true, terminal = false },
@@ -212,11 +245,14 @@ require("mini.diff").setup({
 do
 	local mini_keymap = require("mini.keymap")
 	mini_keymap.map_combo({ "i", "x", "s" }, "jk", "<BS><BS><Esc>")
-	mini_keymap.map_multistep({ "i" }, "<Tab>", { "pmenu_next" })
-	mini_keymap.map_multistep({ "i" }, "<S-Tab>", { "pmenu_prev" })
+	-- Unified <Tab>/<S-Tab> multistep (blink.cmp -> vim.snippet -> built-in pmenu);
+	-- blink.cmp's own <Tab>/<S-Tab> mappings are disabled below.
+	mini_keymap.map_multistep({ "i", "s" }, "<Tab>", { "blink_next", "vimsnippet_next", "pmenu_next" })
+	mini_keymap.map_multistep({ "i", "s" }, "<S-Tab>", { "blink_prev", "vimsnippet_prev", "pmenu_prev" })
 end
 
--- mini.files & mini.bufremove (extensions in after/plugin/mini_files.lua & mini_files_bookmarks.lua)
+-- mini.files (extensions in after/plugin/mini_files.lua & mini_files_bookmarks.lua;
+-- mini.bufremove is loaded on demand inside after/plugin/mini_files.lua)
 require("mini.files").setup({
 	mappings = {
 		go_in = "<c-l>",
@@ -228,7 +264,6 @@ require("mini.files").setup({
 	},
 	options = { use_as_default_explorer = false },
 })
-require("mini.bufremove").setup({})
 -- }}}
 
 --====== git (vim-fugitive) {{{
@@ -504,8 +539,9 @@ api.nvim_create_autocmd("InsertEnter", {
 				["<C-e>"] = { "hide", "fallback" },
 				["<C-y>"] = { "accept", "fallback" },
 				["<CR>"] = { "select_and_accept", "fallback" },
-				["<Tab>"] = { "select_next", "snippet_forward", "fallback" },
-				["<S-Tab>"] = { "select_prev", "snippet_backward", "fallback" },
+				-- Owned by mini.keymap multistep above (blink -> vim.snippet -> pmenu).
+				["<Tab>"] = false,
+				["<S-Tab>"] = false,
 				["<C-p>"] = { "select_prev", "fallback" },
 				["<C-n>"] = { "select_next", "fallback" },
 				["<C-l>"] = { "snippet_forward", "fallback" },
@@ -579,31 +615,49 @@ api.nvim_create_autocmd("InsertEnter", {
 
 --====== lint & format {{{
 -- nvim-lint {{{
-vim.pack.add({ "https://github.com/mfussenegger/nvim-lint" })
+vim.pack.add({ "https://github.com/mfussenegger/nvim-lint" }, { load = function() end })
 local linters_by_ft = {
 	go = { "golangcilint" },
 	javascript = { "oxlint" },
 	typescript = { "oxlint" },
 }
-api.nvim_create_autocmd({ "BufReadPost", "BufWritePost" }, {
-	group = augroup("lint"),
-	callback = function(ev)
-		local buf = ev.buf
+do
+	local aug_lint = augroup("lint")
+	local lint_loaded = false
+	local function run_lint(buf)
 		if
-			vim.bo[buf].buftype ~= ""
+			not api.nvim_buf_is_valid(buf)
+			or vim.bo[buf].buftype ~= ""
 			or vim.b[buf].fugitive_type
 			or vim.startswith(api.nvim_buf_get_name(buf), "fugitive://")
 			or not linters_by_ft[vim.bo[buf].filetype]
 		then
 			return
 		end
-		local lint = require("lint")
-		lint.linters_by_ft = linters_by_ft
+		if not lint_loaded then
+			lint_loaded = true
+			vim.cmd.packadd("nvim-lint")
+			require("lint").linters_by_ft = linters_by_ft
+		end
 		api.nvim_buf_call(buf, function()
-			lint.try_lint()
+			require("lint").try_lint()
 		end)
-	end,
-})
+	end
+	api.nvim_create_autocmd("FileType", {
+		group = aug_lint,
+		pattern = vim.tbl_keys(linters_by_ft),
+		callback = function(ev)
+			run_lint(ev.buf)
+			api.nvim_create_autocmd("BufWritePost", {
+				group = augroup("lint_buf_" .. ev.buf),
+				buf = ev.buf,
+				callback = function(wev)
+					run_lint(wev.buf)
+				end,
+			})
+		end,
+	})
+end
 -- }}}
 
 -- conform.nvim {{{
@@ -652,6 +706,7 @@ end)
 -- }}}
 
 --====== textobj, operator & motion {{{
+-- Provides textobjects.scm queries for mini.ai / mini.surround.
 vim.pack.add({ "https://github.com/gh-liu/nvim-treesitter-textobjects" })
 
 -- dial.nvim {{{

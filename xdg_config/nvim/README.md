@@ -76,7 +76,7 @@ nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/mini-files-bookmarks.lu
 ## 目录结构
 
 - **`init.lua`、`lua/liu/config/`**：基础选项、快捷键、autocmd、状态栏等核心配置。
-- **`lua/liu/pack.lua`、`nvim-pack-lock.json`、`patches/`**：第三方插件声明、配置、版本锁与本地补丁。
+- **`lua/liu/pack.lua`、`nvim-pack-lock.json`、`patches/`**：第三方插件声明、标准配置、版本锁与本地补丁（深度工作流扩展放到 `after/plugin/`，避免把复杂自定义逻辑堆进 `pack.lua`）。
 - **`lua/liu/lsp/`、`after/lsp/*.lua`**：LSP 通用事件/工具，以及按 server 拆分的声明式配置（由 Neovim 原生 `runtimepath` 合并）。
 - **`lua/liu/dap/`、`after/dap/*.lua`**：DAP 核心 UI/命令（懒加载），以及按 adapter 拆分的配置（由 `lua/liu/dap/init.lua` 经 `nvim_get_runtime_file("dap/*.lua", true)` 加载）。
 - **`after/ftplugin/<ft>.lua`**：只放轻量、buffer-local 的 filetype 配置——局部选项（`vim.bo`/`vim.wo`）、窗口样式、简单局部 keymap（无复杂跨窗口逻辑或持久状态）。

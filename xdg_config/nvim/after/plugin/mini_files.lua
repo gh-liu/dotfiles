@@ -116,7 +116,10 @@ api.nvim_create_autocmd("User", {
 		local target = args.data.from
 		for _, buf in ipairs(api.nvim_list_bufs()) do
 			if api.nvim_buf_is_valid(buf) and api.nvim_buf_get_name(buf) == target then
-				require("mini.bufremove").delete(buf, false)
+				local ok, bufremove = pcall(require, "mini.bufremove")
+				if ok then
+					bufremove.delete(buf, false)
+				end
 				break
 			end
 		end
