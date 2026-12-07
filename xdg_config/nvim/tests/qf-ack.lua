@@ -1,8 +1,7 @@
--- nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/quickfix-maps.lua
+-- nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/qf-ack.lua
 local api, fn = vim.api, vim.fn
 local root = vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))
-vim.opt.runtimepath:append(root .. "/after")
-vim.cmd.filetype("plugin on")
+vim.cmd.source(root .. "/after/plugin/qf_ack.lua")
 
 local path = fn.tempname()
 local function run_mapping(lhs)
