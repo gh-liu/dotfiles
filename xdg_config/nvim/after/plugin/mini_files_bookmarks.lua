@@ -1,4 +1,10 @@
--- Per-project persistent uppercase bookmarks (A-Z) and dynamic bookmarks (~, C, w, r) for mini.files.
+-- Per-cwd persistent uppercase bookmarks (A-Z, excluding preset C) and dynamic bookmarks (~, C, w, r) for mini.files.
+-- - Scoped by the cwd when opening (<leader>E / <leader>e), without inferring Git root.
+-- - Stored at stdpath("state")/mini-files-bookmarks/<sha256(cwd)>.json; restored on open
+--   (skipping missing dirs) and saved atomically on close.
+-- - Multi-tab close merges per-session deltas (last-close-wins on same key, no cross-process lock).
+--   Unsaved if Neovim exits before closing explorer; corrupt JSON warns and disables save for the session.
+-- - Regression test: tests/mini-files-bookmarks.lua
 local augroup = vim.api.nvim_create_augroup("liu.mini.files.bookmarks", { clear = true })
 
 local bookmark_sessions = {}

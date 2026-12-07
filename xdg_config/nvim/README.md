@@ -10,13 +10,13 @@ Requires Nvim `v0.13.0`
 4. 文件很少单独出现(A file seldom comes alone): grep跨文件搜索 + qf调整修改
 5. 协同工作(Let's work together): 善用`!cmd`或`%!filter`、管道等与外部工具配置
 6. 文本是有结构的(Text is structured): 正则pattern、`matchit`、`treesitter`...
-7. 快速更新(Sharpen the saw): 定义审视工作流，优化重复操作
+7. 快速更新(Sharpen the saw): 定期审视工作流，优化重复操作
 
 核心思想：发现低效 → 找到更好的方式 → 养成习惯，循环迭代
 
 1. 发现效率低的地方: 找到浪费时间的点
 2. 寻找更高效率的方法：在线帮助文档、搜索引擎
-3. 将第2中寻找到的方法变成习惯：不断提高
+3. 将第 2 步寻找到的方法变成习惯：不断提高
 
 ### links
 
@@ -32,35 +32,6 @@ Requires Nvim `v0.13.0`
 
 本质：显式优于隐式，可发现优于隐藏。
 
-### Mermaid 预览与图片链接
-
-- **本地浮窗预览（`:MermaidPreview`）**：将光标放到任意 Mermaid 围栏代码块内执行 `:MermaidPreview`，异步调用本地 `selkie` 渲染 PNG 并通过 Neovim 内置 `vim.ui.img`（Kitty Graphics Protocol）在居中浮窗中展示；按 `q`、`<Esc>` 或离开浮窗时自动清理图片，相同内容与主题的结果会在当前会话中缓存。
-- **浏览器链接兜底**：Markdown 中的 Mermaid 围栏代码块会在开头的 `mermaid` 文本上设置 URL extmark，显示为下划线；编辑后自动更新，删除代码块时清理。
-- 使用 decoration provider 的 `on_win` 驱动更新，以 buffer 的 `changedtick` 缓存结果；没有编辑事件监听，未显示的 buffer 在下次显示时更新。保留持久化 extmark，使内置 `gx` 能在重绘之外查询 URL。
-- 支持反引号和波浪线围栏，忽略其他代码块内嵌套的示例；目前不处理 blockquote（`>`）中的围栏。
-- 在支持 OSC 8 的终端中使用终端的超链接点击手势打开图片，也可把光标放到 `mermaid` 上按 `gx`，由默认浏览器打开 SVG（通过 `mermaid.ink` 按需生成，打开链接时才会发送内容）。
-
-回归测试（在 Neovim 配置目录运行）：
-
-```sh
-nvim --headless -u NONE -i NONE -l tests/mermaid.lua
-```
-
-### mini.files bookmarks
-
-- `<leader>E` 从 cwd 打开，`<leader>e` 从当前文件附近打开；两者的持久化书签均按打开时的 cwd 隔离，不推断 Git root。
-- `mA` 设置当前聚焦目录的书签，`` `A `` 跳转；仅持久化 `A-Z`，排除预设的 `C`（Neovim 配置目录）。
-- 打开时恢复，关闭 explorer 时保存到 `stdpath("state")/mini-files-bookmarks/<cwd 的 SHA256>.json`；保存后可跨 Neovim 重启恢复。
-- 多标签页关闭时仅合并本次新增或修改的书签，不用旧快照覆盖其他 explorer 的修改；同一书签被双方修改时，以后关闭者的修改为准。原子写入不提供多个 Neovim 进程同时写入时的锁保护。
-- 设置后需先关闭 explorer 才会落盘；直接退出 Neovim、崩溃或强制终止前未关闭的新增书签不会保存。
-- 已不存在的目录在恢复时跳过；损坏的 JSON 会提示警告，并禁用本次 explorer 的保存，避免覆盖原文件。
-
-回归测试（在仓库根目录运行，需要已安装 mini.nvim）：
-
-```sh
-nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/mini-files-bookmarks.lua
-```
-
 ## vimscript or lua
 
 总方针：
@@ -73,7 +44,7 @@ nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/mini-files-bookmarks.lu
 - 扩展 Lua 插件（如 `mini.files`）或编写独立模块/回调/闭包（LSP attach 等）：用 Lua
 - 纯声明、短且稳定、无需复用（`:set`/`:hi`/简单 `:autocmd`）：用 `Vimscript`/`vim.cmd`
 
-## 目录结构
+## Directory Structure
 
 - **`init.lua`、`lua/liu/config/`**：基础选项、快捷键、autocmd、状态栏等核心配置。
 - **`lua/liu/pack.lua`、`nvim-pack-lock.json`、`patches/`**：第三方插件声明、标准配置、版本锁与本地补丁（深度工作流扩展放到 `after/plugin/`，避免把复杂自定义逻辑堆进 `pack.lua`）。
@@ -110,50 +81,44 @@ nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/mini-files-bookmarks.lu
 
 ## How I Use Diff
 
-> mini.diff 对比 working vs index，`[h` `]h` 移动，`gh` 推到 index，`gH` 以 index 为准（即丢弃）；不用 overlay 
-> `:h diff-mode` 内建的 diff 能力: diffthis,diffoff; diffget,diffput; diffsplit, diffupdate, diffpatch 
+> mini.diff 对比 working vs index，`[h` `]h` 移动，`gh` 推到 index，`gH` 以 index 为准（即丢弃）；不用 overlay
+> `:h diff-mode` 内建的 diff 能力: diffthis,diffoff; diffget,diffput; diffsplit, diffupdate, diffpatch
 > vim-fugitive 使用 vim diff 的能力，比较git任意Blob对象（即文件）
-
-diffe.vim 日常工作流
-refuge.vim git review
 
 TODO: diffopt, diffanchors(Mark,Pattern,Visual,line)
 
 ### 高亮
 
-- `DiffAdd` `DiffChange` `DiffDelete` `DiffText` 用 `bg`，表示整块 diff 区域或行内变更块
-- `Added` `Removed` `Changed` 用 `fg`，表示增删改语义色，适合 signs、treesitter、文本标签等不该整块铺底色的场景
-- mini.diff Gutter ( MiniDiffSignAdd MiniDiffSignChange MiniDiffSignDelete )
-- treesitter ( @diff.plus @diff.minus @diff.delta )
+- `DiffAdd` `DiffChange` `DiffDelete` `DiffText` 用 `bg`，表示整块 diff 区域或行内变更块（treesitter `@diff.plus` / `@diff.minus` / `@diff.delta` 亦 link 到 `DiffAdd` / `DiffDeleteLine` / `DiffChange`）
+- `Added` `Removed` `Changed` 用 `fg`，表示增删改语义色，适合 signs、文本标签等不该整块铺底色的场景（mini.diff Gutter：`MiniDiffSignAdd` / `MiniDiffSignChange` / `MiniDiffSignDelete`）
 
-## view, session
+## session
 
 > `:h views-sessions`：
 > View = 窗口快照（`'viewoptions'`）
 > Session = 工作区快照（`'sessionoptions'`），Session 内含每窗口的 View
 
-- **View（仅折叠）**：`mkview 9` / `loadview 9` 专用编号，`viewoptions=folds` 只存折叠；`BufWinLeave` 保存，`BufWinEnter` 用 `timer_start(0, …)` 延迟恢复
-- **Session（vim-obsession）**：`sessionoptions -=buffers +=globals`；`:Obsess` 续写，`VimEnter` 空启动时自动 source 
+- **Session（vim-obsession）**：`sessionoptions -=buffers,folds +=globals`；`:Obsess` 续写，`VimEnter` 空启动时自动 source
 
 ## change
 
 > operator + motion
 
-y 复制(yank)
-p 粘贴(paste)
-d 删除(delete)
-c 修改(change) Normal->Insert
-r 替换(replace) Normal->Replace
-gu/gU 大小写替换(upper)
-gq/gw 格式化
-<</>> 缩进
-!外部命令过滤
+- `y` 复制(yank)
+- `p` 粘贴(paste)
+- `d` 删除(delete)
+- `c` 修改(change) Normal->Insert
+- `r` 替换(replace) Normal->Replace
+- `gu`/`gU` 大小写替换(upper)
+- `gq`/`gw` 格式化
+- `<<`/`>>` 缩进
+- `!` 外部命令过滤
 
-可以使用"寄存器，读取/写入寄存器
+可以使用 `"` 寄存器，读取/写入寄存器
 
-:substitute 替换
-:sort 排序
-:uniq 去重
+- `:substitute` 替换
+- `:sort` 排序
+- `:uniq` 去重
 
 ### gq, gw, =
 
@@ -165,10 +130,10 @@ gq/gw 格式化
 
 ## pattern, search
 
-- \c 忽略大小写
-- \C 区分大小写
-- \zs 设置匹配开始位置
-- \ze 设置匹配结束位置
+- `\c` 忽略大小写
+- `\C` 区分大小写
+- `\zs` 设置匹配开始位置
+- `\ze` 设置匹配结束位置
 - `\<` 单词开头
 - `\>` 单词结尾
 
@@ -179,9 +144,9 @@ gq/gw 格式化
 abbreviation: insert/command mode 里的轻量自动化机制；适合少量、高频、局部、能用`Vim 动作表达`的展开。
 
 - 纠正输入习惯
-- 可以放 Vim 特殊按键，比如 <CR>、<Tab>、<Left>、<Esc>、<C-o> 等；最好设计成带触发符号的短语，比如后缀带@
+- 可以放 Vim 特殊按键，比如 `<CR>`、`<Tab>`、`<Left>`、`<Esc>`、`<C-o>` 等；最好设计成带触发符号的短语，比如后缀带 `@`
 - 可以调用 Vim 的编辑能力，比如在 insert mode 临时执行一个 normal mode 命令
-   * 不只是“文本替换”，变成输入上下文 + Vim motion + register + search + paste 的组合自动化
+  - 不只是“文本替换”，变成输入上下文 + Vim motion + register + search + paste 的组合自动化
 
 abbreviation 和 snippet 在能力上有重叠：
 
@@ -195,7 +160,7 @@ abbreviation 和 snippet 在能力上有重叠：
 
 ## undo, redo
 
- `:h undo-redo`、`:h undo-branches`、`:h persistent-undo`
+`:h undo-redo`、`:h undo-branches`、`:h persistent-undo`
 
 Vim 的 undo 不是一条线，而是一棵树：每次「先 undo、再做新改动」都会长出新分支，旧分支的内容不会丢，只是 `u` / `<C-r>` 这条主路径走不到。
 
@@ -210,7 +175,7 @@ fold：直线段超过 3 个节点，就把段首 2 个之外的全部折成一�
 ### workflow
 
 1. 线性回退（90% 场景）
-   - `u` / `<C-r>`：redo/undo 一步一步走主线
+   - `u` / `<C-r>`：undo/redo 一步一步走主线
    - `U`：撤销当前行的所有最近修改（本身也算一次 change，可被 `u` 撤销）
 
 2. 控制 undo 粒度
@@ -241,7 +206,7 @@ fold：直线段超过 3 个节点，就把段首 2 个之外的全部折成一�
 - `{}` 控制词形 / 拼写变体：展开多个候选形式，再套默认大小写变体
 
 1. 增强搜索、替换：
-   - `:S/box{,es}/` 
+   - `:S/box{,es}/`
    - `:S /box{,es}/ *.txt`：带文件参数时走 `:grep`，用于跨文件搜索，结果进 quickfix
    - `:%S/box{,es}/bag{,s}/g`：当前 buffer 内替换
 2. 缩写、自动纠错：本质上也是一种替换，区别在于`输入时自动触发`

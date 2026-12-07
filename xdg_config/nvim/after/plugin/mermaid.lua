@@ -1,6 +1,12 @@
--- Click the language label (OSC 8), or use gx, to open the rendered diagram.
--- Use :MermaidPreview to render the Mermaid block under the cursor into a
--- floating window via selkie and Neovim's built-in vim.ui.img API.
+-- Mermaid preview and browser-link fallback for Markdown fenced blocks.
+-- - :MermaidPreview renders the block under cursor via local `selkie` into a centered
+--   floating window using `vim.ui.img` (Kitty Graphics Protocol), cached per session by
+--   content+theme and cleaned up on q/<Esc>/leave.
+-- - Browser fallback: an `on_win` decoration provider (`changedtick`-cached) attaches
+--   persistent URL extmarks on the `mermaid` fence label for OSC 8 click or `gx`
+--   (rendered on demand via mermaid.ink).
+-- - Supports backtick and tilde fences, ignores nested examples, skips blockquote (`>`) fences.
+-- - Regression test: tests/mermaid.lua
 local api = vim.api
 local namespace = api.nvim_create_namespace("liu/mermaid")
 
