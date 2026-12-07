@@ -84,28 +84,6 @@ nnoremap ]<tab> <cmd>tabnext<cr>
 " path {{{
 " copy path[:line]
 nnoremap <silent> y<leader> <Cmd>let @+ = v:count > 0 ? expand('%:.') . ':' . line('.') : expand('%:.') <Bar> echo 'copy:' @+<CR>
-" change directory
-nnoremap <silent> cdc <Cmd>execute 'lcd ' . fnameescape(expand('%:p:h'))<CR>
-nnoremap cdu :lcd ..<CR>
-function! s:LcdGitRoot() abort
-  let start = expand('%:p:h')
-  if empty(start) || !isdirectory(start)
-    let start = getcwd()
-  endif
-  let search_path = escape(start, ' ,;') . ';'
-  let git = finddir('.git', search_path)
-  if empty(git)
-    let git = findfile('.git', search_path)
-  endif
-  if empty(git)
-    echohl WarningMsg | echomsg 'Not inside a Git repository' | echohl None
-    return
-  endif
-  let root = isdirectory(git) ? fnamemodify(git, ':p:h:h') : fnamemodify(git, ':p:h')
-  execute 'lcd ' . fnameescape(root)
-endfunction
-nnoremap <silent> cdr <Cmd>call <SID>LcdGitRoot()<CR>
-nnoremap cd- :lcd -<CR>
 " }}}
 " datetime {{{
 " print unix time at cursor as human-readable datetime. 1677604904 => '2023-02-28 09:21:45'

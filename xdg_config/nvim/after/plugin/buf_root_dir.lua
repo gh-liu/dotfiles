@@ -19,12 +19,28 @@ local function chdir_to_root(root)
 	vim.api.nvim_echo({ { "chdir to " .. root, "WarningMsg" } }, true, {})
 end
 
+vim.keymap.set("n", "cdc", function()
+	local dir = vim.fn.expand("%:p:h")
+	if dir ~= "" and vim.fn.isdirectory(dir) == 1 then
+		vim.cmd.lcd(dir)
+	end
+end, { desc = "lcd to current file directory" })
+vim.keymap.set("n", "cdu", "<Cmd>lcd ..<CR>", { desc = "lcd to parent directory" })
+vim.keymap.set("n", "cd-", "<Cmd>lcd -<CR>", { desc = "lcd to previous directory" })
+vim.keymap.set("n", "cdr", function()
+	local root = vim.fs.root(0, ".git")
+	if root then
+		vim.cmd.lcd(root)
+	else
+		vim.notify("Not inside a Git repository", vim.log.levels.WARN)
+	end
+end, { desc = "lcd to git root" })
 vim.keymap.set("n", "cD", function()
 	local root = buf_root_dir()
 	if root then
 		chdir_to_root(root)
 	end
-end, { desc = "Chdir tabpage to project root" })
+end, { desc = "tcd to project root" })
 
 vim.api.nvim_create_autocmd("VimEnter", {
 	group = vim.api.nvim_create_augroup("liu/auto_root", { clear = true }),

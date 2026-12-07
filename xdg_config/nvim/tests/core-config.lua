@@ -32,7 +32,7 @@ end
 local ok, err = pcall(function()
 	lua(
 		[[
-		local cfg_root = ...
+		local cfg_root, nvim_root = ...
 		vim.g.mapleader = " "
 		vim.g.maplocalleader = " "
 		vim.o.timeoutlen = 5000
@@ -52,8 +52,10 @@ local ok, err = pcall(function()
 		vim.cmd.source(cfg_root .. "/commands.vim")
 		dofile(cfg_root .. "/options.lua")
 		dofile(cfg_root .. "/autocmds.lua")
+		vim.cmd.source(nvim_root .. "/after/plugin/buf_root_dir.lua")
 	]],
-		cfg_root
+		cfg_root,
+		nvim_root
 	)
 
 	-- 1. options.lua invariants: modelineexpr off, shiftwidth=0, narrowed includeexpr, window-local InsertEnter/Leave.
