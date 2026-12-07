@@ -53,6 +53,8 @@ _skills_install() {
         # skills add jetbrains/go-modern-guidelines "${target[@]}" -s use-modern-go
 
         skills add max-sixty/worktrunk --skill worktrunk "${target[@]}" || return
+
+        # skills add gfargo/tui-design-skill --skill tui-design "${target[@]}" || return
 }
 
 if (($# > 1)); then
