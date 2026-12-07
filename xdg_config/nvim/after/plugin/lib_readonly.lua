@@ -11,7 +11,7 @@ local function matches_rule(bufname, rule)
 	return vim.startswith(bufname, rule.prefix) and (not rule.ext or vim.endswith(bufname, rule.ext))
 end
 
-local function apply_if_readonly(buf)
+local function apply_if_readonly(buf, rules)
 	if not api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then
 		return
 	end
@@ -19,7 +19,7 @@ local function apply_if_readonly(buf)
 	if bufname == "" then
 		return
 	end
-	for _, rule in ipairs(readonly_rules) do
+	for _, rule in ipairs(rules or readonly_rules) do
 		if matches_rule(bufname, rule) then
 			vim.bo[buf].readonly = true
 			vim.bo[buf].modifiable = false
@@ -38,7 +38,8 @@ local function register_rule(prefix, ext, trigger_buf)
 	local key = prefix .. "\0" .. (ext or "")
 	if not registered_keys[key] then
 		registered_keys[key] = true
-		readonly_rules[#readonly_rules + 1] = { prefix = prefix, ext = ext }
+		local rule = { prefix = prefix, ext = ext }
+		readonly_rules[#readonly_rules + 1] = rule
 		if not bufread_registered then
 			bufread_registered = true
 			api.nvim_create_autocmd("BufRead", {
@@ -47,6 +48,13 @@ local function register_rule(prefix, ext, trigger_buf)
 					apply_if_readonly(ev.buf)
 				end,
 			})
+		end
+		-- Files may already be loaded by the time a new rule is discovered.
+		local new_rules = { rule }
+		for _, buf in ipairs(api.nvim_list_bufs()) do
+			if buf ~= trigger_buf and api.nvim_buf_is_loaded(buf) then
+				apply_if_readonly(buf, new_rules)
+			end
 		end
 	end
 	apply_if_readonly(trigger_buf)
