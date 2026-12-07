@@ -13,13 +13,13 @@ Keep git history atomic, reviewable, and consistent with repository conventions 
 
 - Inspect `git status`, `git diff --cached`, `git diff`, and `git log --oneline <base>..HEAD` (or recent commits) before staging.
 - If pending edits fix, complete, or refine an unpushed local commit (review feedback, typo, or missing test), stop before creating a new commit and propose folding them with `git-absorb`, `--fixup`, or `--amend`; wait for confirmation before rewriting history.
-- Partition remaining changes by logical purpose before staging. Separate unrelated work—refactors, formatting/lint churn, config or dependency updates, docs, and independent fixes or features—into distinct commits rather than one catch-all commit.
-- Keep every commit buildable by pairing an API or contract change with required caller updates.
+- Split by logical purpose, not file type. Keep a behavior change with the caller updates, tests, and documentation needed to make that commit buildable and accurate. Split independent edits even when they touch the same file.
+- Use rollback as a boundary check: if a CLI flag rename is reverted, its README example must revert too. An unrelated installation correction in the same README should survive, so commit it separately.
 
 ## Stage and commit atomically
 
 - Stage explicit paths or hunks, preserving existing staging. Never run `git add -A` or `git add .` blindly when untracked, generated, or sensitive files may exist. Clarify first if staged changes conflict with the requested scope.
-- When one file mixes unrelated edits in a non-interactive shell, export `git diff -- <path>` to `/tmp` (or stdin), keep only whole target hunks (if splitting a hunk, convert skipped `-` lines to space-prefixed context), apply with `git apply --cached --recount`, and remove any temp file.
+- For mixed edits in a non-interactive shell, start from `git diff -- <path>` and keep only the intended hunks. To split a hunk, keep skipped original lines as context and arrange the remaining additions so the patched text reads in the intended order. Check the patch with `git apply --cached --recount --check` before applying it with `git apply --cached --recount`; remove any temporary patch afterward.
 - Review `git diff --cached` before running `git commit`. Never pass `--no-verify` unless explicitly requested, or `--amend` unless asked or confirmed. On hook failure, fix and re-stage in-scope causes, or report the blocking hook and reason.
 - Run applicable build and test checks on committed code; when unstaged edits could mask an intermediate failure during splitting, verify via `git worktree add --detach /tmp/<name> <sha>` and clean up with `git worktree remove` even on failure. Report missing dependencies or config blocking a check.
 - Confirm each commit with `git show --stat -1` and `git status --short`.
@@ -32,7 +32,7 @@ Rewrite unpushed local commits only when asked or confirmed. Before running `git
 
 Match recent subject formats (`scope: subject` or `type(scope): subject`). For Conventional Commits, pick a type (`fix`, `feat`, etc.) and a scope for the affected component. Write imperative subjects (*"If applied, this commit will `<subject>`"*), around 50 characters, no trailing period, with a blank line before the body.
 
-A subject alone suffices for a simple change. Unless the target repository defines a body template or established commit-body convention, explain non-trivial motivation with `Problem:` and `Solution:` instead of restating the diff—stating the observable need independently of the patch, then how the change resolves it, with scope and performance claims backed by the diff or measurements. Format each section in prose for a single point, or bullets for multiple distinct points:
+A subject alone suffices for a simple change. For non-trivial changes, follow the repository's body convention or template. If neither exists, use `Problem:` for the observable need and `Solution:` for how the change addresses it. Support scope and performance claims with the diff or measurements. Use prose for a single point and bullets for distinct points:
 
 ```text
 fix(export): preserve leading zeros in account IDs
