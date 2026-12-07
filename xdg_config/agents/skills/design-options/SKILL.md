@@ -20,12 +20,13 @@ Ground technical choices in verified system constraints before comparing candida
 - Require every layer added beyond that baseline—such as a cache, queue, proxy, or adapter—to name the concrete, reproducible problem it solves and the check that confirms the problem disappears.
 - Make additional candidates differ in mechanism, boundary placement, or trade-off rather than phrasing. Drop options that violate hard constraints instead of padding the list; if none satisfies every hard constraint, surface the conflict rather than silently relaxing one.
 - Apply the end-to-end argument when placing boundaries: enforce correctness guarantees at endpoints holding the full context, and treat lower-layer checks or caches strictly as performance optimizations rather than substitutes for end-to-end verification.
+- Challenge apparent binary compromises before accepting them as inevitable: test whether decoupling, extraction, pre-computation, buffering, or control inversion can eliminate the underlying contradiction, and explicitly declare the secondary operational cost of any such transform (skip transforms when the design is already balanced).
 
 ## Compare trade-offs and risks
 
 - Evaluate all viable options against the same acceptance criteria and concrete domain scenarios rather than generic "best practices" judged out of context. Follow existing project patterns and prioritize correctness and security first, then maintainability, then performance unless requirements state otherwise.
 - Analyze what each option couples together—both static dependencies (shared schemas, libraries, deployment units) and dynamic coupling (synchronous vs. asynchronous communication, atomic vs. eventual consistency, orchestration vs. choreography)—along with failure behavior, partial rollout, reversibility, and operational burden.
-- Surface the unverified assumptions each option depends on. When asked for a recommendation, state the preferred option with the condition or measurement that would flip the choice; when asked only to explore options, present the trade-offs neutrally without recommending one.
+- Surface the unverified assumptions each option depends on—distinguishing siloed external contracts that require upfront evidence from acknowledged risks deferred to an empirical check. When asked for a recommendation, state the preferred option with the condition or measurement that would flip the choice; when asked only to explore options, present the trade-offs neutrally without recommending one.
 
 ## Examples
 

@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Review current code or configuration, diffs, commits, or pull requests for correctness, contract safety, necessity, and test adequacy without modifying files. Use when auditing an implementation or proposed changes for defects or simpler alternatives, rather than when explaining how code works, diagnosing an unknown runtime failure, or writing tests.
+description: Review current code, configuration, design docs, plans, diffs, commits, or pull requests for correctness, contract safety, necessity, and test adequacy without modifying files. Use when auditing an implementation, specification, or proposed changes for defects or simpler alternatives, rather than when explaining how code works, diagnosing an unknown runtime failure, or writing tests.
 metadata:
   kind: strategy
 ---
@@ -11,8 +11,8 @@ Audit the requested target against its stated requirement, surrounding contracts
 
 ## Ground the review in actual state
 
-- For current-state reviews, inspect the target as it exists. For change reviews, inspect the selected diff and stop if it is empty. Trace relevant callers, types, schemas, and contracts before forming judgments.
-- Check available build, typecheck, lint, and test results before treating a change as ready, noting missing, failing, or stale checks as review risks rather than assuming they passed.
+- For current-state reviews, inspect the target as it exists. For change reviews, inspect the selected diff plus any newly added untracked files in scope, separating unrelated pre-existing workspace edits from task changes, and stop if the effective diff is empty. Trace relevant callers, types, schemas, and contracts before forming judgments.
+- Check available build, typecheck, lint, and test results before treating a change as ready, noting missing, failing, or stale checks as review risks rather than assuming they passed. If any delegated reviewer or required file read fails, treat coverage as incomplete rather than clean.
 
 ## Evaluate correctness, necessity, and testability
 
@@ -20,13 +20,15 @@ Audit the requested target against its stated requirement, surrounding contracts
 - Look for hidden coupling across modules, persisted formats, configuration keys, or implicit ordering assumptions that could break callers outside the diff.
 - Apply a necessity check to every substantive change: ask what breaks if a new abstraction, branch, flag, or file is removed or replaced with a simpler mechanism already in the codebase.
 - Check whether tests exercise the changed observable contract and would actually fail if the defect or regression returned; flag shallow mocks or happy-path-only coverage.
+- For designs, specs, or implementation plans, separate high-altitude review (root problem, reuse, YAGNI, alternatives) from execution readiness (zero unmade design decisions left to the implementer and an explicit target file boundary). Paraphrase in 3–5 sentences what a non-trivial spec proposes and how the existing system works before listing defects—a wrong paraphrase exposes missing context or broken logic.
 - Ignore style preferences already enforced by linters or formatters unless they obscure meaning or hide a bug.
 
 ## Deliver high-signal findings
 
-- Lead with the overall judgment—including any missing, failing, or stale verification—so the author knows immediately whether the change is ready or blocked.
+- Lead with the overall judgment—including any missing, failing, stale, or incomplete verification—so the author knows immediately whether the change is ready or blocked.
 - Order actionable findings by severity (blocking defects and contract breaks first, then simplification opportunities and test gaps). Anchor each finding to `file:line`, state a concrete failure or maintenance scenario, and propose a minimal fix.
 - Flag any existing documentation, runbooks, or shared contracts that must be updated if the change or proposed fix alters an interface or invariant.
+- When resolving findings from an independent review, contest a finding only with checkable evidence in code or the document (never "this was intentional" alone), escalate unwritten team conventions to the user, and stop fix-review loops if a new finding appears on just-edited lines where reverting the fix would resolve it.
 
 ## Examples
 

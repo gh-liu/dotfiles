@@ -8,12 +8,12 @@ Plan: ${@:-the latest agreed direction, option, or spec in the current session}
 Strategy:
 - Ground the plan in the latest effective requirement, hard constraints, and non-goals in the current session; if no direction, option, or spec has been agreed on yet, refuse and stop instead of picking one.
 - Inspect the relevant code, types, and contracts first so the plan is grounded in the codebase rather than assumptions.
-- Break the change into minimal, ordered, verifiable steps within the agreed scope.
-- If existing code or contracts conflict with the direction, or a key design decision is still open, stop detailing the blocked part instead of guessing.
+- Break the change into minimal, ordered, verifiable steps within the agreed scope, leaving no architectural, interface, or edge-case design decisions to the implementer.
+- If existing code or contracts conflict with the direction, or a key design decision is still open, stop detailing the blocked part instead of guessing; explicitly flag any unverified external contracts that still need upfront evidence or a scheduled empirical check.
 
 Output:
-- Lead with scope, non-goals, and any blocking conflicts or open questions; omit detailed steps for blocked parts.
-- For unblocked parts, specify affected files, key type or interface signatures, ordered implementation steps, targeted verification or test cases, and any existing docs or contracts that must be updated alongside the change.
+- Lead with scope, non-goals, and any blocking conflicts, open questions, or unverified external contracts; omit detailed steps for blocked parts.
+- For unblocked parts, specify the exact target file boundary (create, modify, or delete), key type or interface signatures, ordered implementation steps, targeted verification or test cases, and any existing docs or contracts that must be updated alongside the change.
 - When the change crosses component boundaries, alters control or data flow, or introduces state transitions, include a minimal diagram showing the planned structure or flow and distinguishing planned elements from current behavior (omit for localized changes).
 
 Boundary: Read-only; do not modify files or implement the plan.

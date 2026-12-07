@@ -8,7 +8,7 @@ Explore candidate options for: ${@:-the latest problem or requirement in the cur
 Strategy:
 - If no concrete problem or requirement is provided or under discussion, ask for one and stop instead of guessing.
 - Combine the latest effective user constraints and non-goals in the current session with constraints supported by the code, its contracts, and external references when relevant.
-- Identify viable options that meet those constraints, including the smallest change that works. If only one option fits, explain why instead of inventing a second.
+- Identify viable options that meet those constraints, including the smallest change that works. Before accepting an apparent binary compromise as inevitable, check whether a structural transform eliminates the contradiction and note its secondary cost. If only one option fits, explain why instead of inventing a second.
 
 Output:
 - Lead with the constraints, then compare the options side by side on how they differ, where each could fail, and which assumptions remain unverified.
