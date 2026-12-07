@@ -427,7 +427,7 @@ augroup liu_flagship
   autocmd!
   autocmd User Flags call Hoist("buffer", 9, "%{empty(&buftype) ? flagship#surround(get(b:, 'flagship_diag', '')) : ''}")
   autocmd User Flags call Hoist("buffer", 100, "%{empty(&buftype) ? flagship#surround(get(b:, 'flagship_lsp', '')) : ''}")
-  autocmd User Flags call Hoist("buffer", 999, "%{&busy > 0 ? '...' : ''}", {"hl": "SpecialChar"})
+  autocmd User Flags call Hoist("buffer", 999, "%{&busy > 0 ? '...' : ''}", {"hl": "StatusLineBusy"})
 augroup END
 ]])
 -- }}}
@@ -575,7 +575,7 @@ api.nvim_create_autocmd("InsertEnter", {
 								text = function(ctx)
 									return ("[%s]"):format(ctx.item.source_name:sub(1, 3))
 								end,
-								highlight = "PreProc",
+								highlight = "Comment",
 							},
 							kind_icon = {
 								text = function(ctx)
