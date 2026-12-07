@@ -24,7 +24,7 @@ function readDetails(value: unknown): Details | undefined {
 }
 
 export interface WidgetRun {
-  toolName: "subagent" | "oracle";
+  toolName: "subagent" | "oracle" | "explorer";
   title: string;
   cwd: string;
   readOnly: boolean;
@@ -49,9 +49,11 @@ export class SubagentWidgetStore {
 
   start(event: ToolExecutionStartEvent, cwd: string, now = Date.now()): boolean {
     const { toolCallId, toolName, parentToolCallId } = event;
-    if (parentToolCallId !== undefined || (toolName !== "subagent" && toolName !== "oracle") || this.batch.has(toolCallId)) return false;
+    if (parentToolCallId !== undefined || (toolName !== "subagent" && toolName !== "oracle" && toolName !== "explorer") || this.batch.has(toolCallId)) return false;
     const args = event.args as { task?: unknown; description?: unknown; readOnly?: unknown; model?: unknown } | undefined;
-    const title = toolName === "oracle" && typeof args?.task === "string" ? summarizeTask(args.task) : args?.description;
+    const title = (toolName === "oracle" || toolName === "explorer") && typeof args?.task === "string"
+      ? summarizeTask(args.task)
+      : args?.description;
     this.batch.set(toolCallId, {
       toolName,
       title: typeof title === "string" ? singleLine(title) : "",

@@ -18,6 +18,10 @@
     "model": "openai-codex/gpt-6.2-astra",
     "thinkingLevel": "xhigh"
   },
+  "explorer": {
+    "model": "openai-codex/gpt-6.2-sol",
+    "thinkingLevel": "low"
+  },
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-6.2-sol",
   "defaultThinkingLevel": "medium",
