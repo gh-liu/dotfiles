@@ -1,19 +1,16 @@
 {
-  "lua/liu/lsp/init.lua": {
-    "type": "Lsp"
-  },
   "after/lsp/*.lua": {
-    "type": "LspServers",
+    "type": "lsp",
     "template": [
       "---@type vim.lsp.Config",
       "return {open}{close}"
     ]
   },
-  "lua/liu/dap/init.lua": {
-    "type": "Dap"
+  "after/dap/*.lua": {
+    "type": "dap"
   },
-  "lua/liu/dap/adapters/*.lua": {
-    "type": "DapAdapters"
+  "after/ftplugin/*.lua": {
+    "type": "ftplugin"
   },
   "after/plugin/*.lua": {
     "type": "plugin",
@@ -42,5 +39,8 @@
     "type": "test",
     "alternate": "after/plugin/{}.vim",
     "dispatch": "nvim --headless -u NONE -i NONE -S {file} +qa!"
+  },
+  "queries/*.scm": {
+    "type": "query"
   }
 }
