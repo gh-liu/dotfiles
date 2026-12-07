@@ -6,7 +6,7 @@ let s:cwd = getcwd()
 call mkdir(s:tmp)
 try
     execute 'cd ' . fnameescape(s:tmp)
-    set undodir=./.
+    set undodir=./.,subdir
     call setline(1, 'undo history')
     wundo .real-undo
     call writefile(['keep me'], 'ordinary.txt')
@@ -51,6 +51,40 @@ try
     call assert_false(&modified)
     UndoWipe
     call assert_false(&modified)
+
+    " Undo written to a later directory must not return when the buffer reopens.
+    call mkdir('a')
+    call mkdir('b,undo')
+    let &undodir = 'b\,undo'
+    set undofile
+    call writefile(['before'], 'later.txt')
+    edit later.txt
+    call setline(1, 'after')
+    write
+    let s:later = undofile(expand('%:p'))
+    call assert_true(filereadable(s:later))
+    let s:other = undofile(fnamemodify('other.txt', ':p'))
+    execute 'wundo ' . fnameescape(s:other)
+
+    let &undodir = '.'
+    let s:alongside = undofile(expand('%:p'))
+    execute 'wundo ' . fnameescape(s:alongside)
+
+    let &undodir = 'a, missing, b\,undo,.'
+    setlocal undolevels=42
+    UndoWipe
+    call assert_equal('a, missing, b\,undo,.', &undodir)
+    call assert_equal(42, &l:undolevels)
+    call assert_equal([], undotree().entries)
+    call assert_equal('', getftype(s:later))
+    call assert_equal('', getftype(s:alongside))
+    call assert_equal('', getftype('missing'))
+    call assert_true(filereadable(s:other))
+
+    bwipeout
+    edit later.txt
+    call assert_equal(['after'], getline(1, '$'))
+    call assert_equal([], undotree().entries)
 finally
     execute 'cd ' . fnameescape(s:cwd)
     call delete(s:tmp, 'rf')

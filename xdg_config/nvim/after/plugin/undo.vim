@@ -1,5 +1,5 @@
 " Wipe undo history.
-"   :UndoWipe         clear current buffer's in-memory undo + delete its undofile
+"   :UndoWipe         clear current buffer's undo + delete its undo files in &undodir
 "   :UndoWipe ++all   delete undo files in the first directory in &undodir
 " :h clear-undo  :h undofile()  :h persistent-undo
 command! -nargs=? -bar -complete=customlist,s:UndoWipeComplete UndoWipe call s:UndoWipe(<q-args>)
@@ -18,6 +18,32 @@ function! s:IsUndoFile(path) abort
     catch /^Vim\%((\a\+)\)\=:E48[45]:/
         return v:false
     endtry
+endfunction
+
+function! s:UndoFiles(path) abort
+    if empty(a:path)
+        return []
+    endif
+    let l:dirs = &undodir
+    let l:files = []
+    try
+        " undofile() only returns the write target. Ask it once per directory
+        " to use the editor's naming rules, keeping escaped commas intact.
+        for l:dir in split(l:dirs, '\\\@<!,\s*')
+            " undofile() can create a missing directory as a write fallback.
+            if !isdirectory(substitute(l:dir, '\\,', ',', 'g'))
+                continue
+            endif
+            noautocmd let &undodir = l:dir
+            let l:file = undofile(a:path)
+            if !empty(l:file)
+                call add(l:files, l:file)
+            endif
+        endfor
+    finally
+        noautocmd let &undodir = l:dirs
+    endtry
+    return l:files
 endfunction
 
 function! s:UndoWipe(arg) abort
@@ -65,14 +91,14 @@ function! s:UndoWipe(arg) abort
         endif
     endtry
 
-    let l:path = expand('%:p')
-    let l:uf = empty(l:path) ? '' : undofile(l:path)
-    if !empty(l:uf) && s:IsUndoFile(l:uf)
-        if delete(l:uf) != 0
-            echoerr 'UndoWipe: could not delete ' . l:uf
+    let l:removed = 0
+    for l:uf in s:UndoFiles(expand('%:p'))
+        if s:IsUndoFile(l:uf)
+            if delete(l:uf) != 0
+                echoerr 'UndoWipe: could not delete ' . l:uf
+            endif
+            let l:removed += 1
         endif
-        echo 'UndoWipe: ' . l:uf
-    else
-        echo 'UndoWipe: cleared buffer undo history'
-    endif
+    endfor
+    echo 'UndoWipe: cleared buffer undo history' . (l:removed ? printf(' and removed %d undo file(s)', l:removed) : '')
 endfunction
