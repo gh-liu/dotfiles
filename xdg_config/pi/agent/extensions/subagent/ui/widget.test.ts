@@ -3,6 +3,7 @@ import { Container, stripTerminalSequences, visibleWidth, type Component, type T
 import { afterEach, expect, test, vi } from "vitest";
 import { createRealTheme } from "../test-helpers.ts";
 import type { Details, ToolCallEntry } from "../types.ts";
+import { SHIMMER_FRAME_MS } from "./shimmer.ts";
 import { formatRunActivity, registerSubagentWidget, renderWidgetRow, WIDGET_KEY } from "./widget.ts";
 import { resolveWidgetEnabled, selectVisibleRuns, SubagentWidgetStore, type WidgetRun } from "./widget-state.ts";
 
@@ -281,13 +282,41 @@ test("widget shimmers running status words on a real theme, preserves narrow wid
   expect(formatRunActivity(thinkingRun, realTheme, 640)).toBe("Thinking…");
 });
 
-test("thinking relies on host frames without requesting timed redraws", () => {
+test("widget shimmer clock ticks only while thinking, stops when leaving thinking or finishing, and respects NO_COLOR", () => {
   vi.useFakeTimers();
   delete process.env.NO_COLOR;
   const h = harness();
+  // Starting… does not start the shimmer clock.
   h.emit("tool_execution_start", start("one"));
-  h.emit("tool_execution_update", update("one", details()));
   h.ui.requestRender.mockClear();
-  vi.advanceTimersByTime(2000);
+  vi.advanceTimersByTime(SHIMMER_FRAME_MS * 3);
+  expect(h.ui.requestRender).not.toHaveBeenCalled();
+
+  // Entering Thinking starts the 80ms clock.
+  h.emit("tool_execution_update", update("one", details({ activity: "Thinking" })));
+  h.ui.requestRender.mockClear();
+  vi.advanceTimersByTime(SHIMMER_FRAME_MS * 3);
+  expect(h.ui.requestRender).toHaveBeenCalledTimes(3);
+
+  // Switching to Writing… stops the clock immediately.
+  h.emit("tool_execution_update", update("one", details({ activity: "Writing…" })));
+  h.ui.requestRender.mockClear();
+  vi.advanceTimersByTime(SHIMMER_FRAME_MS * 3);
+  expect(h.ui.requestRender).not.toHaveBeenCalled();
+
+  // Re-entering Thinking and ending the run stops the clock even before turn_end.
+  h.emit("tool_execution_update", update("one", details({ activity: "Thinking" })));
+  h.emit("tool_execution_end", end("one"));
+  h.ui.requestRender.mockClear();
+  vi.advanceTimersByTime(SHIMMER_FRAME_MS * 3);
+  expect(h.ui.requestRender).not.toHaveBeenCalled();
+  h.emit("turn_end");
+
+  // NO_COLOR suppresses timer ticks even while thinking.
+  process.env.NO_COLOR = "1";
+  h.emit("tool_execution_start", start("two"));
+  h.emit("tool_execution_update", update("two", details({ activity: "Thinking" })));
+  h.ui.requestRender.mockClear();
+  vi.advanceTimersByTime(SHIMMER_FRAME_MS * 3);
   expect(h.ui.requestRender).not.toHaveBeenCalled();
 });

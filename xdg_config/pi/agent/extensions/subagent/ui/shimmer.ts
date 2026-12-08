@@ -1,6 +1,7 @@
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
-import { mixColors, visibleWidth, type Color } from "@earendil-works/pi-tui";
+import { colorToOklch, mixColors, oklchColor, visibleWidth, wrapTextWithAnsi, type Color, type Component } from "@earendil-works/pi-tui";
 
+export const SHIMMER_FRAME_MS = 80;
 export const SHIMMER_CYCLE_MS = 1800;
 export const SHIMMER_SWEEP_FRACTION = 0.65;
 
@@ -26,10 +27,15 @@ function resolvePalette(theme: Theme): ShimmerPalette | undefined {
   const { dim, muted, mdLink, text } = colors;
   if (!dim || !muted || !mdLink || !text) return undefined;
 
-  const palette: ShimmerPalette = {
-    base: mixColors(dim, muted, 0.35, "oklch"),
-    peak: mixColors(mdLink, text, 0.45, "oklch"),
-  };
+  const base = mixColors(dim, muted, 0.35, "oklch");
+  const tinted = mixColors(mdLink, text, 0.6, "oklch");
+  const textL = colorToOklch(text).l;
+  const tintedOklch = colorToOklch(tinted);
+  // Ensure clear luminance separation even when mdLink is a dark ANSI fallback (e.g. indexed 4).
+  const peakL = textL > tintedOklch.l ? Math.max(tintedOklch.l, textL * 0.92) : Math.min(tintedOklch.l, textL + 0.08);
+  const peak = oklchColor(Math.min(1, Math.max(0, peakL)), tintedOklch.c, tintedOklch.h);
+
+  const palette: ShimmerPalette = { base, peak };
   paletteCache.set(colors, palette);
   return palette;
 }
@@ -88,4 +94,32 @@ export function shimmerText(
   }
   flushBase();
   return output;
+}
+
+/** Lightweight single-line component whose rendered output updates once per shimmer frame bucket. */
+export function shimmerLine(buildLine: (now: number) => string, nowFn: () => number = Date.now): Component {
+  let cachedWidth: number | undefined;
+  let cachedFrame: number | undefined;
+  let cachedLines: readonly string[] | undefined;
+
+  return {
+    render(width) {
+      const now = nowFn();
+      const frame = Math.floor(now / SHIMMER_FRAME_MS);
+      if (cachedLines !== undefined && cachedWidth === width && cachedFrame === frame) {
+        return cachedLines;
+      }
+      const line = buildLine(now);
+      const next: readonly string[] = line ? wrapTextWithAnsi(line, Math.max(1, width)) : [""];
+      cachedWidth = width;
+      cachedFrame = frame;
+      cachedLines = next;
+      return next;
+    },
+    invalidate() {
+      cachedWidth = undefined;
+      cachedFrame = undefined;
+      cachedLines = undefined;
+    },
+  };
 }

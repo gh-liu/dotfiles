@@ -427,10 +427,12 @@ test("HTML export order (renderCall rendered before renderResult) avoids duplica
   expect(resultExpanded).toContain("xhigh");
 });
 
-test("tool results stay static across host frames, including live thinking and activity", () => {
+test("renderResult shimmers running thinking states on a real theme, keeps tool/settled lines static, and honors NO_COLOR", () => {
   const realTheme = createRealTheme("dark");
+  const savedNoColor = process.env.NO_COLOR;
   vi.useFakeTimers();
   try {
+    // Running ThinkingEntry shimmers across frames.
     vi.setSystemTime(400);
     const liveThinking = renderResult(
       {
@@ -447,9 +449,28 @@ test("tool results stay static across host frames, including live thinking and a
     );
     const thinkFrame1 = liveThinking.render(80).join("\n");
     vi.setSystemTime(640);
+    const thinkFrame2 = liveThinking.render(80).join("\n");
     expect(stripTerminalSequences(thinkFrame1)).toContain("… Thinking…");
-    expect(liveThinking.render(80).join("\n")).toBe(thinkFrame1);
+    expect(thinkFrame1).not.toBe(thinkFrame2);
 
+    // Bottom activity === "Thinking" (before ThinkingEntry exists) also shimmers.
+    vi.setSystemTime(400);
+    const earlyThinking = renderResult(
+      {
+        content: [],
+        details: makeDetails({ status: "running", activity: "Thinking", entries: [] }),
+      },
+      { expanded: false, isPartial: true },
+      realTheme,
+      {} as any,
+    );
+    const early1 = earlyThinking.render(80).join("\n");
+    vi.setSystemTime(640);
+    const early2 = earlyThinking.render(80).join("\n");
+    expect(stripTerminalSequences(early1)).toContain("… Thinking…");
+    expect(early1).not.toBe(early2);
+
+    // Running tool call and non-thinking activity line stay static.
     vi.setSystemTime(400);
     const liveToolRun = renderResult(
       {
@@ -470,7 +491,33 @@ test("tool results stay static across host frames, including live thinking and a
     const lines1 = liveToolRun.render(80);
     vi.setSystemTime(640);
     expect(liveToolRun.render(80)).toEqual(lines1);
+
+    // Settled thinking entry stays static across frames.
+    const settled = renderResult(
+      {
+        content: [{ type: "text", text: "Done" }],
+        details: makeDetails({
+          entries: [{ kind: "thinking", id: "t1", text: "ok", status: "ok", startedAt: 0, durationMs: 200 }],
+        }),
+      },
+      { expanded: false, isPartial: false },
+      realTheme,
+      {} as any,
+    );
+    vi.setSystemTime(400);
+    const settled1 = settled.render(80);
+    vi.setSystemTime(640);
+    expect(settled.render(80)).toEqual(settled1);
+
+    // NO_COLOR suppresses thinking shimmer across frames.
+    process.env.NO_COLOR = "1";
+    vi.setSystemTime(400);
+    const noColor1 = liveThinking.render(80).join("\n");
+    vi.setSystemTime(640);
+    expect(liveThinking.render(80).join("\n")).toBe(noColor1);
   } finally {
     vi.useRealTimers();
+    if (savedNoColor === undefined) delete process.env.NO_COLOR;
+    else process.env.NO_COLOR = savedNoColor;
   }
 });

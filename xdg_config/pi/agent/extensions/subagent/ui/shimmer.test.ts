@@ -4,7 +4,9 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { createRealTheme } from "../test-helpers.ts";
 import {
   SHIMMER_CYCLE_MS,
+  SHIMMER_FRAME_MS,
   SHIMMER_SWEEP_FRACTION,
+  shimmerLine,
   shimmerText,
 } from "./shimmer.ts";
 
@@ -79,4 +81,35 @@ test("preserves grapheme integrity and visible width for CJK, emoji, and ellipsi
   expect(stripTerminalSequences(rendered)).toBe(text);
   expect(visibleWidth(rendered)).toBe(visibleWidth(text));
   expect(new Set(extractFgSequences(rendered)).size).toBeGreaterThanOrEqual(2);
+});
+
+test("shimmerLine caches within the same frame bucket, updates on the next frame, and wraps cleanly", () => {
+  const dark = createRealTheme("dark");
+  let now = 320;
+  let calls = 0;
+  const component = shimmerLine((t) => {
+    calls++;
+    return shimmerText("Thinking…", dark, undefined, t);
+  }, () => now);
+
+  const first = component.render(40);
+  expect(calls).toBe(1);
+
+  now = 320 + SHIMMER_FRAME_MS - 1;
+  expect(component.render(40)).toBe(first);
+  expect(calls).toBe(1);
+
+  now = 320 + SHIMMER_FRAME_MS;
+  const second = component.render(40);
+  expect(calls).toBe(2);
+  expect(second).not.toBe(first);
+  expect(second[0]).not.toBe(first[0]);
+
+  const wrapped = component.render(4);
+  expect(wrapped.length).toBeGreaterThan(1);
+  for (const line of wrapped) expect(visibleWidth(line)).toBeLessThanOrEqual(4);
+
+  component.invalidate();
+  component.render(4);
+  expect(calls).toBe(4);
 });

@@ -2,7 +2,7 @@ import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-c
 import { truncateToWidth, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
 import type { ToolCallEntry } from "../types.ts";
 import { duration, formatToolCall, shortModelName, singleLine, statusIconAndColor } from "./format.ts";
-import { shimmerText } from "./shimmer.ts";
+import { SHIMMER_FRAME_MS, shimmerText } from "./shimmer.ts";
 import { resolveWidgetEnabled, selectVisibleRuns, SubagentWidgetStore, type WidgetRun } from "./widget-state.ts";
 
 export const WIDGET_KEY = "subagent-runs";
@@ -27,7 +27,6 @@ export function formatRunActivity(run: WidgetRun, theme: Theme, now = Date.now()
   const latest = roots.at(-1);
   if (!latest) {
     const activity = details?.activity;
-    // Thinking shimmer advances on host-driven redraw frames without a widget-owned timer.
     return activity === "Thinking"
       ? shimmerText("Thinking…", theme, undefined, now)
       : singleLine(activity ?? "") || "Starting…";
@@ -89,10 +88,28 @@ export function registerSubagentWidget(pi: ExtensionAPI): void {
   const store = new SubagentWidgetStore();
   let session: ExtensionContext | undefined;
   let tui: TUI | undefined;
+  let shimmerTimer: ReturnType<typeof setInterval> | undefined;
   let layoutWarned = false;
 
   const isCurrent = (ctx: ExtensionContext) => ctx.mode === "tui" && ctx.sessionManager === session?.sessionManager;
+  const stopClock = () => {
+    if (shimmerTimer !== undefined) {
+      clearInterval(shimmerTimer);
+      shimmerTimer = undefined;
+    }
+  };
+  const syncClock = () => {
+    if (tui && store.hasThinking && !process.env.NO_COLOR) {
+      if (shimmerTimer === undefined) {
+        shimmerTimer = setInterval(() => tui?.requestRender(), SHIMMER_FRAME_MS);
+        shimmerTimer.unref?.();
+      }
+    } else {
+      stopClock();
+    }
+  };
   const unmount = () => {
+    stopClock();
     if (tui) session?.ui.setWidget(WIDGET_KEY, undefined);
     tui = undefined;
   };
@@ -102,11 +119,13 @@ export function registerSubagentWidget(pi: ExtensionAPI): void {
       return;
     }
     if (tui) {
+      syncClock();
       tui.requestRender();
       return;
     }
     ctx.ui.setWidget(WIDGET_KEY, (currentTui, theme) => {
       tui = currentTui;
+      syncClock();
       const widget: Component = {
         invalidate() {},
         render(width) {

@@ -48,6 +48,15 @@ export class SubagentWidgetStore {
     return this.batch.size > 0;
   }
 
+  get hasThinking(): boolean {
+    for (const run of this.batch.values()) {
+      if (run.status !== "running") continue;
+      if (run.details?.activity === "Thinking") return true;
+      if (run.details?.entries.some((entry) => entry.kind === "thinking" && entry.status === "running")) return true;
+    }
+    return false;
+  }
+
   start(event: ToolExecutionStartEvent, cwd: string, now = Date.now()): boolean {
     const { toolCallId, toolName, parentToolCallId } = event;
     if (parentToolCallId !== undefined || (toolName !== "subagent" && toolName !== "oracle") || this.batch.has(toolCallId)) return false;

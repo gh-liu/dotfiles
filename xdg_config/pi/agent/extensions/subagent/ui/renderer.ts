@@ -32,6 +32,7 @@ import {
   styleInlineBackticks,
   THINKING_COLOR,
 } from "./format.ts";
+import { shimmerLine, shimmerText } from "./shimmer.ts";
 
 const MAX_COLLAPSED_TOP_LEVEL = 8;
 const MAX_COLLAPSED_NESTED_RUNNING = 4;
@@ -222,7 +223,13 @@ function renderThinkingEntry(
   const durPart = entry.durationMs === undefined
     ? ""
     : ` ${theme.fg(durationColor(entry.durationMs, "thinking"), duration(entry.durationMs))}`;
-  component.addChild(new Text(`${theme.fg(color, icon)} ${theme.fg("toolTitle", label)}${tokPart}${durPart}`, 0, 0));
+  if (entry.status === "running") {
+    component.addChild(
+      shimmerLine((now) => `${theme.fg(color, icon)} ${shimmerText(label, theme, "toolTitle", now)}${tokPart}${durPart}`),
+    );
+  } else {
+    component.addChild(new Text(`${theme.fg(color, icon)} ${theme.fg("toolTitle", label)}${tokPart}${durPart}`, 0, 0));
+  }
 
   if (expanded && entry.text) {
     const trimmed = display(entry.text).trimEnd();
@@ -374,7 +381,13 @@ function renderTimeline(
 
   const activeThinkingShown = shown.some((entry) => entry.kind === "thinking" && entry.status === "running");
   if (options.isPartial && details && !(details.activity === "Thinking" && activeThinkingShown)) {
-    component.addChild(new Text(theme.fg("muted", `… ${details.activity}`), 0, 0));
+    if (details.activity === "Thinking") {
+      component.addChild(
+        shimmerLine((now) => `${theme.fg("muted", "… ")}${shimmerText("Thinking…", theme, "muted", now)}`),
+      );
+    } else {
+      component.addChild(new Text(theme.fg("muted", `… ${details.activity}`), 0, 0));
+    }
   }
 }
 
