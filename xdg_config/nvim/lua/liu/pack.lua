@@ -24,14 +24,18 @@ api.nvim_create_autocmd("PackChanged", {
 
 vim.pack.add({ "https://github.com/nvim-treesitter/nvim-treesitter" })
 -- treesitter FileType setup {{{
-local ts_cache_fts = {}
-local ts_available
-local ts_installed
-local ts_installing = {}
+local ts_cache_fts, ts_available, ts_installed, ts_installing = {}, nil, nil, {}
+
+local function to_set(list)
+	local s = {}
+	for _, v in ipairs(list) do
+		s[v] = true
+	end
+	return s
+end
 
 local function compute_ts_caps(lang)
 	return {
-		highlight = true,
 		fold = vim.treesitter.query.get(lang, "folds") ~= nil,
 		indent = vim.treesitter.query.get(lang, "indents") ~= nil,
 	}
@@ -41,17 +45,14 @@ local function attach_ts(buf, caps)
 	if not api.nvim_buf_is_valid(buf) then
 		return
 	end
-	if caps.highlight then
-		local ok, err = pcall(vim.treesitter.start, buf)
-		if not ok then
-			api.nvim_echo({ { err } }, true, { err = true })
-		end
+	local ok, err = pcall(vim.treesitter.start, buf)
+	if not ok then
+		api.nvim_echo({ { err } }, true, { err = true })
 	end
 	if caps.fold then
 		for _, win in ipairs(vim.fn.win_findbuf(buf)) do
 			if not vim.wo[win].diff and vim.wo[win][0].foldmethod == "manual" then
-				vim.wo[win][0].foldmethod = "expr"
-				vim.wo[win][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+				vim.wo[win][0].foldmethod, vim.wo[win][0].foldexpr = "expr", "v:lua.vim.treesitter.foldexpr()"
 			end
 		end
 	end
@@ -63,63 +64,49 @@ end
 api.nvim_create_autocmd("FileType", {
 	group = aug_treesitter,
 	callback = function(event)
-		local filetype = event.match
-		local caps = ts_cache_fts[filetype]
+		local ft = event.match
+		local caps = ts_cache_fts[ft]
 		if not caps then
-			local lang = vim.treesitter.language.get_lang(filetype)
+			local lang = vim.treesitter.language.get_lang(ft)
 			if not lang then
 				return
 			end
-			if not ts_available then
-				ts_available = {}
-				for _, l in ipairs(require("nvim-treesitter").get_available()) do
-					ts_available[l] = true
-				end
-			end
+			ts_available = ts_available or to_set(require("nvim-treesitter").get_available())
 			if not ts_available[lang] then
 				return
 			end
-			if not ts_installed then
-				ts_installed = {}
-				for _, l in ipairs(require("nvim-treesitter").get_installed()) do
-					ts_installed[l] = true
-				end
-			end
+			ts_installed = ts_installed or to_set(require("nvim-treesitter").get_installed())
 			if not ts_installed[lang] then
 				local pending = ts_installing[lang]
 				if pending then
-					pending[event.buf] = filetype
+					pending[event.buf] = ft
 					return
 				end
-				pending = { [event.buf] = filetype }
+				pending = { [event.buf] = ft }
 				ts_installing[lang] = pending
 				local task = require("nvim-treesitter").install(lang, {})
-				if task and task.await then
-					task:await(function(err)
-						vim.schedule(function()
-							ts_installing[lang] = nil
-							ts_installed = nil
-							if err then
-								return
-							end
-							local installed_caps = compute_ts_caps(lang)
-							for buf, ft in pairs(pending) do
-								ts_cache_fts[ft] = installed_caps
-								if api.nvim_buf_is_valid(buf) and vim.bo[buf].filetype == ft then
-									attach_ts(buf, installed_caps)
-								end
-							end
-						end)
-					end)
-				else
+				if not (task and task.await) then
 					ts_installing[lang] = nil
+					return
 				end
+				task:await(vim.schedule_wrap(function(err)
+					ts_installing[lang], ts_installed = nil, nil
+					if err then
+						return
+					end
+					local installed_caps = compute_ts_caps(lang)
+					for buf, pft in pairs(pending) do
+						ts_cache_fts[pft] = installed_caps
+						if api.nvim_buf_is_valid(buf) and vim.bo[buf].filetype == pft then
+							attach_ts(buf, installed_caps)
+						end
+					end
+				end))
 				return
 			end
 			caps = compute_ts_caps(lang)
-			ts_cache_fts[filetype] = caps
+			ts_cache_fts[ft] = caps
 		end
-
 		attach_ts(event.buf, caps)
 	end,
 })
@@ -154,9 +141,7 @@ end
 
 -- Project-local .nvim.lua may configure vim.g.minihipatterns_highlighters.
 require("mini.hipatterns").setup({})
-require("mini.pairs").setup({
-	modes = { insert = true, command = true, terminal = false },
-})
+require("mini.pairs").setup({ modes = { insert = true, command = true, terminal = false } })
 
 -- mini.ai {{{
 -- Disable Neovim's built-in LSP selectionRange `in`/`an` before mini.ai registers its own.
@@ -193,29 +178,26 @@ end
 -- }}}
 
 -- mini.surround {{{
-do
-	local surround_ts = require("mini.surround").gen_spec.input.treesitter
-	require("mini.surround").setup({
-		mappings = {
-			add = "ys",
-			delete = "ds",
-			replace = "cs",
-			find = "",
-			find_left = "",
-			highlight = "",
-			update_n_lines = "",
-			suffix_last = "l",
-			suffix_next = "n",
-		},
-		custom_textobjects = {
-			f = surround_ts({ outer = "@call.outer", inner = "@call.inner" }),
-		},
-		n_lines = 300,
-		search_method = "cover",
-	})
-	vim.keymap.set("n", "yS", "ys$", { remap = true })
-	vim.keymap.set("n", "yss", "ys_", { remap = true })
-end
+require("mini.surround").setup({
+	mappings = {
+		add = "ys",
+		delete = "ds",
+		replace = "cs",
+		find = "",
+		find_left = "",
+		highlight = "",
+		update_n_lines = "",
+		suffix_last = "l",
+		suffix_next = "n",
+	},
+	custom_textobjects = {
+		f = require("mini.surround").gen_spec.input.treesitter({ outer = "@call.outer", inner = "@call.inner" }),
+	},
+	n_lines = 300,
+	search_method = "cover",
+})
+vim.keymap.set("n", "yS", "ys$", { remap = true })
+vim.keymap.set("n", "yss", "ys_", { remap = true })
 -- }}}
 
 require("mini.operators").setup({
@@ -229,10 +211,7 @@ vim.keymap.set("n", "dR", "dr$", { remap = true })
 vim.keymap.set("n", "cX", "cx$", { remap = true })
 
 require("mini.move").setup({})
-require("mini.align").setup({
-	mappings = { start = "gl", start_with_preview = "gL" },
-})
-
+require("mini.align").setup({ mappings = { start = "gl", start_with_preview = "gL" } })
 require("mini.diff").setup({
 	view = {
 		style = "sign",
@@ -245,25 +224,16 @@ require("mini.diff").setup({
 })
 
 do
-	local mini_keymap = require("mini.keymap")
-	mini_keymap.map_combo({ "i", "x", "s" }, "jk", "<BS><BS><Esc>")
-	-- Unified <Tab>/<S-Tab> multistep (blink.cmp -> vim.snippet -> built-in pmenu);
-	-- blink.cmp's own <Tab>/<S-Tab> mappings are disabled below.
-	mini_keymap.map_multistep({ "i", "s" }, "<Tab>", { "blink_next", "vimsnippet_next", "pmenu_next" })
-	mini_keymap.map_multistep({ "i", "s" }, "<S-Tab>", { "blink_prev", "vimsnippet_prev", "pmenu_prev" })
+	local mk = require("mini.keymap")
+	mk.map_combo({ "i", "x", "s" }, "jk", "<BS><BS><Esc>")
+	-- Unified <Tab>/<S-Tab> multistep (blink.cmp -> vim.snippet -> built-in pmenu).
+	mk.map_multistep({ "i", "s" }, "<Tab>", { "blink_next", "vimsnippet_next", "pmenu_next" })
+	mk.map_multistep({ "i", "s" }, "<S-Tab>", { "blink_prev", "vimsnippet_prev", "pmenu_prev" })
 end
 
--- mini.files (extensions in after/plugin/mini_files.lua & mini_files_bookmarks.lua;
--- mini.bufremove is loaded on demand inside after/plugin/mini_files.lua)
+-- mini.files (extensions in after/plugin/mini_files.lua & mini_files_bookmarks.lua)
 require("mini.files").setup({
-	mappings = {
-		go_in = "<c-l>",
-		go_out = "",
-		go_in_plus = "",
-		go_out_plus = "<c-h>",
-		mark_set = "m",
-		mark_goto = "`",
-	},
+	mappings = { go_in = "<c-l>", go_out = "", go_in_plus = "", go_out_plus = "<c-h>", mark_set = "m", mark_goto = "`" },
 	options = { use_as_default_explorer = false },
 })
 -- }}}
@@ -287,17 +257,6 @@ require("mini.files").setup({
 -- 6. history / graph / conflict / stash: `Ul` (`:0Gclog`), Visual `Ul` (`:Gclog!`), `1Ul` + `-S`/`-G`, `Ug` (`--graph`), conflict `1Us<CR>` (`:G mergetool --name-status`) -> `Ud<CR>` (3-way), `czl` stash -> `Us`
 -- `Ud`: with a valid Quickfix peer (including renames and `:Cfilter` entries), auto-opens `:Gvdiffsplit!` (recorded in `@:` for `@:`/`@@`);
 --       without a peer, opens `:Gvdiffsplit! ` cmdline (press `<CR>` for Fugitive's default); in diff mode, refreshes alignment; `[count]Ud` prefills `@~count`.
--- NOTE In-place blame:
--- 1. `:Gedit <commit>:%` open current file at <commit>
--- 2. `:Git blame` blame that version
--- 3. `~` reblame parent / prior change, convenient but fragile
--- 4. `<CR>` open commit that introduced the line
--- 5. `gq` return to worktree version
--- NOTE Patch-based blame, more robust:
--- 1. `:Git blame`
--- 2. `<CR>` open introducing commit
--- 3. move to the corresponding `-` line in the patch
--- 4. `<CR><CR>` reblame that old line
 vim.pack.add({
 	"https://github.com/tpope/vim-fugitive",
 	"https://github.com/tpope/vim-rhubarb",
@@ -343,48 +302,37 @@ augroup END
 
 let g:fugitive_summary_format = '%as %<(10,trunc)%an %s%d'
 
-" Diff and review mappings (uppercase aliases guard stray Shift)
+" Diff, review, history, blame, file & commit mappings
 nnoremap <expr> Ud !v:count && &diff
       \ ? '<Cmd>diffupdate<Bar>echo "diff updated"<CR>'
       \ : v:count ? ':<C-U>Gvdiffsplit! @~' . v:count
       \ : '<Cmd>call call({ok -> feedkeys(ok ? ":execute &diff ? ''diffupdate<Bar>echo \"diff updated\"'' : ''Gvdiffsplit! '' . FugitiveQfDiffTarget()\<lt>CR>" : ":Gvdiffsplit! ", ok ? "nti" : "ni")}, [exists("*FugitiveQfDiffTarget") && !empty(FugitiveQfDiffTarget())])<CR>'
-nmap UD Ud
 nnoremap <silent> Uq <cmd>call fugitive#DiffClose()<cr>
-nmap UQ Uq
 nnoremap <expr> Us v:count ? ':<C-U>G mergetool --name-status ' : ':<C-U>G difftool --name-status '
-nmap US Us
-
-" History and blame
 nnoremap <expr> Ul v:count ? ':<C-U>Gclog ' . (v:count > 1 ? '-n ' . v:count . ' ' : '') : ':<C-U>0Gclog -n 100'
-nmap UL Ul
 xnoremap Ul :Gclog!<cr>
-xmap UL Ul
 nnoremap <expr> Ug ':<C-U>G log --graph --pretty="%h%d %s  %aN (%cr)" --date=relative -n ' . (v:count ? v:count : 200) . ' '
-nmap UG Ug
 nnoremap Um :<C-U>G log --pretty="%h%d %s  %aN (%cr)" --date=relative -L :<C-r><C-w>:<C-r>=fnameescape(empty(FugitivePath(@%, '', resolve(FugitiveGitDir()))) ? expand('%') : FugitivePath(@%, '', resolve(FugitiveGitDir())))<cr>
-nmap UM Um
 nnoremap <expr> Ub v:count == 1
       \ ? '<Cmd>.,G blame<Bar>call feedkeys("\<lt>CR>")<CR>'
       \ : '<Cmd>G blame' . (v:count ? ' --ignore-revs-file ""' : '') . '<CR>'
 xnoremap Ub :G blame<cr>
-nmap UB Ub
-xmap UB Ub
-
-" File, index & commit
 nnoremap <silent> Uw <cmd>Gwrite<cr>
-nmap UW Uw
 nnoremap <silent> Ue :<C-U>Gedit<cr>
-nmap UE Ue
 nnoremap <expr> Ur '@_<cmd>Gread'.(v:count?(' @'.repeat('^',v:count).':%'):'').'<cr>'
-nmap UR Ur
-
 function! s:CommitField(fmt) abort
   return get(FugitiveExecute(['log', '-1', '--format=' . a:fmt, '--', FugitivePath()]).stdout, 0, '')
 endfunction
 nnoremap <expr> Uc '@_:G commit '.(v:count ? '--no-verify' : '')..' --edit -m '.shellescape(<SID>CommitField('%s')).'<cr>'
-nmap UC Uc
 nnoremap Uf :<C-U>G commit --fixup=<C-R>=<SID>CommitField('%h')<CR>
-nmap UF Uf
+" Uppercase aliases guard stray Shift
+for s:k in split('d q s l g m b w e r c f')
+  execute 'nmap U' . toupper(s:k) . ' U' . s:k
+endfor
+for s:k in ['l', 'b']
+  execute 'xmap U' . toupper(s:k) . ' U' . s:k
+endfor
+unlet s:k
 ]])
 -- }}}
 
@@ -395,20 +343,15 @@ vim.o.showtabline = 2
 if #vim.o.statusline > 0 then
 	vim.o.statusline = "%!flagship#statusline()"
 end
-vim.g.flagship_skip = ""
-vim.g.tabprefix = ""
+vim.g.flagship_skip, vim.g.tabprefix = "", ""
 
--- Self-contained statusline cache (written & read only in this section):
---   b:flagship_diag — plain text diagnostic summary, refreshed on DiagnosticChanged
---   b:flagship_lsp  — comma-separated LSP client names, refreshed on LspAttach/LspDetach
 local aug_flagship = augroup("flagship")
 api.nvim_create_autocmd("DiagnosticChanged", {
 	group = aug_flagship,
 	callback = function(ev)
-		if not api.nvim_buf_is_valid(ev.buf) then
-			return
+		if api.nvim_buf_is_valid(ev.buf) then
+			vim.b[ev.buf].flagship_diag = api.nvim_eval_statusline(vim.diagnostic.status(ev.buf), {}).str or ""
 		end
-		vim.b[ev.buf].flagship_diag = api.nvim_eval_statusline(vim.diagnostic.status(ev.buf), {}).str or ""
 	end,
 })
 api.nvim_create_autocmd({ "LspAttach", "LspDetach" }, {
@@ -417,8 +360,7 @@ api.nvim_create_autocmd({ "LspAttach", "LspDetach" }, {
 		if not api.nvim_buf_is_valid(ev.buf) then
 			return
 		end
-		local detached = ev.event == "LspDetach" and ev.data.client_id or nil
-		local names = {}
+		local detached, names = ev.event == "LspDetach" and ev.data.client_id or nil, {}
 		for _, client in ipairs(vim.lsp.get_clients({ bufnr = ev.buf })) do
 			if client.id ~= detached then
 				names[#names + 1] = client.name
@@ -449,7 +391,6 @@ do
 			if not peek_loaded then
 				peek_loaded = true
 				vim.cmd.packadd("nvim-peek")
-				-- plugin/peek.lua's LspAttach missed this first buffer.
 				require("peek").on_attach(vim.lsp.get_client_by_id(args.data.client_id), args.buf)
 			end
 			vim.keymap.set("n", "grp", function()
@@ -470,12 +411,10 @@ do
 		vim.cmd.packadd("nvim-dap")
 		require("liu.dap")
 	end
-	api.nvim_create_autocmd("CmdUndefined", {
-		group = augroup("dap"),
-		pattern = "Dap*",
-		once = true,
-		callback = load_dap,
-	})
+	api.nvim_create_autocmd(
+		"CmdUndefined",
+		{ group = augroup("dap"), pattern = "Dap*", once = true, callback = load_dap }
+	)
 	for _, plug in ipairs({ "<Plug>(DapHover)", "<Plug>(DapPreview)" }) do
 		vim.keymap.set("x", plug, function()
 			load_dap()
@@ -516,36 +455,38 @@ local function picker_map(op, cmd, opts)
 	end)
 end
 
-picker_map("m", "marks")
-picker_map("b", "buffers")
-picker_map("h", "help")
-picker_map("r", "registers", { confirm = { "paste" } })
-picker_map("f", "files")
-picker_map("g", "live_grep")
-picker_map("w", "grep_word")
-picker_map("o", "recent", { filter = { cwd = true } })
-picker_map("d", "diagnostics_buffer", { count_cmd = "diagnostics" })
-picker_map("s", "lsp_symbols", { count_cmd = "lsp_workspace_symbols" })
-picker_map("O", "lsp_symbols", { layout = "left" })
+for _, m in ipairs({
+	{ "m", "marks" },
+	{ "b", "buffers" },
+	{ "h", "help" },
+	{ "r", "registers", { confirm = { "paste" } } },
+	{ "f", "files" },
+	{ "g", "live_grep" },
+	{ "w", "grep_word" },
+	{ "o", "recent", { filter = { cwd = true } } },
+	{ "d", "diagnostics_buffer", { count_cmd = "diagnostics" } },
+	{ "s", "lsp_symbols", { count_cmd = "lsp_workspace_symbols" } },
+	{ "O", "lsp_symbols", { layout = "left" } },
+}) do
+	picker_map(m[1], m[2], m[3])
+end
 -- }}}
 
 --====== cmp (blink.cmp) {{{
 vim.pack.add({
 	"https://github.com/rafamadriz/friendly-snippets",
 	"https://github.com/saghen/blink.lib",
-	-- v2 is on main until the first v2 release is tagged.
 	{ src = "https://github.com/saghen/blink.cmp", version = "main" },
 }, { load = function() end })
 api.nvim_create_autocmd("InsertEnter", {
 	group = augroup("blink_cmp"),
 	once = true,
 	callback = function()
-		vim.cmd.packadd("friendly-snippets")
-		vim.cmd.packadd("blink.lib")
-		vim.cmd.packadd("blink.cmp")
+		for _, p in ipairs({ "friendly-snippets", "blink.lib", "blink.cmp" }) do
+			vim.cmd.packadd(p)
+		end
 		local cmp = require("blink.cmp")
 		if not cmp.library_available() and vim.fn.executable("cargo") == 1 then
-			-- Do not wait for Cargo: setup can use the Lua matcher for this session.
 			cmp.build():on_resolve(vim.schedule_wrap(function()
 				vim.notify("Blink Rust matcher built; restart Neovim to use it", vim.log.levels.INFO)
 			end))
@@ -606,23 +547,11 @@ api.nvim_create_autocmd("InsertEnter", {
 			signature = { enabled = true, window = float_opts },
 			sources = {
 				default = function()
-					local buf_sources = vim.b.blink_cmp_sources
-					if type(buf_sources) == "table" then
-						return buf_sources
-					elseif type(buf_sources) == "string" then
-						return vim.split(buf_sources, ",")
-					end
-					return { "lsp", "path", "snippets", "buffer" }
+					local s = vim.b.blink_cmp_sources
+					return type(s) == "table" and s
+						or (type(s) == "string" and vim.split(s, ",") or { "lsp", "path", "snippets", "buffer" })
 				end,
-				providers = {
-					path = {
-						opts = {
-							get_cwd = function()
-								return vim.fn.getcwd()
-							end,
-						},
-					},
-				},
+				providers = { path = { opts = { get_cwd = vim.fn.getcwd } } },
 			},
 			cmdline = { enabled = false },
 			term = { enabled = false },
@@ -633,17 +562,12 @@ api.nvim_create_autocmd("InsertEnter", {
 -- }}}
 
 --====== lint & format {{{
--- nvim-lint {{{
 vim.pack.add({ "https://github.com/mfussenegger/nvim-lint" }, { load = function() end })
-local linters_by_ft = {
-	go = { "golangcilint" },
-	javascript = { "oxlint" },
-	typescript = { "oxlint" },
-}
 do
-	local aug_lint = augroup("lint")
-	local lint_loaded = false
-	local function run_lint(buf)
+	local linters_by_ft = { go = { "golangcilint" }, javascript = { "oxlint" }, typescript = { "oxlint" } }
+	local aug_lint, lint_loaded = augroup("lint"), false
+	local function run_lint(ev)
+		local buf = ev.buf
 		if
 			not api.nvim_buf_is_valid(buf)
 			or vim.bo[buf].buftype ~= ""
@@ -662,23 +586,13 @@ do
 			require("lint").try_lint()
 		end)
 	end
-	api.nvim_create_autocmd("FileType", {
-		group = aug_lint,
-		pattern = vim.tbl_keys(linters_by_ft),
-		callback = function(ev)
-			run_lint(ev.buf)
-		end,
-	})
-	api.nvim_create_autocmd("BufWritePost", {
-		group = aug_lint,
-		callback = function(ev)
-			run_lint(ev.buf)
-		end,
-	})
+	api.nvim_create_autocmd(
+		"FileType",
+		{ group = aug_lint, pattern = vim.tbl_keys(linters_by_ft), callback = run_lint }
+	)
+	api.nvim_create_autocmd("BufWritePost", { group = aug_lint, callback = run_lint })
 end
--- }}}
 
--- conform.nvim {{{
 vim.pack.add({ "https://github.com/stevearc/conform.nvim" })
 vim.o.formatexpr = "v:lua.require'conform'.formatexpr()"
 require("conform").setup({
@@ -702,37 +616,36 @@ require("conform").setup({
 	},
 	default_format_opts = { lsp_format = "fallback" },
 	format_on_save = function(bufnr)
-		if vim.g.disable_autoformat or vim.b[bufnr].disable_autoformat then
-			return
+		if not (vim.g.disable_autoformat or vim.b[bufnr].disable_autoformat) then
+			return { timeout_ms = 500 }
 		end
-		return { timeout_ms = 500 }
 	end,
 })
 api.nvim_create_user_command("FormatToggle", function(opts)
-	if opts.bang then
-		vim.g.disable_autoformat = not vim.g.disable_autoformat
-		vim.notify("Autoformat (global): " .. (vim.g.disable_autoformat and "off" or "on"))
-	else
-		vim.b.disable_autoformat = not vim.b.disable_autoformat
-		vim.notify("Autoformat (buffer): " .. (vim.b.disable_autoformat and "off" or "on"))
-	end
+	local scope = opts.bang and vim.g or vim.b
+	scope.disable_autoformat = not scope.disable_autoformat
+	vim.notify(
+		("Autoformat (%s): %s"):format(opts.bang and "global" or "buffer", scope.disable_autoformat and "off" or "on")
+	)
 end, { bang = true, desc = "Toggle autoformat-on-save (buffer, or global with !)" })
 vim.keymap.set("n", "<leader>=", function()
 	require("conform").format()
 end)
--- }}}
 -- }}}
 
 --====== textobj, operator & motion {{{
 -- Provides textobjects.scm queries for mini.ai / mini.surround.
 vim.pack.add({ "https://github.com/gh-liu/nvim-treesitter-textobjects" })
 
--- dial.nvim {{{
 vim.pack.add({ "https://github.com/monaqa/dial.nvim" })
-vim.keymap.set({ "n", "x" }, "<C-a>", "<Plug>(dial-increment)")
-vim.keymap.set({ "n", "x" }, "<C-x>", "<Plug>(dial-decrement)")
-vim.keymap.set({ "n", "x" }, "g<C-a>", "<Plug>(dial-g-increment)")
-vim.keymap.set({ "n", "x" }, "g<C-x>", "<Plug>(dial-g-decrement)")
+for lhs, op in pairs({
+	["<C-a>"] = "increment",
+	["<C-x>"] = "decrement",
+	["g<C-a>"] = "g-increment",
+	["g<C-x>"] = "g-decrement",
+}) do
+	vim.keymap.set({ "n", "x" }, lhs, "<Plug>(dial-" .. op .. ")")
+end
 do
 	local augend = require("dial.augend")
 	local default_augends = {
@@ -746,7 +659,6 @@ do
 	cfg:register_group({ default = default_augends })
 	cfg:on_filetype({ python = vim.list_extend({ augend.constant.alias.Bool }, default_augends) })
 end
--- }}}
 
 vim.pack.add({ "https://github.com/gh-liu/treesj" })
 require("treesj").setup({ use_default_keymaps = false, max_join_length = 300 })
@@ -790,7 +702,6 @@ augroup liu_obsession
 augroup END
 ]])
 
--- vim-dispatch {{{
 vim.pack.add({ "https://github.com/tpope/vim-dispatch" })
 vim.g.dispatch_handlers = { "rex", "tmux", "job", "terminal" }
 vim.g.dispatch_compilers = {
@@ -818,7 +729,6 @@ augroup liu_dispatch
         \ endif
 augroup END
 ]])
--- }}}
 
 vim.pack.add({
 	"https://github.com/tpope/vim-sleuth",
@@ -826,7 +736,6 @@ vim.pack.add({
 	"https://github.com/tpope/vim-rsi",
 })
 
--- vim-projectionist {{{
 vim.g.projectionist_heuristics = {
 	[".justfile"] = { [".justfile"] = { type = "just" } },
 	["go.mod"] = {
@@ -873,7 +782,6 @@ nnoremap <leader>aa <cmd>A<cr>
 nnoremap <leader>as <cmd>AS<cr>
 nnoremap <leader>ac <cmd>AV<cr>
 ]])
--- }}}
 
 vim.g.table_disable_mappings = 1
 vim.pack.add({ "https://github.com/numEricL/table.vim" })
@@ -903,20 +811,18 @@ augroup liu_dadbod
 augroup END
 ]])
 
--- vim-tbone {{{
-vim.pack.add({ "https://github.com/tpope/vim-tbone" })
--- operators (gz/gZ): after/plugin/tbone.vim
--- }}}
-
-vim.pack.add({ "https://github.com/gh-liu/fold_line.nvim" })
-vim.pack.add({ "https://github.com/gh-liu/nvim-tester" })
-vim.pack.add({ "https://github.com/chrisbra/csv.vim" })
+vim.pack.add({
+	"https://github.com/tpope/vim-tbone", -- operators (gz/gZ): after/plugin/tbone.vim
+	"https://github.com/gh-liu/fold_line.nvim",
+	"https://github.com/gh-liu/nvim-tester",
+	"https://github.com/chrisbra/csv.vim",
+})
 -- }}}
 
 --====== built-in plugins {{{
-vim.cmd.packadd("nvim.difftool")
-vim.cmd.packadd("nvim.undotree")
-vim.cmd.packadd("cfilter")
+for _, p in ipairs({ "nvim.difftool", "nvim.undotree", "cfilter" }) do
+	vim.cmd.packadd(p)
+end
 -- }}}
 
 -- vim: set foldmethod=marker:

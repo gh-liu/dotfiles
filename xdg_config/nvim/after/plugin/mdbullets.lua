@@ -3,28 +3,31 @@
 
 local api = vim.api
 local augroup = api.nvim_create_augroup("liu/mdbullets", { clear = true })
-
-local BULLETS = { "-", "*", "+" }
+local NEXT_BULLET = { ["-"] = "*", ["*"] = "+", ["+"] = "-" }
 local MAX_RENUMBER_LINES = 200
-
--- Per-buffer Lua state (avoids high-frequency vim.b bridge writes).
 local buf_states = {}
 
 local function get_line(buf, row)
 	return api.nvim_buf_get_lines(buf, row, row + 1, false)[1] or ""
 end
 
-local function set_line_and_cursor(buf, row, text)
-	api.nvim_buf_set_lines(buf, row, row + 1, false, { text })
-	api.nvim_win_set_cursor(0, { row + 1, #text })
-end
-
 local function is_empty(line)
 	return line:match("^%s*$") ~= nil
 end
-
 local function is_blocked(line)
 	return line:match("^%s*```") ~= nil or line:match("^%s*>") ~= nil
+end
+local function parse_unordered(line)
+	return line:match("^(%s*)([-*+])%s+")
+end
+local function parse_ordered(line)
+	return line:match("^(%s*)(%d+)([%.%)])%s+")
+end
+
+local function is_empty_list_item(line)
+	return line:match("^%s*[-*+]%s*$") ~= nil
+		or line:match("^%s*[-*+]%s+%[[ xX]%]%s*$") ~= nil
+		or line:match("^%s*%d+[%.%)]%s*$") ~= nil
 end
 
 local function in_fenced_code(buf, row)
@@ -51,25 +54,6 @@ local function in_fenced_code(buf, row)
 	return fenced
 end
 
-local function is_list_item(line)
-	return line:match("^%s*[-*+]%s+") ~= nil or line:match("^%s*%d+[%.%)]%s+") ~= nil
-end
-
-local function is_empty_list_item(line)
-	return line:match("^%s*[-*+]%s*$") ~= nil
-		or line:match("^%s*[-*+]%s+%[[ xX]%]%s*$") ~= nil
-		or line:match("^%s*%d+[%.%)]%s*$") ~= nil
-end
-
-local function parse_unordered(line)
-	return line:match("^(%s*)([-*+])%s+")
-end
-
-local function parse_ordered(line)
-	return line:match("^(%s*)(%d+)([%.%)])%s+")
-end
-
--- Indent stack tracks bullet rotation per indent level.
 local function prune_stack(stack, indent_len)
 	while #stack > 0 and stack[#stack].indent > indent_len do
 		table.remove(stack)
@@ -85,20 +69,11 @@ local function set_stack_level(stack, indent_len, bullet)
 	end
 end
 
-local function next_bullet(b)
-	for i, v in ipairs(BULLETS) do
-		if v == b then
-			return BULLETS[(i % #BULLETS) + 1]
-		end
-	end
-	return "-"
-end
-
 local function compute_unordered_bullet(stack, prev_len, cur_len, prev_bullet)
 	set_stack_level(stack, prev_len, prev_bullet)
 	local use
 	if cur_len > prev_len then
-		use = next_bullet(prev_bullet)
+		use = NEXT_BULLET[prev_bullet] or "-"
 	else
 		prune_stack(stack, cur_len)
 		use = (#stack > 0 and stack[#stack].indent == cur_len) and stack[#stack].bullet or prev_bullet
@@ -111,17 +86,15 @@ local function renumber_ordered(buf, start_row, indent, delim, start_num)
 	local row, num, scanned = start_row, start_num, 0
 	while scanned < MAX_RENUMBER_LINES do
 		local line = get_line(buf, row)
-		if not line or is_empty(line) then
+		if is_empty(line) then
 			break
 		end
-		local line_indent = line:match("^(%s*)")
-		if #line_indent <= #indent then
+		if #line:match("^(%s*)") <= #indent then
 			local ind, _, line_delim = parse_ordered(line)
-			if not ind or ind ~= indent or line_delim ~= delim then
+			if ind ~= indent or line_delim ~= delim then
 				break
 			end
-			local rest = line:gsub("^%s*%d+[%.%)]%s+", "")
-			local new_line = indent .. num .. delim .. " " .. rest
+			local new_line = indent .. num .. delim .. " " .. line:gsub("^%s*%d+[%.%)]%s+", "")
 			if new_line ~= line then
 				api.nvim_buf_set_lines(buf, row, row + 1, false, { new_line })
 			end
@@ -131,8 +104,6 @@ local function renumber_ordered(buf, start_row, indent, delim, start_num)
 	end
 end
 
---- Compute the list item that should follow `ref` (same indent), or nil if `ref` does not continue.
----@return string? next_line, table? ordered  -- ordered = { indent, delim, next_num }
 local function continuation(state, ref)
 	local o_indent, o_num, o_delim = parse_ordered(ref)
 	if o_num then
@@ -153,12 +124,11 @@ end
 
 local function can_continue(buf, ref, ref_row)
 	return ref_row >= 0
-		and is_list_item(ref)
+		and (ref:match("^%s*[-*+]%s+") ~= nil or ref:match("^%s*%d+[%.%)]%s+") ~= nil)
 		and not is_blocked(ref)
 		and not in_fenced_code(buf, ref_row)
 end
 
---- Insert `next_line` at `insert_row` (0-based), place the cursor at its end and renumber below.
 local function insert_item(buf, state, insert_row, next_line, ordered)
 	api.nvim_buf_set_lines(buf, insert_row, insert_row, false, { next_line })
 	api.nvim_win_set_cursor(0, { insert_row + 1, #next_line })
@@ -218,12 +188,8 @@ local function renumber_ordered_after_deletion(buf, deletion)
 	end
 	local prev = row > 0 and get_line(buf, row - 1) or ""
 	local prev_indent, prev_num, prev_delim = parse_ordered(prev)
-	local expected
-	if prev_num and prev_indent == cur_indent and prev_delim == cur_delim then
-		expected = tonumber(prev_num) + 1
-	elseif is_empty(prev) then
-		expected = 1
-	end
+	local expected = (prev_num and prev_indent == cur_indent and prev_delim == cur_delim) and (tonumber(prev_num) + 1)
+		or (is_empty(prev) and 1 or nil)
 	if expected and tonumber(cur_num) > expected and pcall(vim.cmd, "undojoin") then
 		renumber_ordered(buf, row, cur_indent, cur_delim, expected)
 	end
@@ -236,11 +202,12 @@ local function deleted_list_marker(lines, first, last)
 	end
 	for i = first + 2, last do
 		local line = lines[i]
-		local sibling_indent, _, sibling_delim = parse_ordered(line)
-		if sibling_indent ~= indent or sibling_delim ~= delim then
-			if #line:match("^%s*") <= #indent or is_empty(line) or is_blocked(line) or line:match("^%s*~~~") then
-				return
-			end
+		local sib_indent, _, sib_delim = parse_ordered(line)
+		if
+			(sib_indent ~= indent or sib_delim ~= delim)
+			and (#line:match("^%s*") <= #indent or is_empty(line) or is_blocked(line) or line:match("^%s*~~~"))
+		then
+			return
 		end
 	end
 	return indent, delim
@@ -255,8 +222,6 @@ local function track_deletions(buf, state)
 		state.deletion = nil
 	end
 	reset()
-	-- on_lines provides the old range, not its text. Keep the snapshot in sync
-	-- with each edit so deletion evidence does not depend on the cursor or register.
 	api.nvim_buf_attach(buf, false, {
 		on_lines = function(_, _, tick, first, old_last, new_last)
 			local lines = state.lines
@@ -285,16 +250,16 @@ local function track_deletions(buf, state)
 	})
 end
 
+local cr_key = api.nvim_replace_termcodes("<CR>", true, false, true)
+
 local function setup_buf(buf)
 	if buf_states[buf] then
-		track_deletions(buf, buf_states[buf])
-		return
+		return track_deletions(buf, buf_states[buf])
 	end
 	local state = {}
 	buf_states[buf] = state
 	track_deletions(buf, state)
 
-	-- o / O: open a continued list item synchronously (no CmdAtom/InsertEnter guessing).
 	local function open_line(below)
 		local key = below and "o" or "O"
 		if vim.bo[buf].filetype ~= "markdown" or vim.v.count > 1 then
@@ -322,8 +287,6 @@ local function setup_buf(buf)
 		open_line(false)
 	end, { buffer = buf, desc = "Open line above (mdbullets)" })
 
-	-- <CR> at end of a list item: continue it; on an empty item: exit the list.
-	local cr_key = api.nvim_replace_termcodes("<CR>", true, false, true)
 	vim.keymap.set("i", "<CR>", function()
 		if vim.bo[buf].filetype ~= "markdown" or vim.fn.pumvisible() ~= 0 then
 			return api.nvim_feedkeys(cr_key, "ni", false)
@@ -336,10 +299,10 @@ local function setup_buf(buf)
 		end
 		guarded(buf, function(b, st)
 			if is_empty_list_item(line) then
-				set_line_and_cursor(b, row, line:match("^(%s*)") or "")
-				st.last_generated_row = nil
-				st.last_generated_indent = nil
-				st.indent_stack = nil
+				local indent = line:match("^(%s*)") or ""
+				api.nvim_buf_set_lines(b, row, row + 1, false, { indent })
+				api.nvim_win_set_cursor(0, { row + 1, #indent })
+				st.last_generated_row, st.last_generated_indent, st.indent_stack = nil, nil, nil
 				return
 			end
 			local next_line, ordered = continuation(st, line)
@@ -350,7 +313,6 @@ local function setup_buf(buf)
 		end)
 	end, { buffer = buf, desc = "Continue or exit markdown list (mdbullets)" })
 
-	-- Tab / S-Tab on a freshly generated empty item rotates the bullet marker.
 	api.nvim_create_autocmd("TextChangedI", {
 		group = augroup,
 		buffer = buf,
@@ -360,14 +322,12 @@ local function setup_buf(buf)
 			end
 		end,
 	})
-
 	api.nvim_create_autocmd("TextChanged", {
 		group = augroup,
 		buffer = buf,
 		callback = function()
 			local deletion = state.deletion
 			state.deletion = nil
-			-- Undo/redo advances changedtick again after delivering on_lines.
 			if
 				not deletion
 				or deletion.tick ~= api.nvim_buf_get_changedtick(buf)
@@ -376,15 +336,13 @@ local function setup_buf(buf)
 				return
 			end
 			local undo = vim.fn.undotree()
-			if undo.seq_cur < undo.seq_last then
-				return
+			if undo.seq_cur >= undo.seq_last then
+				guarded(buf, function()
+					renumber_ordered_after_deletion(buf, deletion)
+				end)
 			end
-			guarded(buf, function()
-				renumber_ordered_after_deletion(buf, deletion)
-			end)
 		end,
 	})
-
 	api.nvim_create_autocmd({ "BufEnter", "InsertLeave" }, {
 		group = augroup,
 		buffer = buf,
@@ -393,7 +351,6 @@ local function setup_buf(buf)
 			track_deletions(buf, state)
 		end,
 	})
-
 	api.nvim_create_autocmd("BufWipeout", {
 		group = augroup,
 		buffer = buf,

@@ -5,22 +5,15 @@
 local api = vim.api
 
 local function place_cursor(win, item, lnum)
-	-- The entry may predate edits that shortened the file.
 	if lnum > api.nvim_buf_line_count(api.nvim_win_get_buf(win)) then
 		return
 	end
-	local col = item.col
-	if item.vcol == 1 then
-		col = vim.fn.virtcol2col(win, lnum, col)
-	end
+	local col = item.vcol == 1 and vim.fn.virtcol2col(win, lnum, item.col) or item.col
 	api.nvim_win_set_cursor(win, { lnum, math.max(0, col - 1) })
 end
 
 local function go_to(item, mod)
-	if type(item) ~= "table" or not item.bufnr or item.bufnr <= 0 then
-		return false
-	end
-	local fname = vim.fn.bufname(item.bufnr)
+	local fname = type(item) == "table" and item.bufnr and item.bufnr > 0 and vim.fn.bufname(item.bufnr) or ""
 	if fname == "" then
 		return false
 	end
@@ -61,8 +54,7 @@ end
 
 local function current_item(qf_win)
 	local is_loclist = (vim.fn.getwininfo(qf_win)[1] or {}).loclist == 1
-	local items = is_loclist and vim.fn.getloclist(qf_win) or vim.fn.getqflist()
-	return items[vim.fn.line(".")]
+	return (is_loclist and vim.fn.getloclist(qf_win) or vim.fn.getqflist())[vim.fn.line(".")]
 end
 
 local function open_in_target(mod, close_qf)
@@ -82,6 +74,14 @@ local function open_in_target(mod, close_qf)
 	end)
 end
 
+local target_maps = {
+	{ "g<c-s>", "split", false, "open entry in a new horizontal window" },
+	{ "g<c-v>", "vsplit", false, "open entry in a new vertical window" },
+	{ "gK", "pedit", false, "open entry in a preview window" },
+	{ "o", "drop", false, "open entry and come back" },
+	{ "O", "drop", true, "open entry and close the location/quickfix window" },
+}
+
 api.nvim_create_autocmd("FileType", {
 	group = api.nvim_create_augroup("liu/qf_ack", { clear = true }),
 	pattern = "qf",
@@ -89,29 +89,16 @@ api.nvim_create_autocmd("FileType", {
 		if vim.g.qf_mapping_ack_style == 0 then
 			return
 		end
-		local function bmap(lhs, rhs, desc)
-			vim.keymap.set("n", lhs, rhs, { buffer = ev.buf, desc = desc })
+		for _, m in ipairs(target_maps) do
+			vim.keymap.set("n", m[1], function()
+				open_in_target(m[2], m[3])
+			end, { buffer = ev.buf, desc = m[4] })
 		end
-		bmap("g<c-s>", function()
-			open_in_target("split")
-		end, "open entry in a new horizontal window")
-		bmap("g<c-v>", function()
-			open_in_target("vsplit")
-		end, "open entry in a new vertical window")
-		bmap("g<c-t>", function()
+		vim.keymap.set("n", "g<c-t>", function()
 			local item = current_item(api.nvim_get_current_win())
 			if item then
 				go_to(item, "tabedit")
 			end
-		end, "open entry in a new tab")
-		bmap("gK", function()
-			open_in_target("pedit")
-		end, "open entry in a preview window")
-		bmap("o", function()
-			open_in_target("drop")
-		end, "open entry and come back")
-		bmap("O", function()
-			open_in_target("drop", true)
-		end, "open entry and close the location/quickfix window")
+		end, { buffer = ev.buf, desc = "open entry in a new tab" })
 	end,
 })

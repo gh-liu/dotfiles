@@ -38,11 +38,6 @@ endfunction
 " https://github.com/universal-ctags/ctags
 "
 " see the `--list-languages` and `--list-kinds` options.
-command! -nargs=0 Tags call s:Tags()
-function! s:Tags() abort
-    let excludes = [".git", ".svn", ".hg"]
-    let exclude_str = join(map(copy(excludes), {_, v -> "--exclude=" . v}), " ")
-    execute "!ctags " . exclude_str . " --tag-relative=yes -R ."
-endfunction
+command! -nargs=0 Tags execute '!ctags --exclude=.git --exclude=.svn --exclude=.hg --tag-relative=yes -R .'
 
 " vim: foldmethod=marker

@@ -4,11 +4,7 @@ vim.o.exrc = true
 -- UI {{{
 vim.o.termguicolors = true
 vim.o.title = true
-vim.o.titlestring = table.concat({
-	[[%{exists('$SSH_TTY')?' <'.hostname().'>':''}]],
-	[[%{v:progname}]],
-	[[%{fnamemodify(getcwd(),':~')}]],
-}, " ")
+vim.o.titlestring = [[%{exists('$SSH_TTY')?' <'.hostname().'>':''} %{v:progname} %{fnamemodify(getcwd(),':~')}]]
 vim.o.number = true
 vim.o.relativenumber = true
 vim.o.signcolumn = "yes"
@@ -16,14 +12,7 @@ vim.o.laststatus = 3
 vim.o.winborder = "single"
 vim.o.pumborder = "single"
 vim.o.pumheight = 12
-vim.o.guicursor = table.concat({
-	"n-v:block",
-	"o:hor50",
-	"i-ci-c:ver25",
-	"r-cr:hor20",
-	"t:ver25",
-	"a:blinkwait700-blinkoff400-blinkon250-Cursor",
-}, ",")
+vim.o.guicursor = "n-v:block,o:hor50,i-ci-c:ver25,r-cr:hor20,t:ver25,a:blinkwait700-blinkoff400-blinkon250-Cursor"
 vim.o.previewpopup = "height:20,width:100"
 vim.o.cursorline = true
 
@@ -102,30 +91,18 @@ vim.opt.sessionoptions:append("globals")
 vim.api.nvim_create_autocmd("UIEnter", {
 	group = vim.api.nvim_create_augroup("liu/clipboard", { clear = true }),
 	once = true,
-	callback = function()
-		vim.schedule(function()
-			vim.o.clipboard = "unnamedplus"
-		end)
-	end,
+	callback = vim.schedule_wrap(function()
+		vim.o.clipboard = "unnamedplus"
+	end),
 })
 
--- Disable unused providers and built-in plugins
-vim.g.loaded_ruby_provider = 0
-vim.g.loaded_perl_provider = 0
-vim.g.loaded_node_provider = 0
-vim.g.loaded_python3_provider = 0
+for _, p in ipairs({ "ruby", "perl", "node", "python3" }) do
+	vim.g["loaded_" .. p .. "_provider"] = 0
+end
 vim.g.loaded_netrwPlugin = 1
 vim.g.did_install_default_menus = 1 -- avoid menu.vim
 
--- :h terminal-debugger
-vim.g.termdebug_config = {
-	wide = 1,
-	sign = "",
-	map_minus = 0,
-	map_plus = 0,
-}
-
--- Language specific
+vim.g.termdebug_config = { wide = 1, sign = "", map_minus = 0, map_plus = 0 }
 vim.g.rst_fold_enabled = 1 -- treesitter does not support rst fold
 vim.g.ftplugin_sql_omni_key = "<leader>S"
 

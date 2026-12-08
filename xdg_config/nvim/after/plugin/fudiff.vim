@@ -52,9 +52,7 @@ function! s:ClearStaleMeta(item) abort
   if type(data) != v:t_dict || (!has_key(data, 'fugitive_peer') && !has_key(data, 'fugitive_difftool'))
     return 0
   endif
-  let cleaned = copy(data)
-  silent! call remove(cleaned, 'fugitive_peer')
-  silent! call remove(cleaned, 'fugitive_difftool')
+  let cleaned = filter(copy(data), 'v:key !=# "fugitive_peer" && v:key !=# "fugitive_difftool"')
   if empty(cleaned)
     call remove(a:item, 'user_data')
   else
@@ -385,6 +383,7 @@ function! s:DiffPanes(exclude_winid, with_labels) abort
   return panes
 endfunction
 
+let s:kind_rank = {'commit': 1, 'stage': 2, 'worktree': 3}
 function! s:OldDiffWinId(panes) abort
   if len(a:panes) != 2
     return 0
@@ -393,18 +392,8 @@ function! s:OldDiffWinId(panes) abort
   if (p0.kind ==# 'stage' && p0.rev !=# ':0') || (p1.kind ==# 'stage' && p1.rev !=# ':0')
     return 0
   endif
-  if p0.kind ==# 'worktree' && p1.kind !=# 'worktree'
-    return p1.winid
-  elseif p1.kind ==# 'worktree' && p0.kind !=# 'worktree'
-    return p0.winid
-  elseif p0.kind ==# 'stage' && p1.kind ==# 'commit'
-    return p1.winid
-  elseif p1.kind ==# 'stage' && p0.kind ==# 'commit'
-    return p0.winid
-  elseif p0.kind ==# 'commit' && p1.kind ==# 'commit'
-    return p0.winid
-  endif
-  return 0
+  let [r0, r1] = [s:kind_rank[p0.kind], s:kind_rank[p1.kind]]
+  return r0 != r1 ? (r0 < r1 ? p0.winid : p1.winid) : (p0.kind ==# 'commit' ? p0.winid : 0)
 endfunction
 
 function! s:SetOldSideWinHighlight(winid, enable) abort

@@ -6,8 +6,10 @@ nnoremap <leader>Q <cmd>qall!<CR>
 nnoremap <leader>w <cmd>write<cr>
 nnoremap <leader>W <cmd>wall<cr>
 
-cabbr <expr> W (getcmdtype() is# ':' && getcmdline() is# 'W') ? 'w' : 'W'
-cabbr <expr> Q (getcmdtype() is# ':' && getcmdline() is# 'Q') ? 'q' : 'Q'
+for s:c in ['W', 'Q', 'E']
+  execute printf("cabbr <expr> %s (getcmdtype() is# ':' && getcmdline() is# '%s') ? '%s' : '%s'", s:c, s:c, tolower(s:c), s:c)
+endfor
+unlet s:c
 " }}}
 " navigation {{{
 " do not need `zv` cause option `foldopen` contain search
@@ -70,13 +72,10 @@ nnoremap <silent> <C-w>z :wincmd z<Bar>cclose<Bar>lclose<CR>
 nnoremap <silent> <C-w><C-z> :wincmd z<Bar>cclose<Bar>lclose<CR>
 
 nnoremap <leader>t <cmd>tabnew <bar> tcd .<cr>
-nnoremap <leader>1 1gt
-nnoremap <leader>2 2gt
-nnoremap <leader>3 3gt
-nnoremap <leader>4 4gt
-nnoremap <leader>5 5gt
-nnoremap <leader>6 6gt
-nnoremap <leader>7 7gt
+for s:i in range(1, 7)
+  execute 'nnoremap <leader>' . s:i . ' ' . s:i . 'gt'
+endfor
+unlet s:i
 
 nnoremap [<tab> <cmd>tabprev<cr>
 nnoremap ]<tab> <cmd>tabnext<cr>
@@ -98,13 +97,7 @@ nnoremap <expr> zC printf('<cmd>silent! execute "normal! zC%szz"<cr>', repeat('z
 nnoremap <expr> zN v:count > 0 ? printf('<Cmd>setlocal foldenable foldlevel=%d<CR>', v:count-1) : '<Cmd>setlocal foldenable<CR>'
 " zm: If foldenable is off, open all folds first, then fold more
 nnoremap <expr> zm (!&foldenable ? 'zR' : '') . v:count1 . 'zm'
-nnoremap z? <cmd> setlocal foldenable?
-\ <bar> setlocal foldlevel?
-\ <bar> setlocal foldmethod?
-\ <bar> setlocal foldexpr?
-\ <bar> setlocal foldmarker?
-\ <bar> setlocal foldtext?
-\ <cr>
+nnoremap z? <cmd>setlocal foldenable? foldlevel? foldmethod? foldexpr? foldmarker? foldtext?<cr>
 " }}}
 " misc {{{
 " jump to context
@@ -135,8 +128,6 @@ endif
 nnoremap \e :edit **/
 nnoremap \s :split **/
 nnoremap \v :vsplit **/
-
-cabbr <expr> E (getcmdtype() is# ':' && getcmdline() is# 'E') ? 'e' : 'E'
 " }}}
 " search {{{
 " Mark position before search
