@@ -465,7 +465,7 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
   expect(expanded).toContain("script shortened; see child session");
   expect(expanded).toContain("Summary");
   expect(expanded).toContain("All checks passed");
-  expect(expanded).toContain("Thinking xhigh · ↑1.5k ↓320 · 2.4k cached");
+  expect(expanded).toContain("xhigh · ↑1.5k ↓320 · 2.4k cached");
   expect(expanded).not.toContain("**All checks passed**");
   expect(expanded).toContain("Child session: /tmp/oracle-session.jsonl");
 
@@ -524,7 +524,8 @@ test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThin
   const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text } as any;
 
   const callRenderer = createRenderCall("oracle");
-  expect(callRenderer({} as any, theme, { expanded: true } as any).render(80).map((l) => l.trimEnd())).toEqual(["oracle"]);
+  expect(callRenderer({} as any, theme, { expanded: true } as any).render(80).map((l) => l.trimEnd())).toEqual(["oracle · Blind"]);
+  expect(callRenderer({ includeParentSession: true } as any, theme, { expanded: true } as any).render(80).map((l) => l.trimEnd())).toEqual(["oracle"]);
 
   const ansiAtBoundary = `${"a".repeat(76)}\x1b[31mRED_TAIL`;
   const details: Details = {
@@ -625,7 +626,7 @@ test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThin
   expect(styledOut).toContain("script shortened; see child session");
   expect(styledOut).not.toContain("Read-only");
   expect(styledOut).toContain("<accent>fixture/oracle-model</accent>");
-  expect(styledOut).toContain("<thinkingXhigh>Thinking xhigh</thinkingXhigh>");
+  expect(styledOut).toContain("<thinkingXhigh>xhigh</thinkingXhigh>");
 
   // Narrow width wraps Thought lines while keeping continuous vertical gutter on every visual line
   const narrowThought = renderResult(

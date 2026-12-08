@@ -36,9 +36,21 @@ import {
 const MAX_COLLAPSED_TOP_LEVEL = 8;
 const MAX_COLLAPSED_NESTED_RUNNING = 4;
 
+interface HeaderMetadata {
+  badge?: string;
+  model?: string;
+  thinking?: { text: string; color: ThemeColor };
+}
+
 interface CallRenderState {
   task?: string;
   taskMarkdown?: Markdown;
+  headerTitle?: string;
+  headerInvalid?: boolean;
+  headerText?: Text;
+  headerRendered?: boolean;
+  headerRenderedMeta?: HeaderMetadata;
+  headerMeta?: HeaderMetadata;
 }
 
 interface TimelineTree {
@@ -403,6 +415,76 @@ function resolveUiBadge(details: Details, args: Partial<SubagentParams> | undefi
   return undefined;
 }
 
+function resolveThinkingBadge(details: Details): { text: string; color: ThemeColor } | undefined {
+  if (!details.effectiveThinking) return undefined;
+  const changed = details.requestedThinking && details.requestedThinking !== details.effectiveThinking;
+  return {
+    text: `${changed ? `${details.requestedThinking} → ` : ""}${details.effectiveThinking}`,
+    color: THINKING_COLOR[details.effectiveThinking] ?? "muted",
+  };
+}
+
+function resolveHeaderMetadataFromDetails(
+  details: Details,
+  args: Partial<SubagentParams> | undefined,
+): HeaderMetadata {
+  const badge = resolveUiBadge(details, args);
+  const model = details.effectiveModel && details.effectiveModel !== details.parentModel
+    ? details.effectiveModel
+    : undefined;
+  const thinking = resolveThinkingBadge(details);
+  return {
+    ...(badge ? { badge } : {}),
+    ...(model ? { model } : {}),
+    ...(thinking ? { thinking } : {}),
+  };
+}
+
+function resolveInitialBadgeFromArgs(
+  title: string,
+  args: Record<string, unknown> | undefined,
+): string | undefined {
+  if (title === "oracle") {
+    return args?.includeParentSession === undefined || args?.includeParentSession === false ? "Blind" : undefined;
+  }
+  if (title === "subagent") {
+    return args?.readOnly === true ? "Read-only" : undefined;
+  }
+  return undefined;
+}
+
+function formatHeaderLine(
+  title: string,
+  invalid: boolean,
+  meta: HeaderMetadata | undefined,
+  theme: Theme,
+): string {
+  const head = invalid
+    ? `${boldTitle(theme, title)} ${theme.fg("error", "[invalid arg]")}`
+    : boldTitle(theme, title);
+  const parts = [head];
+  if (meta?.badge) parts.push(theme.fg("muted", display(meta.badge)));
+  if (meta?.model) parts.push(theme.fg("accent", display(meta.model)));
+  if (meta?.thinking) parts.push(theme.fg(meta.thinking.color, meta.thinking.text));
+  return parts.join(theme.fg("dim", " · "));
+}
+
+function syncCallHeader(
+  details: Details,
+  ctx: Parameters<NonNullable<ToolDefinition<any, Details>["renderResult"]>>[3],
+  theme: Theme,
+): { meta: HeaderMetadata; shownInHeader?: HeaderMetadata } {
+  const meta = resolveHeaderMetadataFromDetails(details, ctx?.args as Partial<SubagentParams> | undefined);
+  const state = ctx?.state as CallRenderState | undefined;
+  if (!state?.headerText) return { meta };
+  if (!state.headerRendered) {
+    state.headerMeta = meta;
+    state.headerText.setText(formatHeaderLine(state.headerTitle ?? "", Boolean(state.headerInvalid), meta, theme));
+    return { meta, shownInHeader: meta };
+  }
+  return { meta, shownInHeader: state.headerRenderedMeta };
+}
+
 function hasTruncatedEntries(entries: TimelineEntry[]): boolean {
   return entries.some((entry) =>
     entry.kind === "thinking" ? Boolean(entry.truncated) : Boolean(entry.argsTruncated),
@@ -416,6 +498,8 @@ function renderFooter(
   options: { expanded: boolean; isPartial: boolean },
   ctx: Parameters<NonNullable<ToolDefinition<any, Details>["renderResult"]>>[3],
   theme: Theme,
+  meta: HeaderMetadata,
+  shownInHeader?: HeaderMetadata,
 ): void {
   component.addChild(new Spacer(1));
   const elapsed = options.isPartial ? Date.now() - details.startedAt : ctx?.durationMs ?? details.durationMs ?? 0;
@@ -427,21 +511,10 @@ function renderFooter(
   const cost = details.usage?.cost?.total;
   if (cost !== undefined && cost > 0) parts.push(theme.fg("text", formatCost(cost)));
 
-  const badge = resolveUiBadge(details, ctx?.args as Partial<SubagentParams> | undefined);
-  if (badge) parts.push(theme.fg("muted", display(badge)));
-
-  if (details.effectiveModel && details.effectiveModel !== details.parentModel) {
-    parts.push(theme.fg("accent", display(details.effectiveModel)));
-  }
-  if (options.expanded && details.effectiveThinking) {
-    const changed = details.requestedThinking && details.requestedThinking !== details.effectiveThinking;
-    const thinkingColor = THINKING_COLOR[details.effectiveThinking] ?? "muted";
-    parts.push(
-      theme.fg(
-        thinkingColor,
-        `Thinking ${changed ? `${details.requestedThinking} → ` : ""}${details.effectiveThinking}`,
-      ),
-    );
+  if (meta.badge && !shownInHeader?.badge) parts.push(theme.fg("muted", display(meta.badge)));
+  if (meta.model && !shownInHeader?.model) parts.push(theme.fg("accent", display(meta.model)));
+  if (options.expanded && meta.thinking && !shownInHeader?.thinking) {
+    parts.push(theme.fg(meta.thinking.color, meta.thinking.text));
   }
   if (options.expanded) parts.push(...formatTokenUsage(details.usage, theme));
 
@@ -462,17 +535,38 @@ function renderFooter(
 
 export function createRenderCall(title: string) {
   return (
-    args: Partial<Pick<SubagentParams, "task" | "description">> | undefined,
+    args: (Partial<Pick<SubagentParams, "task" | "description" | "readOnly">> & { includeParentSession?: unknown }) | undefined,
     theme: Theme,
     ctx: Parameters<NonNullable<ToolDefinition["renderCall"]>>[2],
   ) => {
     const component = reuseContainer(ctx?.lastComponent);
     const invalidDesc = args?.description !== undefined && typeof args.description !== "string";
     const invalidTask = args?.task !== undefined && typeof args.task !== "string";
-    const header = invalidDesc || invalidTask
-      ? `${boldTitle(theme, title)} ${theme.fg("error", "[invalid arg]")}`
-      : boldTitle(theme, title);
-    component.addChild(new Text(header, 0, 0));
+    const invalid = invalidDesc || invalidTask;
+    const state = ctx?.state as CallRenderState | undefined;
+    const initialBadge = resolveInitialBadgeFromArgs(title, args as Record<string, unknown> | undefined);
+    const initialMeta: HeaderMetadata | undefined = state?.headerMeta ?? (initialBadge ? { badge: initialBadge } : undefined);
+    const headerText = new Text(formatHeaderLine(title, invalid, initialMeta, theme), 0, 0);
+    if (state) {
+      state.headerTitle = title;
+      state.headerInvalid = invalid;
+      state.headerText = headerText;
+      state.headerRendered = false;
+      state.headerRenderedMeta = undefined;
+    }
+    const headerComponent: Component = {
+      render(width) {
+        if (state) {
+          state.headerRendered = true;
+          state.headerRenderedMeta = state.headerMeta ?? initialMeta;
+        }
+        return headerText.render(width);
+      },
+      invalidate() {
+        headerText.invalidate();
+      },
+    };
+    component.addChild(headerComponent);
     const desc = typeof args?.description === "string" ? display(args.description).trim() : "";
     const task = typeof args?.task === "string" ? display(args.task).trim() : "";
 
@@ -482,7 +576,6 @@ export function createRenderCall(title: string) {
       if (task) {
         const markdownTheme = resolveMarkdownTheme();
         if (markdownTheme) {
-          const state = ctx.state as CallRenderState | undefined;
           if (state && state.task === task && state.taskMarkdown) {
             component.addChild(state.taskMarkdown);
           } else {
@@ -536,7 +629,8 @@ export const renderResult: NonNullable<ToolDefinition<any, Details>["renderResul
   }
 
   if (details) {
-    renderFooter(component, details, entries, options, ctx, theme);
+    const { meta, shownInHeader } = syncCallHeader(details, ctx, theme);
+    renderFooter(component, details, entries, options, ctx, theme, meta, shownInHeader);
   }
   return component;
 };

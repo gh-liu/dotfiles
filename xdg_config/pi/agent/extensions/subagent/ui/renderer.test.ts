@@ -318,3 +318,110 @@ test("SessionTelemetry merges consecutive thinking blocks, attaches reasoning to
   expect(afterTurn4).toHaveLength(4);
   expect(afterTurn4[3].kind === "thinking" && afterTurn4[3].tokens).toBeUndefined();
 });
+
+test("paired renderCall and renderResult move badge, model, and thinking to the header line without footer duplication", () => {
+  const oracleCall = createRenderCall("oracle");
+  const colorSpy = {
+    fg: (color: string, value: string) => `<${color}>${value}</${color}>`,
+    bold: (value: string) => value,
+  } as Theme;
+  const state: Record<string, unknown> = {};
+  const args = { task: "Review design" };
+  const details = makeDetails({
+    toolCount: 69,
+    durationMs: 131_000,
+    uiBadge: "Blind",
+    parentModel: "anthropic/claude-opus",
+    effectiveModel: "openai-codex/gpt-6.2-astra",
+    requestedThinking: "xhigh",
+    effectiveThinking: "xhigh",
+    usage: {
+      input: 12_000,
+      output: 5_100,
+      cacheRead: 8_000,
+      cacheWrite: 0,
+      reasoning: 2_400,
+      totalTokens: 25_100,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 1.01 },
+    },
+  });
+
+  // Frame 0 (before renderResult): oracle immediately shows Blind from args.
+  const preCall = oracleCall(args, theme, { expanded: false, state: {} } as any).render(100).join("\n");
+  expect(preCall.split("\n")[0].trimEnd()).toBe("oracle · Blind");
+
+  // TUI lifecycle: renderCall runs, then renderResult updates headerText before either renders.
+  for (const expanded of [false, true]) {
+    const callComp = oracleCall(args, colorSpy, { expanded, state } as any);
+    const resultComp = renderResult(
+      { content: [{ type: "text", text: "Done" }], details },
+      { expanded, isPartial: false },
+      colorSpy,
+      { args, state, isError: false } as any,
+    );
+    const callOut = callComp.render(240).join("\n");
+    const resultOut = resultComp.render(240).join("\n");
+
+    expect(callOut.split("\n")[0].trimEnd()).toBe(
+      "<toolTitle>oracle</toolTitle><dim> · </dim><muted>Blind</muted><dim> · </dim><accent>openai-codex/gpt-6.2-astra</accent><dim> · </dim><thinkingXhigh>xhigh</thinkingXhigh>",
+    );
+    expect(resultOut).not.toContain("Blind");
+    expect(resultOut).not.toContain("openai-codex/gpt-6.2-astra");
+    expect(resultOut).not.toContain("xhigh");
+    expect(resultOut).toContain("<dim>Took 2m 11s</dim><dim> · </dim><muted>69 tools</muted><dim> · </dim><text>$1.01</text>");
+    if (expanded) {
+      expect(resultOut).toContain("↑12k ↓5.1k (2.4k thinking)");
+    }
+  }
+
+  // Clamped thinking renders requested → effective, and same-as-parent model is omitted.
+  const subagentCall = createRenderCall("subagent");
+  const subState: Record<string, unknown> = {};
+  const subArgs = { description: "Explore", task: "Read files", readOnly: true };
+  const subCallComp = subagentCall(subArgs, theme, { expanded: false, state: subState } as any);
+  const subResultComp = renderResult(
+    {
+      content: [{ type: "text", text: "ok" }],
+      details: makeDetails({
+        uiBadge: "Read-only",
+        parentModel: "fixture/test",
+        effectiveModel: "fixture/test",
+        requestedThinking: "off",
+        effectiveThinking: "low",
+      }),
+    },
+    { expanded: false, isPartial: false },
+    theme,
+    { args: subArgs, state: subState, isError: false } as any,
+  );
+  expect(subCallComp.render(100)[0].trimEnd()).toBe("subagent · Read-only · off → low");
+  const subFooter = subResultComp.render(100).join("\n");
+  expect(subFooter).not.toContain("Read-only");
+  expect(subFooter).not.toContain("off → low");
+});
+
+test("HTML export order (renderCall rendered before renderResult) avoids duplicating Blind while preserving model and thinking in footer", () => {
+  const oracleCall = createRenderCall("oracle");
+  const state: Record<string, unknown> = {};
+  const args = { task: "Review" };
+  const details = makeDetails({
+    uiBadge: "Blind",
+    parentModel: "fixture/parent",
+    effectiveModel: "openai-codex/gpt-6.2-astra",
+    effectiveThinking: "xhigh",
+  });
+
+  // HTML export renders callComponent to text before invoking renderResult.
+  const callText = oracleCall(args, theme, { expanded: false, state } as any).render(100).join("\n");
+  expect(callText.split("\n")[0].trimEnd()).toBe("oracle · Blind");
+
+  const resultExpanded = renderResult(
+    { content: [{ type: "text", text: "Done" }], details },
+    { expanded: true, isPartial: false },
+    theme,
+    { args, state, isError: false } as any,
+  ).render(120).join("\n");
+  expect(resultExpanded).not.toContain("Blind");
+  expect(resultExpanded).toContain("openai-codex/gpt-6.2-astra");
+  expect(resultExpanded).toContain("xhigh");
+});
