@@ -48,13 +48,13 @@ local tracker = require("liu.utils").lsp_cursor_tracker({
 				textDocument = lsp.util.make_text_document_params(update.buf),
 				position = vim.pos.cursor(update.buf, update.cursor):to_lsp(client.offset_encoding),
 			}
-		end, function(err, result, ctx, cfg)
-			if not is_current(update) then
+		end, function(_, result, ctx)
+			if not is_current(update) or not result then
 				return
 			end
 			local client = lsp.get_client_by_id(ctx.client_id)
 			if client and client.attached_buffers[update.buf] then
-				(client.handlers[method] or lsp.handlers[method])(err, result, ctx, cfg)
+				lsp.util.buf_highlight_references(update.buf, result, client.offset_encoding)
 			end
 		end, function() end)
 	end,
