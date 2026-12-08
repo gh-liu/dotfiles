@@ -72,7 +72,7 @@ async function makeContext(opts?: { trusted?: boolean; parentSessionFile?: strin
   } as unknown as ExtensionToolContext;
 }
 
-test("inherits parent model and thinkingLevel when oracle config is empty, injects parent session file, and exposes read-only + bash + codemode", async () => {
+test("inherits parent model and thinkingLevel when oracle config is empty, defaults to blind review, and exposes read-only + bash + codemode", async () => {
   respond = (_body, response) => answer(response, { content: "Oracle advice: invariant holds." });
   const parentPath = join(root, "parent-session.jsonl");
   const ctx = await makeContext({ parentSessionFile: parentPath });
@@ -84,7 +84,7 @@ test("inherits parent model and thinkingLevel when oracle config is empty, injec
   expect(result.details.effectiveModel).toBe("fixture/parent-model");
   expect(result.details.requestedThinking).toBe("low");
   expect(result.details.writeBoundary).toBe("advisory-readonly");
-  expect(result.details.uiBadge).toBeUndefined();
+  expect(result.details.uiBadge).toBe("Blind");
   expect(result.details.sessionFile).toContain(join("sessions", "oracle"));
 
   expect(requests).toHaveLength(1);
@@ -105,7 +105,9 @@ test("inherits parent model and thinkingLevel when oracle config is empty, injec
     ? userContent
     : (userContent ?? []).map((part: any) => part.text ?? "").join("\n");
   expect(userText).toContain("Check invariant in foo.ts");
-  expect(userText).toContain(`Parent session file: ${parentPath}`);
+  expect(userText).toContain("Blind review mode");
+  expect(userText).not.toContain(parentPath);
+  expect(userText).not.toContain("Parent session file:");
 });
 
 test("loads MCP servers for codemode via createMcpExtension", async () => {
@@ -215,6 +217,7 @@ test("oracle.execute returns structured error Result on invalid config or empty 
   expect(badConfig.isError).toBe(true);
   expect(badConfig.details.status).toBe("error");
   expect(badConfig.details.writeBoundary).toBe("advisory-readonly");
+  expect(badConfig.details.uiBadge).toBe("Blind");
   expect(badConfig.content[0]).toEqual({
     type: "text",
     text: expect.stringMatching(/^Oracle failed: Unknown oracle setting key\(s\) in global settings\.json: thinking/),
@@ -226,12 +229,25 @@ test("oracle.execute returns structured error Result on invalid config or empty 
   const cancelledBeforeConfig = await oracle.execute("call-pre-aborted", { task: "Review diff" }, preAborted.signal, undefined, ctx);
   expect(cancelledBeforeConfig.isError).toBe(true);
   expect(cancelledBeforeConfig.details.status).toBe("cancelled");
+  expect(cancelledBeforeConfig.details.uiBadge).toBe("Blind");
   expect(cancelledBeforeConfig.content[0]).toEqual({ type: "text", text: "Oracle cancelled." });
+
+  const cancelledWithContext = await oracle.execute(
+    "call-pre-aborted-ctx",
+    { task: "Review diff", includeParentSession: true },
+    preAborted.signal,
+    undefined,
+    ctx,
+  );
+  expect(cancelledWithContext.isError).toBe(true);
+  expect(cancelledWithContext.details.status).toBe("cancelled");
+  expect(cancelledWithContext.details.uiBadge).toBeUndefined();
 
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({ oracle: {} }));
   const emptyTask = await oracle.execute("call-empty", { task: "   " }, undefined, undefined, ctx);
   expect(emptyTask.isError).toBe(true);
   expect(emptyTask.details.status).toBe("error");
+  expect(emptyTask.details.uiBadge).toBe("Blind");
   expect(emptyTask.content[0]).toEqual({ type: "text", text: "Oracle failed: Missing oracle task." });
 });
 
@@ -756,33 +772,76 @@ test("oracle tool definition enforces prompt-only read-only wording, bounded des
   expect((oracle.parameters as any).properties).toHaveProperty("includeParentSession");
 });
 
-test("withholds parent session file and marks Blind badge when includeParentSession is false", async () => {
+test("handles explicit includeParentSession false/true (with and without parent file) and renders Blind badge", async () => {
+  initTheme("dark", false);
+  const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text } as any;
   respond = (_body, response) => answer(response, { content: "Blind review: doc omits retry semantics." });
   const parentPath = join(root, "secret-parent-session.jsonl");
-  const ctx = await makeContext({ parentSessionFile: parentPath });
+  const ctxWithParent = await makeContext({ parentSessionFile: parentPath });
 
-  const result = await oracle.execute(
+  const blindResult = await oracle.execute(
     "call-blind",
     { task: "Review docs/design.md as a fresh reader", includeParentSession: false },
     undefined,
     undefined,
-    ctx,
+    ctxWithParent,
   );
 
-  expect(result.isError).toBe(false);
-  expect(result.content[0]).toEqual({ type: "text", text: "Blind review: doc omits retry semantics." });
-  expect(result.details.uiBadge).toBe("Blind");
+  expect(blindResult.isError).toBe(false);
+  expect(blindResult.content[0]).toEqual({ type: "text", text: "Blind review: doc omits retry semantics." });
+  expect(blindResult.details.uiBadge).toBe("Blind");
+
+  const renderedBlind = stripTerminalSequences(
+    renderResult(blindResult, { expanded: true, isPartial: false }, theme, { isError: false } as any)
+      .render(100)
+      .join("\n"),
+  );
+  expect(renderedBlind).toContain("Blind");
+
+  const extractUserText = (req: any) => {
+    const content = req.messages.find((m: any) => m.role === "user")?.content;
+    return typeof content === "string" ? content : (content ?? []).map((part: any) => part.text ?? "").join("\n");
+  };
 
   expect(requests).toHaveLength(1);
-  const req = requests[0];
-  const userContent = req.messages.find((m: any) => m.role === "user")?.content;
-  const userText = typeof userContent === "string"
-    ? userContent
-    : (userContent ?? []).map((part: any) => part.text ?? "").join("\n");
-  expect(userText).toContain("Review docs/design.md as a fresh reader");
-  expect(userText).toContain("Blind review mode");
-  expect(userText).not.toContain(parentPath);
-  expect(userText).not.toContain("Parent session file:");
+  const blindUserText = extractUserText(requests[0]);
+  expect(blindUserText).toContain("Review docs/design.md as a fresh reader");
+  expect(blindUserText).toContain("Blind review mode");
+  expect(blindUserText).not.toContain(parentPath);
+  expect(blindUserText).not.toContain("Parent session file:");
+
+  // Explicit includeParentSession: true with parent file attaches the path and omits Blind badge
+  const contextResult = await oracle.execute(
+    "call-ctx-with-file",
+    { task: "Check prior review fixes", includeParentSession: true },
+    undefined,
+    undefined,
+    ctxWithParent,
+  );
+  expect(contextResult.isError).toBe(false);
+  expect(contextResult.details.uiBadge).toBeUndefined();
+  expect(requests).toHaveLength(2);
+  const contextUserText = extractUserText(requests[1]);
+  expect(contextUserText).toContain("Check prior review fixes");
+  expect(contextUserText).toContain(`Parent session file: ${parentPath}`);
+  expect(contextUserText).not.toContain("Blind review mode");
+
+  // Explicit includeParentSession: true without parent file sends only the task
+  const ctxWithoutParent = await makeContext();
+  const noFileResult = await oracle.execute(
+    "call-ctx-no-file",
+    { task: "Check invariant without file", includeParentSession: true },
+    undefined,
+    undefined,
+    ctxWithoutParent,
+  );
+  expect(noFileResult.isError).toBe(false);
+  expect(noFileResult.details.uiBadge).toBeUndefined();
+  expect(requests).toHaveLength(3);
+  const noFileUserText = extractUserText(requests[2]);
+  expect(noFileUserText).toContain("Check invariant without file");
+  expect(noFileUserText).not.toContain("Parent session file:");
+  expect(noFileUserText).not.toContain("Blind review mode");
 });
 
 test("rejects non-boolean includeParentSession with structured error Result", async () => {
@@ -797,6 +856,7 @@ test("rejects non-boolean includeParentSession with structured error Result", as
 
   expect(result.isError).toBe(true);
   expect(result.details.status).toBe("error");
+  expect(result.details.uiBadge).toBeUndefined();
   expect(result.content[0]).toEqual({
     type: "text",
     text: "Oracle failed: Invalid oracle includeParentSession: expected a boolean.",

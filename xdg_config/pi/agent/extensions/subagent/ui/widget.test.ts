@@ -47,7 +47,7 @@ test("tracks only top-level runs and keeps finished runs until the batch is clea
   expect(store.runs).toMatchObject([
     { title: "Review err", status: "error", error: "Blocked", durationMs: 500, readOnly: true },
     { title: "Review cancelled", status: "cancelled", durationMs: 300 },
-    { title: "Inspect race", status: "running", readOnly: false },
+    { title: "Inspect race", status: "running", readOnly: false, blind: true },
   ]);
   expect(store.update(update("err", details()))).toBe(false);
   store.end({ ...end("last"), toolName: "oracle" });
@@ -56,13 +56,28 @@ test("tracks only top-level runs and keeps finished runs until the batch is clea
   expect(store.runs).toEqual([]);
 });
 
-test("updates the start timestamp and read-only badge from telemetry", () => {
+test("updates the start timestamp, read-only badge, and oracle blind badge from args and telemetry", () => {
   const store = new SubagentWidgetStore();
   store.start({ ...start("first"), args: {} }, "/repo", 1000);
   store.update(update("first", details({ startedAt: 1100, uiBadge: "Read-only" })));
   expect(store.runs).toMatchObject([{ startedAt: 1100, readOnly: true }]);
   store.end(end("first"));
   expect(store.runs).toMatchObject([{ status: "ok" }]);
+
+  store.start({ ...start("blind-oracle", "oracle"), args: { task: "Audit plan" } }, "/repo", 1000);
+  store.start(
+    { ...start("ctx-oracle", "oracle"), args: { task: "Follow up", includeParentSession: true } },
+    "/repo",
+    1000,
+  );
+  expect(store.runs.slice(1)).toMatchObject([
+    { toolName: "oracle", title: "Audit plan", blind: true },
+    { toolName: "oracle", title: "Follow up", blind: false },
+  ]);
+  store.update({ ...update("ctx-oracle", details({ startedAt: 1200, uiBadge: "Blind" })), toolName: "oracle" });
+  expect(store.runs[2]).toMatchObject({ blind: true });
+  store.update({ ...update("blind-oracle", details({ startedAt: 1200 })), toolName: "oracle" });
+  expect(store.runs[1]).toMatchObject({ blind: false });
 });
 
 test("overflow favors live runs, then failures, then cancellations, in launch order", () => {
@@ -93,6 +108,10 @@ test("rows fit narrow and wide terminals and keep the marker and elapsed time", 
   const item = run({ details: details({ effectiveModel: "provider/model/variant", parentModel: "provider/default" }) });
   expect(renderWidgetRow(item, 80, theme, 3000)).toBe("● subagent(ro): Review 配置 · model/variant · Thinking… · 2.0s");
   expect(renderWidgetRow(item, 45, theme, 3000)).not.toContain("model/variant");
+  const blindOracle = run({ toolName: "oracle", title: "Audit plan", readOnly: false, blind: true });
+  expect(renderWidgetRow(blindOracle, 80, theme, 3000)).toBe("● oracle(blind): Audit plan · Starting… · 2.0s");
+  const ctxOracle = run({ toolName: "oracle", title: "Follow up", readOnly: false, blind: false });
+  expect(renderWidgetRow(ctxOracle, 80, theme, 3000)).toBe("● oracle: Follow up · Starting… · 2.0s");
   for (const width of [120, 80, 45, 20]) {
     const line = renderWidgetRow(item, width, theme, 3000);
     expect(visibleWidth(line)).toBeLessThanOrEqual(width);

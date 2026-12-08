@@ -28,6 +28,7 @@ export interface WidgetRun {
   title: string;
   cwd: string;
   readOnly: boolean;
+  blind?: boolean;
   modelOverride?: string;
   status: RunStatus;
   startedAt: number;
@@ -50,13 +51,20 @@ export class SubagentWidgetStore {
   start(event: ToolExecutionStartEvent, cwd: string, now = Date.now()): boolean {
     const { toolCallId, toolName, parentToolCallId } = event;
     if (parentToolCallId !== undefined || (toolName !== "subagent" && toolName !== "oracle") || this.batch.has(toolCallId)) return false;
-    const args = event.args as { task?: unknown; description?: unknown; readOnly?: unknown; model?: unknown } | undefined;
+    const args = event.args as {
+      task?: unknown;
+      description?: unknown;
+      readOnly?: unknown;
+      includeParentSession?: unknown;
+      model?: unknown;
+    } | undefined;
     const title = toolName === "oracle" && typeof args?.task === "string" ? summarizeTask(args.task) : args?.description;
     this.batch.set(toolCallId, {
       toolName,
       title: typeof title === "string" ? singleLine(title) : "",
       cwd,
       readOnly: toolName === "subagent" && args?.readOnly === true,
+      blind: toolName === "oracle" && (args?.includeParentSession === undefined || args?.includeParentSession === false),
       modelOverride: toolName === "subagent" && typeof args?.model === "string" ? args.model.trim() : undefined,
       status: "running",
       startedAt: now,
@@ -99,6 +107,9 @@ export class SubagentWidgetStore {
     run.details = details;
     run.startedAt = details.startedAt;
     run.readOnly = details.writeBoundary === "strict-readonly" || details.uiBadge === "Read-only" || run.readOnly;
+    if (run.toolName === "oracle") {
+      run.blind = details.uiBadge === "Blind";
+    }
   }
 }
 

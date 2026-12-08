@@ -43,7 +43,8 @@ export function renderWidgetRow(run: WidgetRun, width: number, theme: Theme, now
   const budget = width - visibleWidth(marker) - 1 - visibleWidth(SEPARATOR + elapsed);
   if (budget < 1) return truncateToWidth(`${marker} ${elapsed}`, width, "");
 
-  const title = `${run.toolName}${run.readOnly ? "(ro)" : ""}${run.title ? `: ${run.title}` : ""}`;
+  const tag = run.readOnly ? "(ro)" : run.blind ? "(blind)" : "";
+  const title = `${run.toolName}${tag}${run.title ? `: ${run.title}` : ""}`;
   const effectiveModel = run.details?.effectiveModel;
   const model = effectiveModel === undefined
     ? run.modelOverride

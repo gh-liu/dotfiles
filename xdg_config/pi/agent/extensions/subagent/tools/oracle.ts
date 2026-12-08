@@ -101,6 +101,10 @@ function buildOracleSpec(promptText: string, agentDir: string, uiBadge?: string)
   };
 }
 
+function blindBadge(includeParentSession: unknown): string | undefined {
+  return includeParentSession === undefined || includeParentSession === false ? "Blind" : undefined;
+}
+
 export async function runOracle(
   params: { task: string; includeParentSession?: boolean },
   signal: AbortSignal | undefined,
@@ -111,15 +115,17 @@ export async function runOracle(
   >,
 ): Promise<Result> {
   const startedAt = Date.now();
+  const uiBadge = blindBadge(params.includeParentSession);
   if (signal?.aborted) {
     return failureResult("cancelled", "Oracle cancelled.", ctx, {
       startedAt,
       writeBoundary: "advisory-readonly",
+      uiBadge,
     });
   }
 
   let task: string;
-  let includeParentSession = true;
+  let includeParentSession = false;
   let agentDir: string;
   let config: OracleSettings;
   try {
@@ -138,6 +144,7 @@ export async function runOracle(
     return failureResult("error", `Oracle failed: ${message}`, ctx, {
       startedAt,
       writeBoundary: "advisory-readonly",
+      uiBadge,
     });
   }
 
@@ -149,7 +156,7 @@ export async function runOracle(
       : task;
 
   return runChildSession(
-    buildOracleSpec(promptText, agentDir, includeParentSession ? undefined : "Blind"),
+    buildOracleSpec(promptText, agentDir, uiBadge),
     {
       description: summarizeTask(task),
       task,
@@ -178,7 +185,7 @@ export const oracle = defineTool({
     includeParentSession: Type.Optional(
       Type.Boolean({
         description:
-          "Whether to pass the parent session JSONL path for prior-context lookup (default true). Set false for blind review isolated from parent conversation history.",
+          "Pass true to expose the parent session JSONL path for prior-context lookup. Defaults to false (blind review isolated from parent conversation history).",
       }),
     ),
   }),
