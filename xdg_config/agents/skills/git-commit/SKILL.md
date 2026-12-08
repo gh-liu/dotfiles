@@ -15,6 +15,7 @@ Keep git history atomic, reviewable, and consistent with repository conventions 
 - If pending edits fix, complete, or refine an unpushed local commit (review feedback, typo, or missing test), stop before creating a new commit and propose folding them with `git-absorb`, `--fixup`, or `--amend`; wait for confirmation before rewriting history.
 - Split by logical purpose, not file type. Keep a behavior change with the caller updates, tests, and documentation needed to make that commit buildable and accurate. Split independent edits even when they touch the same file.
 - Use rollback as a boundary check: if a CLI flag rename is reverted, its README example must revert too. An unrelated installation correction in the same README should survive, so commit it separately.
+- Make dependencies between atomic commits or PRs explicit so each unit can be validated on its minimal dependency set, merged in order, and reverted independently, followed by integrated verification on the full stack.
 
 ## Stage and commit atomically
 

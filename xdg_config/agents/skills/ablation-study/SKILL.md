@@ -1,6 +1,6 @@
 ---
 name: ablation-study
-description: Design or run a matched comparison to isolate a factor's effect. Use when a component, setting, input, or training choice can be removed or replaced to measure what changes, rather than when searching for the best overall configuration or verifying general correctness.
+description: Design or run a matched comparison to isolate a factor's effect or prune a change set to its minimal sufficient edits. Use when removing or replacing a component, setting, input, training choice, or candidate code change to verify whether it is actually needed, rather than when searching for the best overall configuration or checking general functional correctness.
 metadata:
   kind: practice
 ---
@@ -18,6 +18,7 @@ Isolate one factor's causal effect by comparing the full baseline against a matc
   - **Required component:** Substitute a simpler mechanism behind the same interface when removal breaks the system.
   - **Trained model:** Disable the factor at evaluation to test reliance, or retrain without it under the same training and tuning budget to test learning.
   - **Compensating factors:** Run all four combinations—full, each factor removed alone, and both removed—to expose interaction effects.
+  - **Change-set pruning:** Against the pre-change baseline, ablate candidate logical edits (not mechanically file by file) in an isolated copy or worktree to keep the minimal sufficient set meeting acceptance criteria; test synergistic edits together so interaction effects are not mistakenly removed.
 
 ## Run matched pairs
 
@@ -39,5 +40,7 @@ Verify that the baseline exercises the factor and the variant bypasses or replac
 **Does the cache reduce database reads?** Start both configurations with an empty cache and replay `A, A, B`, bypassing the cache only in the variant. Verify responses match, then compare reads per request: the second `A` should read less with caching, while the first `B` misses in both and acts as a control.
 
 **Does the reranker improve retrieval quality?** Evaluate the fixed pipeline and a variant without the reranker on the same query set. Confirm latency and error rates stay acceptable, compute a confidence interval across paired per-query NDCG differences (or per-seed means if stochastic), and compare it against zero separately from the minimum deployment threshold.
+
+**Is every edit in a multi-change patch necessary?** Against the pre-change baseline, ablate each logical hunk against the acceptance checks. Drop a speculative helper cache whose removal leaves correctness and latency unchanged, but keep a schema tweak and parser guard together when removing either alone reintroduces the failure (interaction effect).
 
 References: Ron Kohavi, Diane Tang, and Ya Xu, *Trustworthy Online Controlled Experiments*; Paul R. Cohen, *Empirical Methods for Artificial Intelligence*; Zachary C. Lipton and Jacob Steinhardt, *Troubling Trends in Machine Learning Scholarship* (ACM Queue 2019); Xavier Bouthillier et al., *Accounting for Variance in Machine Learning Benchmarks* (MLSys 2021).
