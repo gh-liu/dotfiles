@@ -2,6 +2,7 @@ import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-c
 import { truncateToWidth, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
 import type { ToolCallEntry } from "../types.ts";
 import { duration, formatToolCall, shortModelName, singleLine, statusIconAndColor } from "./format.ts";
+import { shimmerText } from "./shimmer.ts";
 import { resolveWidgetEnabled, selectVisibleRuns, SubagentWidgetStore, type WidgetRun } from "./widget-state.ts";
 
 export const WIDGET_KEY = "subagent-runs";
@@ -9,7 +10,7 @@ export const MAX_VISIBLE_RUNS = 5;
 const SEPARATOR = " · ";
 const LAYOUT_WARNING = "Subagent widget hidden: unrecognized Pi fullscreen layout. Update ui/widget.ts for this Pi version.";
 
-export function formatRunActivity(run: WidgetRun, theme: Theme): string {
+export function formatRunActivity(run: WidgetRun, theme: Theme, now = Date.now()): string {
   const { details } = run;
   switch (run.status) {
     case "ok": {
@@ -26,7 +27,10 @@ export function formatRunActivity(run: WidgetRun, theme: Theme): string {
   const latest = roots.at(-1);
   if (!latest) {
     const activity = details?.activity;
-    return activity === "Thinking" ? "Thinking…" : singleLine(activity ?? "") || "Starting…";
+    // Thinking shimmer advances on host-driven redraw frames without a widget-owned timer.
+    return activity === "Thinking"
+      ? shimmerText("Thinking…", theme, undefined, now)
+      : singleLine(activity ?? "") || "Starting…";
   }
   const nested = latest.name === "codemode" ? running.filter((entry) => entry.parentId === latest.id) : [];
   const child = nested.at(-1);
@@ -54,7 +58,7 @@ export function renderWidgetRow(run: WidgetRun, width: number, theme: Theme, now
   const shownModel = titleWidth + visibleWidth(modelSegment) <= budget ? modelSegment : "";
   const activityBudget = budget - titleWidth - visibleWidth(shownModel) - visibleWidth(SEPARATOR);
   const activity = activityBudget >= 6
-    ? SEPARATOR + truncateToWidth(formatRunActivity(run, theme), activityBudget)
+    ? SEPARATOR + truncateToWidth(formatRunActivity(run, theme, now), activityBudget)
     : "";
   return `${marker} ${truncateToWidth(title, budget)}${shownModel}${activity}${SEPARATOR}${elapsed}`;
 }

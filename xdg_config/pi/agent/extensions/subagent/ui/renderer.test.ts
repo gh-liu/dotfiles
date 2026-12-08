@@ -1,7 +1,8 @@
 import { initTheme, type Theme } from "@earendil-works/pi-coding-agent";
-import { hyperlink, resetCapabilitiesCache, setCapabilityOverrides, visibleWidth } from "@earendil-works/pi-tui";
-import { afterEach, beforeAll, expect, test } from "vitest";
+import { hyperlink, resetCapabilitiesCache, setCapabilityOverrides, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { SessionTelemetry } from "../core/telemetry.ts";
+import { createRealTheme } from "../test-helpers.ts";
 import type { Details, TimelineEntry, ToolCallEntry } from "../types.ts";
 import { duration, formatTokenUsage, formatToolCall } from "./format.ts";
 import { createRenderCall, renderResult } from "./renderer.ts";
@@ -424,4 +425,52 @@ test("HTML export order (renderCall rendered before renderResult) avoids duplica
   expect(resultExpanded).not.toContain("Blind");
   expect(resultExpanded).toContain("openai-codex/gpt-6.2-astra");
   expect(resultExpanded).toContain("xhigh");
+});
+
+test("tool results stay static across host frames, including live thinking and activity", () => {
+  const realTheme = createRealTheme("dark");
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(400);
+    const liveThinking = renderResult(
+      {
+        content: [],
+        details: makeDetails({
+          status: "running",
+          activity: "Thinking",
+          entries: [{ kind: "thinking", id: "t1", text: "", status: "running", startedAt: 0 }],
+        }),
+      },
+      { expanded: false, isPartial: true },
+      realTheme,
+      {} as any,
+    );
+    const thinkFrame1 = liveThinking.render(80).join("\n");
+    vi.setSystemTime(640);
+    expect(stripTerminalSequences(thinkFrame1)).toContain("… Thinking…");
+    expect(liveThinking.render(80).join("\n")).toBe(thinkFrame1);
+
+    vi.setSystemTime(400);
+    const liveToolRun = renderResult(
+      {
+        content: [],
+        details: makeDetails({
+          status: "running",
+          activity: "Running 1 tool…",
+          running: 1,
+          entries: [
+            { kind: "tool", id: "c1", name: "read", argsJson: '{"path":"/repo/a.ts"}', status: "running", startedAt: 0 },
+          ],
+        }),
+      },
+      { expanded: false, isPartial: true },
+      realTheme,
+      { cwd: "/repo" } as any,
+    );
+    const lines1 = liveToolRun.render(80);
+    vi.setSystemTime(640);
+    expect(liveToolRun.render(80)).toEqual(lines1);
+  } finally {
+    vi.useRealTimers();
+  }
 });

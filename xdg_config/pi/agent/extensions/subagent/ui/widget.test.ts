@@ -1,6 +1,7 @@
 import type { ExtensionAPI, ExtensionContext, Theme, ToolExecutionEndEvent, ToolExecutionStartEvent, ToolExecutionUpdateEvent } from "@earendil-works/pi-coding-agent";
-import { Container, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
-import { expect, test, vi } from "vitest";
+import { Container, stripTerminalSequences, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
+import { afterEach, expect, test, vi } from "vitest";
+import { createRealTheme } from "../test-helpers.ts";
 import type { Details, ToolCallEntry } from "../types.ts";
 import { formatRunActivity, registerSubagentWidget, renderWidgetRow, WIDGET_KEY } from "./widget.ts";
 import { resolveWidgetEnabled, selectVisibleRuns, SubagentWidgetStore, type WidgetRun } from "./widget-state.ts";
@@ -236,4 +237,57 @@ test("other sessions and non-TUI modes do not change the widget", () => {
   h.emit("tool_execution_start", start("one"));
   h.emit("agent_end", undefined, { ...h.ctx, sessionManager: {} } as ExtensionContext);
   expect(h.rows()?.[0]).toContain("Review one");
+});
+
+const savedNoColor = process.env.NO_COLOR;
+
+afterEach(() => {
+  vi.useRealTimers();
+  if (savedNoColor === undefined) delete process.env.NO_COLOR;
+  else process.env.NO_COLOR = savedNoColor;
+});
+
+test("widget shimmers running status words on a real theme, preserves narrow widths, and keeps tool/finished rows static", () => {
+  delete process.env.NO_COLOR;
+  const realTheme = createRealTheme("dark");
+  const thinkingRun = run({ details: details({ activity: "Thinking" }) });
+  const frame1 = renderWidgetRow(thinkingRun, 80, realTheme, 400);
+  const frame2 = renderWidgetRow(thinkingRun, 80, realTheme, 640);
+  expect(stripTerminalSequences(frame1)).toContain("Thinking…");
+  expect(stripTerminalSequences(frame1)).toBe(stripTerminalSequences(frame2));
+  expect(frame1).not.toBe(frame2);
+  for (const activity of ["Starting…", "Running 1 tool…", "Retrying (1/3)…"]) {
+    const item = run({ details: details({ activity }) });
+    expect(formatRunActivity(item, realTheme, 400)).toBe(activity);
+    expect(formatRunActivity(item, realTheme, 640)).toBe(activity);
+  }
+
+  for (const width of [120, 80, 45, 20]) {
+    const line = renderWidgetRow(thinkingRun, width, realTheme, 500);
+    expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+  }
+
+  // Running concrete tool call stays static.
+  const toolRun = run({ details: details({ entries: [call("r1", "read", { path: "/repo/a.ts" })] }) });
+  expect(formatRunActivity(toolRun, realTheme, 400)).toBe(formatRunActivity(toolRun, realTheme, 640));
+
+  // Finished rows stay static.
+  const doneRun = run({ status: "ok", durationMs: 1200, details: details({ toolCount: 2 }) });
+  expect(renderWidgetRow(doneRun, 80, realTheme, 400)).toBe(renderWidgetRow(doneRun, 80, realTheme, 640));
+
+  // NO_COLOR falls back to plain unstyled text matching other activity labels.
+  process.env.NO_COLOR = "1";
+  expect(formatRunActivity(thinkingRun, realTheme, 400)).toBe("Thinking…");
+  expect(formatRunActivity(thinkingRun, realTheme, 640)).toBe("Thinking…");
+});
+
+test("thinking relies on host frames without requesting timed redraws", () => {
+  vi.useFakeTimers();
+  delete process.env.NO_COLOR;
+  const h = harness();
+  h.emit("tool_execution_start", start("one"));
+  h.emit("tool_execution_update", update("one", details()));
+  h.ui.requestRender.mockClear();
+  vi.advanceTimersByTime(2000);
+  expect(h.ui.requestRender).not.toHaveBeenCalled();
 });
