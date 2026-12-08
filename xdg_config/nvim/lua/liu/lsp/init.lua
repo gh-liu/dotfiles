@@ -55,35 +55,6 @@ lsp.buf.implementation = function(opts)
 	return old_implementation(vim.tbl_deep_extend("force", { on_list = on_list }, opts or {}))
 end
 
-local old_rename = lsp.handlers[M.textDocument_rename]
-lsp.handlers[M.textDocument_rename] = function(err, result, ctx, config)
-	old_rename(err, result, ctx, config)
-	local list = not err and result and (result.documentChanges or result.changes)
-	if not list then
-		return
-	end
-	local instances, files, is_doc = 0, 0, result.documentChanges ~= nil
-	for _, change in pairs(list) do
-		if type(change) == "table" then
-			local edits = is_doc and change.edits or change
-			if type(edits) == "table" then
-				instances, files = instances + #edits, files + 1
-			elseif is_doc and change.kind then
-				files = files + 1
-			end
-		end
-	end
-	vim.notify(
-		("[LSP] Renamed %d instance%s in %d file%s."):format(
-			instances,
-			instances == 1 and "" or "s",
-			files,
-			files == 1 and "" or "s"
-		),
-		vim.log.levels.INFO
-	)
-end
-
 -- Skip starting LSP inside fugitive virtual buffers.
 local old_lsp_start = lsp.start
 ---@diagnostic disable-next-line: duplicate-set-field
@@ -107,7 +78,7 @@ local tool_attaches
 local function get_tool_attaches()
 	if not tool_attaches then
 		tool_attaches = {}
-		for _, mod in ipairs({ "documentHighlight", "lightbulb", "organizeimports" }) do
+		for _, mod in ipairs({ "documentHighlight", "lightbulb", "organizeimports", "rename" }) do
 			local ok, m = pcall(require, "liu.lsp.tools." .. mod)
 			if ok and m and m.on_attach then
 				tool_attaches[#tool_attaches + 1] = m.on_attach
