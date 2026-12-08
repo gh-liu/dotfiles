@@ -1,6 +1,6 @@
 ---
 name: problem-modeling
-description: Model ambiguous software engineering problems before committing to a solution. Use when requirements, scope, system boundaries, or acceptance criteria are unclear, or when a request proposes a solution without defining the underlying problem, rather than when the goal is already clear enough to read code, diagnose a failure, compare technical designs, or implement directly.
+description: Model ambiguous software engineering problems before committing to a solution. Use when the underlying problem, scope, or system boundaries are unclear, or when a request proposes a solution without defining the problem, rather than when the problem is already clear and only pass/fail thresholds, design trade-offs, reading code, diagnosis, or implementation remain.
 metadata:
   kind: strategy
 ---

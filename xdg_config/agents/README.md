@@ -100,7 +100,7 @@ Skills 通过 [`skillsu`](../bin/skillsu) 安装，用法为 `skillsu [agent]`�
 自建 Skills（L2）按 **纵 4 环（工程主循环）+ 横 2 轴（贯穿支撑）** 组织，编码环节保持克制，重投入放在左端（理解/诊断/建模/设计）、右端（审查/验证）与横轴（工具/表达）：
 
 - **理解与诊断（逆向/存量）**：`code-reading`（追踪并按合适层级讲清代码行为与 diff）、`failure-diagnosis`（定位未知故障与回归根因）、`performance-profiling`（基于可复现测量定位瓶颈与验证优化收益）
-- **问题建模与设计（正向定义）**：`problem-modeling`（界定模糊问题与边界）、`problem-stating`（独立于实现陈述问题与正确性条件）、`design-options`（推导硬约束与权衡方案）、`architecture-decision`（ADR 查阅、生命周期治理与记录规程）
+- **问题建模与设计（正向定义）**：`problem-modeling`（界定模糊问题与边界）、`problem-stating`（独立于实现陈述问题与正确性条件）、`acceptance-criteria`（独立于实现定义可证伪的验收标准与不变量）、`design-options`（推导硬约束与权衡方案）、`architecture-decision`（ADR 查阅、生命周期治理与记录规程）
 - **编码**：`code-writing`（模块分解、结构重构与接口边界设计）
 - **审查与验证**：`code-review`（审阅代码、配置、设计与计划的正确性、必要性与测试缺口）、`behavior-testing`（真实入口测试与不变量验证）、`verifier-building`（为候选探索和验收构建可重复的判定机制）、`ablation-study`（单因素对照实验）
 - **工具使用**：`git-commit`（原子提交与本地历史整理）、`gemini-decisions`（Gemini Decision 1 请求设计与概率解读）；第三方工具见上方 `skillsu` 清单
