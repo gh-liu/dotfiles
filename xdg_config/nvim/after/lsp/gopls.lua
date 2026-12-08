@@ -1,14 +1,22 @@
 -- https://github.com/neovim/nvim-lspconfig/blob/master/doc/configs.md#gopls
 
 -- Interactive command resolution (gopls interactive refactoring protocol) {{{
--- https://raw.githubusercontent.com/golang/tools/refs/heads/master/gopls/doc/design/integrating-interactive-refactoring.md
+local function notify_err(err)
+	if err then
+		vim.schedule(function()
+			vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR)
+		end)
+	end
+end
+
+local function execute_command(client, bufnr, command)
+	client:request(vim.lsp.protocol.Methods.workspace_executeCommand, command, notify_err, bufnr)
+end
+
 local function prompt_field(field, answer, callback)
 	local default = answer ~= nil and answer or field.default
-	local prompt = field.description or field.id
-	if field.error and field.error ~= "" then
-		prompt = prompt .. " (" .. field.error .. ")"
-	end
-
+	local prompt = (field.description or field.id)
+		.. (field.error and field.error ~= "" and (" (" .. field.error .. ")") or "")
 	local kind = vim.tbl_get(field, "type", "kind")
 	if kind == "enum" or kind == "bool" then
 		local items = kind == "bool" and { true, false } or (field.type.entries or {})
@@ -33,18 +41,15 @@ local function prompt_field(field, answer, callback)
 			if input == nil then
 				return callback(nil, true)
 			end
-			if kind == "number" then
-				if input == "" then
-					return callback(nil, false)
-				end
-				local num = tonumber(input)
-				if num == nil then
-					vim.notify("gopls interactive resolve: invalid number " .. vim.inspect(input), vim.log.levels.WARN)
-					return callback(nil, true)
-				end
-				return callback(num, false)
+			if kind ~= "number" or input == "" then
+				return callback(kind == "number" and nil or input, false)
 			end
-			callback(input, false)
+			local num = tonumber(input)
+			if not num then
+				vim.notify("gopls interactive resolve: invalid number " .. vim.inspect(input), vim.log.levels.WARN)
+				return callback(nil, true)
+			end
+			callback(num, false)
 		end)
 	else
 		vim.notify("gopls interactive resolve: unsupported input type " .. vim.inspect(kind), vim.log.levels.WARN)
@@ -54,11 +59,14 @@ end
 
 local function prompt_fields(fields, existing_answers, callback)
 	local answers_by_id, ordered_ids = {}, {}
-	for _, ans in ipairs(existing_answers or {}) do
-		if answers_by_id[ans.id] == nil then
-			ordered_ids[#ordered_ids + 1] = ans.id
+	local function set_answer(id, value)
+		if answers_by_id[id] == nil then
+			ordered_ids[#ordered_ids + 1] = id
 		end
-		answers_by_id[ans.id] = ans.value
+		answers_by_id[id] = value
+	end
+	for _, ans in ipairs(existing_answers or {}) do
+		set_answer(ans.id, ans.value)
 	end
 
 	local index = 1
@@ -78,10 +86,7 @@ local function prompt_fields(fields, existing_answers, callback)
 				return callback(nil)
 			end
 			if value ~= nil then
-				if answers_by_id[field.id] == nil then
-					ordered_ids[#ordered_ids + 1] = field.id
-				end
-				answers_by_id[field.id] = value
+				set_answer(field.id, value)
 			end
 			index = index + 1
 			next_field()
@@ -90,22 +95,13 @@ local function prompt_fields(fields, existing_answers, callback)
 	next_field()
 end
 
-local function execute_command(client, bufnr, command)
-	client:request(vim.lsp.protocol.Methods.workspace_executeCommand, command, function(err)
-		if err then
-			vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR)
-		end
-	end, bufnr)
-end
-
 local function resolve_command(client, bufnr, command)
 	if client:is_stopped() or not vim.api.nvim_buf_is_valid(bufnr) then
 		return
 	end
 	client:request("command/resolve", command, function(err, resolved)
 		if err then
-			vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR)
-			return
+			return notify_err(err)
 		end
 		if not resolved or client:is_stopped() or not vim.api.nvim_buf_is_valid(bufnr) then
 			return
@@ -116,12 +112,10 @@ local function resolve_command(client, bufnr, command)
 			return execute_command(client, bufnr, resolved)
 		end
 		prompt_fields(fields, resolved.formAnswers, function(answers)
-			if not answers or client:is_stopped() or not vim.api.nvim_buf_is_valid(bufnr) then
-				return
+			if answers and not client:is_stopped() and vim.api.nvim_buf_is_valid(bufnr) then
+				resolved.formFields, resolved.formAnswers = nil, answers
+				resolve_command(client, bufnr, resolved)
 			end
-			resolved.formFields = nil
-			resolved.formAnswers = answers
-			resolve_command(client, bufnr, resolved)
 		end)
 	end, bufnr)
 end
@@ -141,135 +135,80 @@ end
 -- }}}
 
 -- Interactive Go interface implementation picker (`grI`) {{{
-local function get_struct_node()
-	local tsnode = vim.treesitter.get_node()
-	local parent = tsnode and tsnode:parent()
-	local grandparent = parent and parent:parent()
-	if
-		not tsnode
-		or not parent
-		or not grandparent
-		or tsnode:type() ~= "type_identifier"
-		or parent:type() ~= "type_spec"
-		or grandparent:type() ~= "type_declaration"
-	then
-		return
-	end
-	return tsnode
-end
-
-local function impl_interface(bufnr, client, interface)
-	local win = vim.fn.bufwinid(bufnr)
-	local params = vim.lsp.util.make_range_params(win ~= -1 and win or 0, client.offset_encoding)
-	local command = {
-		command = "gopls.implement_interface",
-		arguments = {
-			{
-				Location = {
-					uri = params.textDocument.uri,
-					range = params.range,
-				},
-			},
-		},
-		formAnswers = {
-			{
-				id = "interface",
-				value = interface,
-			},
-		},
-	}
-
-	client:request(vim.lsp.protocol.Methods.workspace_executeCommand, command, function(err)
-		if err then
-			vim.schedule(function()
-				vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR)
-			end)
-		end
-	end, bufnr)
+local function is_struct_cursor()
+	local n = vim.treesitter.get_node()
+	local p = n and n:parent()
+	local gp = p and p:parent()
+	return n
+		and p
+		and gp
+		and n:type() == "type_identifier"
+		and p:type() == "type_spec"
+		and gp:type() == "type_declaration"
 end
 
 local function pick_interface(client, bufnr)
-	if not get_struct_node() then
-		vim.print("No type identifier found under cursor")
-		return
+	if not is_struct_cursor() then
+		return vim.print("No type identifier found under cursor")
 	end
-
 	require("snacks").picker({
 		title = "Go Impl",
+		live = true,
+		format = "text",
+		layout = { preset = "select", preview = false },
 		finder = function(_, ctx)
 			local param = {
 				source = "workspaceSymbol",
 				query = ctx.filter.search,
-				config = {
-					Kinds = { vim.lsp.protocol.SymbolKind.Interface },
-				},
+				config = { Kinds = { vim.lsp.protocol.SymbolKind.Interface } },
 			}
 			return function(cb)
-				local response = ctx.async:schedule(function()
+				local res = ctx.async:schedule(function()
 					return client:request_sync("interactive/listEnum", param, 1000, bufnr)
 				end)
-				if not response then
+				if not res then
 					return
 				end
-
-				if response.err then
-					vim.schedule(function()
-						vim.notify(response.err.message or vim.inspect(response.err), vim.log.levels.ERROR)
-					end)
-					return
+				if res.err then
+					return notify_err(res.err)
 				end
-
-				for _, entry in ipairs(response.result or {}) do
+				for _, entry in ipairs(res.result or {}) do
 					cb({ text = entry.value, value = entry.value })
 				end
 			end
 		end,
-		live = true,
-		format = "text",
-		layout = { preset = "select", preview = false },
 		actions = {
 			go_impl = function(self, item)
 				self:close()
-				if item and item.value then
-					impl_interface(bufnr, client, item.value)
+				if not (item and item.value) then
+					return
 				end
+				local win = vim.fn.bufwinid(bufnr)
+				local params = vim.lsp.util.make_range_params(win ~= -1 and win or 0, client.offset_encoding)
+				execute_command(client, bufnr, {
+					command = "gopls.implement_interface",
+					arguments = { { Location = { uri = params.textDocument.uri, range = params.range } } },
+					formAnswers = { { id = "interface", value = item.value } },
+				})
 			end,
 		},
-		win = {
-			input = {
-				keys = {
-					["<cr>"] = { "go_impl", mode = { "n", "i" } },
-				},
-			},
-		},
+		win = { input = { keys = { ["<cr>"] = { "go_impl", mode = { "n", "i" } } } } },
 	})
 end
 -- }}}
 
 ---@type vim.lsp.Config
 return {
-	-- https://github.com/golang/tools/blob/master/gopls/doc/settings.md
 	---@type lspconfig.settings.gopls
 	settings = {
 		gopls = {
 			buildFlags = { "-tags", "debug" },
 			gofumpt = true,
-			-- https://github.com/golang/tools/blob/master/gopls/doc/settings.md#code-lenses
-			codelenses = {
-				test = false,
-			},
+			codelenses = { test = false },
 			semanticTokens = true,
 			usePlaceholders = true,
-			-- https://github.com/golang/tools/blob/master/gopls/doc/analyzers.md
-			analyses = {
-				nilness = true,
-				shadow = true,
-				unusedparams = true,
-				unusedwrites = true,
-			},
-			-- https://staticcheck.dev/docs/checks
+			analyses = { nilness = true, shadow = true, unusedparams = true, unusedwrites = true },
 			staticcheck = true,
-			-- https://github.com/golang/tools/blob/master/gopls/doc/inlayHints.md
 			hints = {
 				assignVariableTypes = true,
 				compositeLiteralFields = true,
@@ -283,9 +222,7 @@ return {
 		},
 	},
 	capabilities = {
-		experimental = {
-			interactiveResolve = { inputTypes = { "string", "enum", "bool", "number" } },
-		},
+		experimental = { interactiveResolve = { inputTypes = { "string", "enum", "bool", "number" } } },
 	},
 	commands = {
 		["gopls.implement_interface"] = interactive_command,

@@ -1,6 +1,5 @@
-local api = vim.api
-local lsp = vim.lsp
-local lsp_methods = lsp.protocol.Methods ---@type vim.lsp.protocol.Methods
+local api, lsp = vim.api, vim.lsp
+local M = lsp.protocol.Methods ---@type vim.lsp.protocol.Methods
 local doc_color_configured = false
 
 -- Commands {{{
@@ -19,9 +18,8 @@ end, {
 })
 
 api.nvim_create_user_command("LspSetLogLevel", function(opts)
-	local level = opts.fargs[1]
-	lsp.log.set_level(level)
-	vim.notify("Set: " .. level, vim.log.levels.INFO)
+	lsp.log.set_level(opts.fargs[1])
+	vim.notify("Set: " .. opts.fargs[1], vim.log.levels.INFO)
 end, {
 	desc = "Set Lsp Log Level",
 	nargs = 1,
@@ -47,39 +45,30 @@ local function on_list(items)
 	end
 end
 
-local old_references = lsp.buf.references
+local old_references, old_implementation = lsp.buf.references, lsp.buf.implementation
 ---@diagnostic disable-next-line: duplicate-set-field
 lsp.buf.references = function(ctx, opts)
-	old_references(ctx, vim.tbl_deep_extend("force", { on_list = on_list }, opts or {}))
+	return old_references(ctx, vim.tbl_deep_extend("force", { on_list = on_list }, opts or {}))
 end
-
-local old_implementation = lsp.buf.implementation
 ---@diagnostic disable-next-line: duplicate-set-field
 lsp.buf.implementation = function(opts)
 	return old_implementation(vim.tbl_deep_extend("force", { on_list = on_list }, opts or {}))
 end
 
-local old_rename = lsp.handlers[lsp_methods.textDocument_rename]
-lsp.handlers[lsp_methods.textDocument_rename] = function(err, result, ctx, config)
+local old_rename = lsp.handlers[M.textDocument_rename]
+lsp.handlers[M.textDocument_rename] = function(err, result, ctx, config)
 	old_rename(err, result, ctx, config)
-	if err or not result then
-		return
-	end
-	local list = result.documentChanges or result.changes
+	local list = not err and result and (result.documentChanges or result.changes)
 	if not list then
 		return
 	end
-	local instances, files = 0, 0
-	local with_edits = result.documentChanges ~= nil
+	local instances, files, is_doc = 0, 0, result.documentChanges ~= nil
 	for _, change in pairs(list) do
 		if type(change) == "table" then
-			if with_edits and type(change.edits) == "table" then
-				instances = instances + #change.edits
-				files = files + 1
-			elseif with_edits and change.kind then
-				files = files + 1
-			elseif not with_edits then
-				instances = instances + #change
+			local edits = is_doc and change.edits or change
+			if type(edits) == "table" then
+				instances, files = instances + #edits, files + 1
+			elseif is_doc and change.kind then
 				files = files + 1
 			end
 		end
@@ -118,12 +107,8 @@ local tool_attaches
 local function get_tool_attaches()
 	if not tool_attaches then
 		tool_attaches = {}
-		for _, mod in ipairs({
-			"liu.lsp.tools.documentHighlight",
-			"liu.lsp.tools.lightbulb",
-			"liu.lsp.tools.organizeimports",
-		}) do
-			local ok, m = pcall(require, mod)
+		for _, mod in ipairs({ "documentHighlight", "lightbulb", "organizeimports" }) do
+			local ok, m = pcall(require, "liu.lsp.tools." .. mod)
 			if ok and m and m.on_attach then
 				tool_attaches[#tool_attaches + 1] = m.on_attach
 			end
@@ -143,17 +128,16 @@ api.nvim_create_autocmd("LspAttach", {
 			return
 		end
 		local bufnr = args.buf
-		local buf_filter = { bufnr = bufnr }
-		local client_filter = { client_id = client.id }
+		local buf_filter, client_filter = { bufnr = bufnr }, { client_id = client.id }
 
 		-- Built-in LSP features
-		if client:supports_method(lsp_methods.textDocument_codeLens) then
+		if client:supports_method(M.textDocument_codeLens) then
 			lsp.codelens.enable(true, buf_filter)
 		end
-		if client:supports_method(lsp_methods.textDocument_inlayHint) then
+		if client:supports_method(M.textDocument_inlayHint) then
 			lsp.inlay_hint.enable(true, buf_filter)
 		end
-		if client:supports_method(lsp_methods.textDocument_foldingRange) then
+		if client:supports_method(M.textDocument_foldingRange) then
 			for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
 				if not vim.wo[win].diff and vim.wo[win][0].foldmethod == "manual" then
 					vim.wo[win][0].foldexpr = "v:lua.vim.lsp.foldexpr()"
@@ -162,17 +146,17 @@ api.nvim_create_autocmd("LspAttach", {
 				end
 			end
 		end
-		if lsp.document_color and client:supports_method(lsp_methods.textDocument_documentColor) then
+		if lsp.document_color and client:supports_method(M.textDocument_documentColor) then
 			lsp.document_color.enable(true, buf_filter, not doc_color_configured and { style = "virtual" } or nil)
 			doc_color_configured = true
 		end
-		if lsp.on_type_formatting and client:supports_method(lsp_methods.textDocument_onTypeFormatting) then
+		if lsp.on_type_formatting and client:supports_method(M.textDocument_onTypeFormatting) then
 			lsp.on_type_formatting.enable(true, client_filter)
 		end
-		if lsp.linked_editing_range and client:supports_method(lsp_methods.textDocument_linkedEditingRange) then
+		if lsp.linked_editing_range and client:supports_method(M.textDocument_linkedEditingRange) then
 			lsp.linked_editing_range.enable(true, client_filter)
 		end
-		if lsp.inline_completion and client:supports_method(lsp_methods.textDocument_inlineCompletion) then
+		if lsp.inline_completion and client:supports_method(M.textDocument_inlineCompletion) then
 			if not lsp.inline_completion.is_enabled(client_filter) then
 				lsp.inline_completion.enable(true, client_filter)
 			end
@@ -180,8 +164,8 @@ api.nvim_create_autocmd("LspAttach", {
 		end
 
 		-- Keymaps (using Neovim built-in grn/grr/gri/grt/grx/K defaults for the rest)
-		local function nmap(lhs, func, desc)
-			vim.keymap.set("n", lhs, func, { buffer = bufnr, desc = "LSP: " .. desc })
+		local function nmap(lhs, fn, desc)
+			vim.keymap.set("n", lhs, fn, { buffer = bufnr, desc = "LSP: " .. desc })
 		end
 		nmap("gD", function()
 			lsp.buf.declaration({ on_list = on_list })
@@ -208,12 +192,11 @@ api.nvim_create_autocmd("LspProgress", {
 		if type(value) ~= "table" then
 			return
 		end
-		if value.kind == "begin" then
-			api.nvim_ui_send("\027]9;4;1;0\027\\")
-		elseif value.kind == "end" then
-			api.nvim_ui_send("\027]9;4;0\027\\")
-		elseif value.kind == "report" then
-			api.nvim_ui_send(("\027]9;4;1;%d\027\\"):format(value.percentage or 0))
+		local osc = value.kind == "begin" and "1;0"
+			or value.kind == "end" and "0"
+			or value.kind == "report" and ("1;%d"):format(value.percentage or 0)
+		if osc then
+			api.nvim_ui_send("\027]9;4;" .. osc .. "\027\\")
 		end
 		api.nvim_echo({ { value.message or "done" } }, false, {
 			id = ("lsp.%s.%s"):format(tostring(ev.data.client_id), tostring(params.token)),
@@ -237,23 +220,21 @@ api.nvim_create_autocmd("LspRequest", {
 	group = lsp_group,
 	callback = function(args)
 		local data = args.data
-		local request = data and data.request
-		if not request or not api.nvim_buf_is_valid(request.bufnr) then
+		local req = data and data.request
+		if not req or not api.nvim_buf_is_valid(req.bufnr) then
 			return
 		end
-		local bufnr = request.bufnr
-		local clients = pending_requests[bufnr] or {}
+		local clients = pending_requests[req.bufnr] or {}
 		local requests = clients[data.client_id] or {}
-		if request.type == "pending" then
+		if req.type == "pending" then
 			requests[data.request_id] = true
-		elseif request.type == "cancel" or request.type == "complete" then
+		elseif req.type == "cancel" or req.type == "complete" then
 			requests[data.request_id] = nil
 		end
 		clients[data.client_id] = next(requests) and requests or nil
-		update_busy(bufnr, clients)
+		update_busy(req.bufnr, clients)
 	end,
 })
-
 api.nvim_create_autocmd("LspDetach", {
 	group = lsp_group,
 	callback = function(args)
@@ -264,7 +245,6 @@ api.nvim_create_autocmd("LspDetach", {
 		end
 	end,
 })
-
 api.nvim_create_autocmd("BufWipeout", {
 	group = lsp_group,
 	callback = function(args)
@@ -273,7 +253,6 @@ api.nvim_create_autocmd("BufWipeout", {
 })
 -- }}}
 
--- Enable LSP servers {{{
 lsp.enable({
 	"gopls",
 	"ruff",
@@ -293,6 +272,5 @@ lsp.enable({
 	"terraformls",
 	"sourcekit",
 })
--- }}}
 
 -- vim: foldmethod=marker
