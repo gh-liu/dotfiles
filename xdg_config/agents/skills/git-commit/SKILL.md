@@ -33,7 +33,7 @@ Rewrite unpushed local commits only when asked or confirmed. Before running `git
 
 Match recent subject formats (`scope: subject` or `type(scope): subject`). For Conventional Commits, pick a type (`fix`, `feat`, etc.) and a scope for the affected component. Write imperative subjects (*"If applied, this commit will `<subject>`"*), around 50 characters, no trailing period, with a blank line before the body.
 
-A subject alone suffices for a simple change. For non-trivial changes, follow the repository's body convention or template. If neither exists, use `Problem:` for the observable need and `Solution:` for how the change addresses it. Support scope and performance claims with the diff or measurements. Use prose for a single point and bullets for distinct points:
+A subject alone suffices for a simple change. For non-trivial changes, write the message fresh (never reuse a stale message file) and follow the repository's body convention or template. If neither exists, use `Problem:` for the observable need and `Solution:` for how the change addresses it. For higher-risk or behavior-changing commits, add compact `Verified:` (exact checks run, baseline or mutation check, and counts) and `Not verified:` (untested environments, live accounts, or skipped suites) sections so verification provenance stays in git history. Support scope and performance claims with the diff or measurements. Use prose for a single point and bullets for distinct points:
 
 ```text
 fix(export): preserve leading zeros in account IDs
@@ -45,6 +45,12 @@ no longer matches the original account.
 Solution:
 - Write the account ID to the CSV using its original string value.
 - Add a round-trip test that exports and imports account ID 00123.
+
+Verified:
+- pytest tests/test_export.py: 14 pass (new round-trip test red on HEAD before fix).
+
+Not verified:
+- Excel locale auto-formatting on Windows.
 ```
 
 References: Chris Beams, *How to Write a Git Commit Message*; Kim Herzig and Andreas Zeller, *The Impact of Tangled Code Changes* (MSR 2013); Leslie Lamport, *State the Problem Before Describing the Solution* (ACM SIGSOFT SEN 1978).
