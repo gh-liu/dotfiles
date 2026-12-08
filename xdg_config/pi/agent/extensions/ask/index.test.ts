@@ -78,9 +78,13 @@ describe("tool definition and registration", () => {
     expect(askQuestion.executionMode).toBe("sequential");
     expect(askQuestion.renderShell).toBe("self");
     expect(askQuestion.promptSnippet).toContain("multiple-choice");
-    expect(askQuestion.promptGuidelines).toHaveLength(1);
+    expect(askQuestion.promptSnippet).toContain("single-select");
+    expect(askQuestion.promptSnippet).toContain("multi-select");
+    expect(askQuestion.promptGuidelines).toHaveLength(2);
     expect(askQuestion.promptGuidelines?.[0]).toContain("classifier");
     expect(askQuestion.promptGuidelines?.[0]).toContain("codemode");
+    expect(askQuestion.promptGuidelines?.[1]).toContain("multiSelect: true");
+    expect(askQuestion.promptGuidelines?.[1]).toContain("select all that apply");
     expect(askQuestion.description).toContain(readmePath);
     expect(askQuestion.description.replace(readmePath, "").length).toBeLessThan(350);
   });
@@ -396,6 +400,114 @@ describe("inline TUI prompt component", () => {
     expect(plain).toContain("esc Skip");
   });
 
+  test("multi-select prompt renders hint, checkboxes, live selected count, and confirms with write-in", () => {
+    const { tui } = createMockTui();
+    const done = vi.fn();
+    const component = createQuestionComponent(
+      [sampleQuestions()[1]],
+      tui,
+      createMockTheme(),
+      createMockKeybindings(),
+      done,
+    );
+
+    const initial = stripAnsi(component.render(80).join("\n"));
+    expect(initial).toContain("Select all that apply");
+    expect(initial).not.toContain("selected)");
+    expect(initial).toContain("> [ ] 1. Typecheck");
+    expect(initial).toContain("  [ ] 2. Unit tests");
+    expect(initial).toContain("  [ ] 3. Lint");
+    expect(initial).toContain("  [ ] 4. Write-in...");
+    expect(initial).toContain("space Toggle");
+    expect(initial).toContain("enter Confirm");
+
+    // Toggle row 1 with Space -> (1 selected).
+    component.handleInput(" ");
+    const afterSpace = stripAnsi(component.render(80).join("\n"));
+    expect(afterSpace).toContain("> [x] 1. Typecheck");
+    expect(afterSpace).toContain("(1 selected)");
+
+    // Toggle row 3 with digit key -> (2 selected).
+    component.handleInput("3");
+    const afterDigit = stripAnsi(component.render(80).join("\n"));
+    expect(afterDigit).toContain("  [x] 1. Typecheck");
+    expect(afterDigit).toContain("> [x] 3. Lint");
+    expect(afterDigit).toContain("(2 selected)");
+
+    // Open Write-in via digit 4, type custom text, submit write-in -> stays on list with (3 selected).
+    component.handleInput("4");
+    component.handleInput("E2E smoke");
+    component.handleInput("\r");
+    expect(done).not.toHaveBeenCalled();
+
+    const afterWriteIn = stripAnsi(component.render(80).join("\n"));
+    expect(afterWriteIn).toContain("> [x] 4. Write-in: E2E smoke");
+    expect(afterWriteIn).toContain("(3 selected)");
+
+    // Pressing Enter confirms all checked preset options + write-in text.
+    component.handleInput("\r");
+    expect(done).toHaveBeenCalledWith({
+      cancelled: false,
+      answers: [
+        {
+          question: "Which checks should run in CI?",
+          options: ["Typecheck", "Unit tests", "Lint"],
+          multiSelect: true,
+          status: "answered",
+          selected: ["Typecheck", "Lint"],
+          customText: "E2E smoke",
+        },
+      ],
+    });
+  });
+
+  test("multi-select confirms the focused option when Enter is pressed with nothing toggled", () => {
+    const { tui } = createMockTui();
+    const done = vi.fn();
+    const component = createQuestionComponent(
+      [sampleQuestions()[1]],
+      tui,
+      createMockTheme(),
+      createMockKeybindings(),
+      done,
+    );
+
+    component.handleInput("\x1b[B"); // move to option 2 (Unit tests)
+    component.handleInput("\r");
+    expect(done).toHaveBeenCalledWith({
+      cancelled: false,
+      answers: [
+        {
+          question: "Which checks should run in CI?",
+          options: ["Typecheck", "Unit tests", "Lint"],
+          multiSelect: true,
+          status: "answered",
+          selected: ["Unit tests"],
+        },
+      ],
+    });
+  });
+
+  test("single-select prompt omits checkboxes and multi-select hint", () => {
+    const { tui } = createMockTui();
+    const component = createQuestionComponent(
+      [sampleQuestions()[0]],
+      tui,
+      createMockTheme(),
+      createMockKeybindings(),
+      vi.fn(),
+    );
+
+    const rendered = stripAnsi(component.render(80).join("\n"));
+    expect(rendered).toContain("> 1. (Recommended) SQLite");
+    expect(rendered).toContain("  2. PostgreSQL");
+    expect(rendered).toContain("  3. Write-in...");
+    expect(rendered).not.toContain("[ ]");
+    expect(rendered).not.toContain("[x]");
+    expect(rendered).not.toContain("Select all that apply");
+    expect(rendered).not.toContain("selected)");
+  });
+
   test("runQuestionPrompt passes blocked metadata to ctx.ui.custom", async () => {
     const custom = vi.fn(async (_factory, _options) => ({ cancelled: true, answers: [] }) as AskQuestionDetails);
     const ctx = { mode: "tui", ui: { custom } } as unknown as ExtensionToolContext;
@@ -475,6 +587,70 @@ describe("transcript playback renderer and tool execution", () => {
 
     const expanded = renderQuestionResult(result, { expanded: true, isPartial: false }, theme, ctx).render(80);
     expect(stripAnsi(expanded.join("\n"))).toContain("2. 保留 fs.watch");
+  });
+
+  test("formatAnswersForModel formats multi-select answers as bullet lists without breaking semicolons and preserves single-select format", () => {
+    const details: AskQuestionDetails = {
+      cancelled: false,
+      answers: [
+        {
+          question: "Which compiler flags?",
+          options: ["strict; noImplicitAny", "isolatedModules; verbatimModuleSyntax", "skipLibCheck"],
+          multiSelect: true,
+          status: "answered",
+          selected: ["strict; noImplicitAny", "isolatedModules; verbatimModuleSyntax"],
+        },
+        {
+          question: "Which checks should run in CI?",
+          options: ["Typecheck", "Lint"],
+          multiSelect: true,
+          status: "answered",
+          selected: ["Typecheck", "Lint"],
+          customText: "Run smoke; verify build",
+        },
+        {
+          question: "Any custom targets?",
+          options: ["macOS", "Linux"],
+          multiSelect: true,
+          status: "answered",
+          selected: [],
+          customText: "FreeBSD",
+        },
+        {
+          question: "Optional plugins?",
+          options: ["A", "B"],
+          multiSelect: true,
+          status: "skipped",
+          selected: [],
+        },
+        {
+          question: "Primary database?",
+          options: ["SQLite", "PostgreSQL"],
+          multiSelect: false,
+          status: "answered",
+          selected: ["SQLite"],
+        },
+        {
+          question: "Custom branch name?",
+          options: ["main", "dev"],
+          multiSelect: false,
+          status: "answered",
+          selected: [],
+          customText: "feat/ask-multi",
+        },
+      ],
+    };
+
+    expect(formatAnswersForModel(details)).toBe(
+      [
+        "Q1: Which compiler flags?\nAnswers (multi-select, 2 chosen):\n- strict; noImplicitAny\n- isolatedModules; verbatimModuleSyntax",
+        "Q2: Which checks should run in CI?\nAnswers (multi-select, 3 chosen):\n- Typecheck\n- Lint\nWrite-in: Run smoke; verify build",
+        "Q3: Any custom targets?\nAnswers (multi-select, 1 chosen):\nWrite-in: FreeBSD",
+        "Q4: Optional plugins?\nAnswer: (skipped)",
+        "Q5: Primary database?\nAnswer: SQLite",
+        "Q6: Custom branch name?\nAnswer (write-in): feat/ask-multi",
+      ].join("\n\n"),
+    );
   });
 
   test("execute fails safely outside TUI mode and formats model output in TUI mode", async () => {

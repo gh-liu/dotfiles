@@ -262,6 +262,14 @@ export function createQuestionComponent(
         ? `Question ${idx + 1}/${total}: ${sanitizeDisplay(question.question)}`
         : sanitizeDisplay(question.question);
     headerLines.push(...wrapPrefixedLines("", theme.fg("text", theme.bold(promptHeading)), safeWidth, ""));
+    if (question.multiSelect) {
+      const selectedCount = selectedSet.size + (customAnswer.length > 0 ? 1 : 0);
+      const multiSelectHint =
+        selectedCount > 0
+          ? `Select all that apply (${selectedCount} selected)`
+          : "Select all that apply";
+      headerLines.push(...wrapPrefixedLines("", theme.fg("muted", multiSelectHint), safeWidth, ""));
+    }
     headerLines.push("");
 
     const editorSectionLines: string[] = [];

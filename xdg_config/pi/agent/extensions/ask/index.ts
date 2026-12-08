@@ -20,7 +20,8 @@ const QuestionItemSchema = Type.Object({
   }),
   multiSelect: Type.Optional(
     Type.Boolean({
-      description: "Allow selecting multiple options (default false).",
+      description:
+        "Set to true when multiple options can apply at the same time (default false). The user toggles choices with space or number keys and confirms with enter; all selected options are returned, and the UI automatically shows a multi-select hint.",
     }),
   ),
 });
@@ -44,6 +45,17 @@ export function formatAnswersForModel(details: AskQuestionDetails): string {
       if (item.status === "skipped") {
         return `${header}\nAnswer: (skipped)`;
       }
+      if (item.multiSelect) {
+        const totalChosen = item.selected.length + (item.customText ? 1 : 0);
+        const lines = [header, `Answers (multi-select, ${totalChosen} chosen):`];
+        for (const choice of item.selected) {
+          lines.push(`- ${choice}`);
+        }
+        if (item.customText) {
+          lines.push(`Write-in: ${item.customText}`);
+        }
+        return lines.join("\n");
+      }
       if (item.selected.length > 0 && item.customText) {
         return `${header}\nAnswer: ${item.selected.join("; ")}\nWrite-in: ${item.customText}`;
       }
@@ -61,9 +73,11 @@ export const askQuestion = defineTool({
   exposure: "model-only",
   executionMode: "sequential",
   renderShell: "self",
-  promptSnippet: "Ask the user 1-5 structured multiple-choice questions to clarify requirements or decisions",
+  promptSnippet:
+    "Ask the user 1-5 structured multiple-choice (single-select or multi-select) questions to clarify requirements or decisions",
   promptGuidelines: [
     "Before calling ask_question on non-trivial trade-offs where the best option is not obvious, score candidate options with an available classifier (decision) model via codemode to rank choices and mark `(Recommended) `; skip classifier scoring for pure personal preferences or when no classifier is available.",
+    "Set `multiSelect: true` whenever options are not mutually exclusive; do not write 'select all that apply' in the question text because the UI adds that hint automatically.",
   ],
   description: `Ask the user 1-5 structured multiple-choice questions in Pi's inline TUI. Use when clarifying non-trivial requirements, scope, or trade-offs, rather than sending a long questionnaire or asking trivial yes/no questions. Read ${readmePath} before first use for return semantics, cancellation, and non-TUI fallback.`,
   parameters: AskQuestionParamsSchema,
