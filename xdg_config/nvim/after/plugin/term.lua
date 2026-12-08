@@ -60,7 +60,7 @@ api.nvim_create_autocmd("TermRequest", {
 		local seq = ev.data.sequence
 		local path = seq:match("^\027%]7;file://[^/]*(/.*)$")
 		if path then
-			local dir = vim.uri_decode(path)
+			local dir = vim.uri.decode(path)
 			if vim.fn.isdirectory(dir) == 0 then
 				vim.notify("invalid dir: " .. dir, vim.log.levels.WARN)
 				return

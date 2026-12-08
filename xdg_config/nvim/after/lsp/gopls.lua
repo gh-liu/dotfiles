@@ -185,11 +185,11 @@ local function pick_interface(client, bufnr)
 				end
 				local win = vim.fn.bufwinid(bufnr)
 				local params = vim.lsp.util.make_range_params(win ~= -1 and win or 0, client.offset_encoding)
-				execute_command(client, bufnr, {
+				interactive_command({
 					command = "gopls.implement_interface",
 					arguments = { { Location = { uri = params.textDocument.uri, range = params.range } } },
 					formAnswers = { { id = "interface", value = item.value } },
-				})
+				}, { client_id = client.id, bufnr = bufnr })
 			end,
 		},
 		win = { input = { keys = { ["<cr>"] = { "go_impl", mode = { "n", "i" } } } } },
@@ -231,7 +231,7 @@ return {
 	on_attach = function(client, bufnr)
 		vim.keymap.set("n", "grI", function()
 			pick_interface(client, bufnr)
-		end, { buffer = bufnr, desc = "Go impl" })
+		end, { buf = bufnr, desc = "Go impl" })
 	end,
 }
 

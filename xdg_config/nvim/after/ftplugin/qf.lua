@@ -106,7 +106,7 @@ local newer = is_loclist and vim.cmd.lnewer or vim.cmd.cnewer
 local filter_cmd = is_loclist and "Lfilter" or "Cfilter"
 
 local function bmap(lhs, rhs, desc)
-	vim.keymap.set("n", lhs, rhs, { buffer = 0, desc = desc })
+	vim.keymap.set("n", lhs, rhs, { buf = 0, desc = desc })
 end
 
 bmap("cf", ":<C-U>" .. filter_cmd .. "<Space>", "Keep matching list entries")

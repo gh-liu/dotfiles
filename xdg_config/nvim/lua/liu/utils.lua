@@ -107,7 +107,7 @@ local function lsp_cursor_tracker(opts)
 		})
 		api.nvim_create_autocmd("BufLeave", {
 			group = group,
-			buffer = buf,
+			buf = buf,
 			callback = function()
 				tracker.clear(buf)
 			end,

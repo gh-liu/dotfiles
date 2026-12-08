@@ -51,8 +51,12 @@ local function attach_ts(buf, caps)
 	end
 	if caps.fold then
 		for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-			if not vim.wo[win].diff and vim.wo[win][0].foldmethod == "manual" then
-				vim.wo[win][0].foldmethod, vim.wo[win][0].foldexpr = "expr", "v:lua.vim.treesitter.foldexpr()"
+			local wo = vim.wo[win][0]
+			if
+				not vim.wo[win].diff
+				and (wo.foldmethod == "manual" or (wo.foldmethod == "expr" and wo.foldexpr == "v:lua.vim.lsp.foldexpr()"))
+			then
+				wo.foldmethod, wo.foldexpr, wo.foldtext = "expr", "v:lua.vim.treesitter.foldexpr()", ""
 			end
 		end
 	end
@@ -391,8 +395,8 @@ do
 			if not peek_loaded then
 				peek_loaded = true
 				vim.cmd.packadd("nvim-peek")
-				require("peek").on_attach(vim.lsp.get_client_by_id(args.data.client_id), args.buf)
 			end
+			require("peek").on_attach(vim.lsp.get_client_by_id(args.data.client_id), args.buf)
 			vim.keymap.set("n", "grp", function()
 				require("peek").peek_definition()
 			end, { buf = args.buf })
@@ -425,24 +429,31 @@ end
 -- }}}
 
 --====== picker (snacks.nvim) {{{
-vim.pack.add({ "https://github.com/folke/snacks.nvim" })
-require("snacks").setup({
-	picker = {
-		enabled = true,
-		win = {
-			input = {
-				keys = {
-					["<c-j>"] = { "history_forward", mode = { "i" } },
-					["<c-k>"] = { "history_back", mode = { "i" } },
-					["<c-a>"] = { "<c-o>I", mode = { "i" }, expr = true },
-					["<c-f>"] = { "<right>", mode = { "i" }, expr = true },
-					["<c-b>"] = { "<left>", mode = { "i" }, expr = true },
+vim.pack.add({ "https://github.com/folke/snacks.nvim" }, { load = function() end })
+package.preload["snacks"] = function()
+	package.preload["snacks"] = nil
+	vim.cmd.packadd("snacks.nvim")
+	local snacks = require("snacks")
+	snacks.setup({
+		picker = {
+			enabled = true,
+			win = {
+				input = {
+					keys = {
+						["<c-j>"] = { "history_forward", mode = { "i" } },
+						["<c-k>"] = { "history_back", mode = { "i" } },
+						["<c-a>"] = { "<c-o>I", mode = { "i" }, expr = true },
+						["<c-f>"] = { "<right>", mode = { "i" }, expr = true },
+						["<c-b>"] = { "<left>", mode = { "i" }, expr = true },
+					},
 				},
 			},
 		},
-	},
-})
+	})
+	return snacks
+end
 vim.ui.select = function(...)
+	require("snacks")
 	require("snacks.picker.select").select(...)
 end
 
@@ -564,7 +575,7 @@ api.nvim_create_autocmd("InsertEnter", {
 --====== lint & format {{{
 vim.pack.add({ "https://github.com/mfussenegger/nvim-lint" }, { load = function() end })
 do
-	local linters_by_ft = { go = { "golangcilint" }, javascript = { "oxlint" }, typescript = { "oxlint" } }
+	local linters_by_ft = { javascript = { "oxlint" }, typescript = { "oxlint" } }
 	local aug_lint, lint_loaded = augroup("lint"), false
 	local function run_lint(ev)
 		local buf = ev.buf
@@ -594,10 +605,9 @@ do
 end
 
 vim.pack.add({ "https://github.com/stevearc/conform.nvim" })
-vim.o.formatexpr = "v:lua.require'conform'.formatexpr()"
 require("conform").setup({
 	formatters_by_ft = {
-		go = { "gofmt" },
+		go = { "gofumpt", "gofmt", stop_after_first = true },
 		lua = { "stylua" },
 		rust = { "rustfmt" },
 		zig = { "zigfmt" },
@@ -616,9 +626,13 @@ require("conform").setup({
 	},
 	default_format_opts = { lsp_format = "fallback" },
 	format_on_save = function(bufnr)
-		if not (vim.g.disable_autoformat or vim.b[bufnr].disable_autoformat) then
-			return { timeout_ms = 500 }
+		if vim.g.disable_autoformat or vim.b[bufnr].disable_autoformat then
+			return
 		end
+		if #vim.lsp.get_clients({ bufnr = bufnr }) > 0 then
+			require("liu.lsp.tools.organizeimports").run(bufnr)
+		end
+		return { timeout_ms = 500 }
 	end,
 })
 api.nvim_create_user_command("FormatToggle", function(opts)
@@ -631,6 +645,14 @@ end, { bang = true, desc = "Toggle autoformat-on-save (buffer, or global with !)
 vim.keymap.set("n", "<leader>=", function()
 	require("conform").format()
 end)
+api.nvim_create_autocmd("FileType", {
+	group = augroup("conform_formatexpr"),
+	callback = function(ev)
+		if #require("conform").list_formatters_for_buffer(ev.buf) > 0 then
+			vim.bo[ev.buf].formatexpr = "v:lua.require'conform'.formatexpr()"
+		end
+	end,
+})
 -- }}}
 
 --====== textobj, operator & motion {{{

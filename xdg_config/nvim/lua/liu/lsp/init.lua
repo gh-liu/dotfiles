@@ -78,7 +78,7 @@ local tool_attaches
 local function get_tool_attaches()
 	if not tool_attaches then
 		tool_attaches = {}
-		for _, mod in ipairs({ "documentHighlight", "lightbulb", "organizeimports", "rename" }) do
+		for _, mod in ipairs({ "documentHighlight", "lightbulb", "rename" }) do
 			local ok, m = pcall(require, "liu.lsp.tools." .. mod)
 			if ok and m and m.on_attach then
 				tool_attaches[#tool_attaches + 1] = m.on_attach
@@ -102,13 +102,13 @@ api.nvim_create_autocmd("LspAttach", {
 		local buf_filter, client_filter = { bufnr = bufnr }, { client_id = client.id }
 
 		-- Built-in LSP features
-		if client:supports_method(M.textDocument_codeLens) then
+		if client:supports_method(M.textDocument_codeLens, bufnr) then
 			lsp.codelens.enable(true, buf_filter)
 		end
-		if client:supports_method(M.textDocument_inlayHint) then
+		if client:supports_method(M.textDocument_inlayHint, bufnr) then
 			lsp.inlay_hint.enable(true, buf_filter)
 		end
-		if client:supports_method(M.textDocument_foldingRange) then
+		if client:supports_method(M.textDocument_foldingRange, bufnr) then
 			for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
 				if not vim.wo[win].diff and vim.wo[win][0].foldmethod == "manual" then
 					vim.wo[win][0].foldexpr = "v:lua.vim.lsp.foldexpr()"
@@ -117,26 +117,31 @@ api.nvim_create_autocmd("LspAttach", {
 				end
 			end
 		end
-		if lsp.document_color and client:supports_method(M.textDocument_documentColor) then
+		if lsp.document_color and client:supports_method(M.textDocument_documentColor, bufnr) then
 			lsp.document_color.enable(true, buf_filter, not doc_color_configured and { style = "virtual" } or nil)
 			doc_color_configured = true
 		end
-		if lsp.on_type_formatting and client:supports_method(M.textDocument_onTypeFormatting) then
+		if lsp.on_type_formatting and client:supports_method(M.textDocument_onTypeFormatting, bufnr) then
 			lsp.on_type_formatting.enable(true, client_filter)
 		end
-		if lsp.linked_editing_range and client:supports_method(M.textDocument_linkedEditingRange) then
+		if lsp.linked_editing_range and client:supports_method(M.textDocument_linkedEditingRange, bufnr) then
 			lsp.linked_editing_range.enable(true, client_filter)
 		end
-		if lsp.inline_completion and client:supports_method(M.textDocument_inlineCompletion) then
+		if lsp.inline_completion and client:supports_method(M.textDocument_inlineCompletion, bufnr) then
 			if not lsp.inline_completion.is_enabled(client_filter) then
 				lsp.inline_completion.enable(true, client_filter)
 			end
 			vim.keymap.set("i", "<C-X><C-C>", lsp.inline_completion.select, { buf = bufnr })
 		end
 
+		if client:supports_method(M.textDocument_rangeFormatting, bufnr) or client:supports_method(M.textDocument_formatting, bufnr) then
+			if vim.bo[bufnr].formatexpr == "" then
+				vim.bo[bufnr].formatexpr = "v:lua.require'conform'.formatexpr()"
+			end
+		end
 		-- Keymaps (using Neovim built-in grn/grr/gri/grt/grx/K defaults for the rest)
 		local function nmap(lhs, fn, desc)
-			vim.keymap.set("n", lhs, fn, { buffer = bufnr, desc = "LSP: " .. desc })
+			vim.keymap.set("n", lhs, fn, { buf = bufnr, desc = "LSP: " .. desc })
 		end
 		nmap("gD", function()
 			lsp.buf.declaration({ on_list = on_list })

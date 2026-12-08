@@ -116,7 +116,7 @@ api.nvim_create_autocmd("FileType", {
 		for _, m in ipairs(target_maps) do
 			vim.keymap.set("n", m[1], function()
 				open_in_target(m[2], m[3])
-			end, { buffer = ev.buf, desc = m[4] })
+			end, { buf = ev.buf, desc = m[4] })
 		end
 		vim.keymap.set("n", "g<c-t>", function()
 			local qf_win = api.nvim_get_current_win()
@@ -124,6 +124,6 @@ api.nvim_create_autocmd("FileType", {
 			if entry and go_to(entry.item, "tabedit") then
 				sync_idx(qf_win, entry)
 			end
-		end, { buffer = ev.buf, desc = "open entry in a new tab" })
+		end, { buf = ev.buf, desc = "open entry in a new tab" })
 	end,
 })

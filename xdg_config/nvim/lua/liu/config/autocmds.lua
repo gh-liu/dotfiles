@@ -107,13 +107,3 @@ autocmd("BufHidden", {
 		end)
 	end,
 })
-
-autocmd("CursorHold", {
-	group = augroup("snippet_stop"),
-	desc = "Stop snippet when inactive",
-	callback = function()
-		if vim.snippet.active() then
-			vim.snippet.stop()
-		end
-	end,
-})

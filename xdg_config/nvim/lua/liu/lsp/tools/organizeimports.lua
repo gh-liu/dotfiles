@@ -70,28 +70,15 @@ local servers = {
 }
 
 return {
-	on_attach = function(client, bufnr)
-		local spec = servers[client.name]
-		if not spec then
+	run = function(bufnr)
+		if not api.nvim_buf_is_valid(bufnr) then
 			return
 		end
-		local name = ("liu/lsp_organizeimports_%d_%d"):format(client.id, bufnr)
-		local group = api.nvim_create_augroup(name, { clear = true })
-		api.nvim_create_autocmd("BufWritePre", {
-			group = group,
-			buf = bufnr,
-			callback = function()
+		for _, client in ipairs(lsp.get_clients({ bufnr = bufnr })) do
+			local spec = servers[client.name]
+			if spec then
 				apply_code_actions(client, bufnr, spec[1], spec[2])
-			end,
-		})
-		api.nvim_create_autocmd("LspDetach", {
-			group = group,
-			buf = bufnr,
-			callback = function(ev)
-				if ev.data and ev.data.client_id == client.id then
-					pcall(api.nvim_del_augroup_by_name, name)
-				end
-			end,
-		})
+			end
+		end
 	end,
 }

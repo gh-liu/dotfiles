@@ -38,12 +38,16 @@ return {
 			local changed = false
 			for _, client in ipairs(clients) do
 				local current = find_folder(client, full)
-				if subcmd == "add" and not current then
-					client:_add_workspace_folder(full)
+				if (subcmd == "add" and not current) or (subcmd == "delete" and current) then
 					changed = true
-				elseif subcmd == "delete" and current then
-					client:_remove_workspace_folder(current)
-					changed = true
+					break
+				end
+			end
+			if changed then
+				if subcmd == "add" then
+					vim.lsp.buf.add_workspace_folder(full)
+				else
+					vim.lsp.buf.remove_workspace_folder(full)
 				end
 			end
 			local level = changed and vim.log.levels.INFO or vim.log.levels.WARN

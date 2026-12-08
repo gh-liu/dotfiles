@@ -70,7 +70,7 @@ local tracker = require("liu.utils").lsp_cursor_tracker({
 	on_attach_extra = function(group, buf, self)
 		api.nvim_create_autocmd("CursorHold", {
 			group = group,
-			buffer = buf,
+			buf = buf,
 			once = true,
 			callback = function()
 				self.update(buf)
@@ -78,7 +78,7 @@ local tracker = require("liu.utils").lsp_cursor_tracker({
 		})
 		api.nvim_create_autocmd("InsertEnter", {
 			group = group,
-			buffer = buf,
+			buf = buf,
 			callback = function()
 				self.clear(buf)
 			end,

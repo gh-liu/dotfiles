@@ -61,7 +61,7 @@ local tracker = require("liu.utils").lsp_cursor_tracker({
 	on_attach_extra = function(group, buf, self)
 		api.nvim_create_autocmd("ModeChanged", {
 			group = group,
-			buffer = buf,
+			buf = buf,
 			callback = function()
 				local m = api.nvim_get_mode().mode:sub(1, 1)
 				if m == "i" or m == "R" then

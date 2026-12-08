@@ -1,0 +1,11 @@
+{
+  "name": "user-snippets",
+  "contributes": {
+    "snippets": [
+      { "language": "lua", "path": "./lua.json" },
+      { "language": "mermaid", "path": "./mermaid.json" },
+      { "language": "proto", "path": "./proto.json" },
+      { "language": "yaml", "path": "./yaml.json" }
+    ]
+  }
+}

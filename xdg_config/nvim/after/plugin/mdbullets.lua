@@ -282,10 +282,10 @@ local function setup_buf(buf)
 	end
 	vim.keymap.set("n", "o", function()
 		open_line(true)
-	end, { buffer = buf, desc = "Open line below (mdbullets)" })
+	end, { buf = buf, desc = "Open line below (mdbullets)" })
 	vim.keymap.set("n", "O", function()
 		open_line(false)
-	end, { buffer = buf, desc = "Open line above (mdbullets)" })
+	end, { buf = buf, desc = "Open line above (mdbullets)" })
 
 	vim.keymap.set("i", "<CR>", function()
 		if vim.bo[buf].filetype ~= "markdown" or vim.fn.pumvisible() ~= 0 then
@@ -311,11 +311,11 @@ local function setup_buf(buf)
 			end
 			insert_item(b, st, row + 1, next_line, ordered)
 		end)
-	end, { buffer = buf, desc = "Continue or exit markdown list (mdbullets)" })
+	end, { buf = buf, desc = "Continue or exit markdown list (mdbullets)" })
 
 	api.nvim_create_autocmd("TextChangedI", {
 		group = augroup,
-		buffer = buf,
+		buf = buf,
 		callback = function()
 			if api.nvim_get_current_buf() == buf then
 				guarded(buf, handle_indent_rotation, api.nvim_win_get_cursor(0)[1] - 1)
@@ -324,7 +324,7 @@ local function setup_buf(buf)
 	})
 	api.nvim_create_autocmd("TextChanged", {
 		group = augroup,
-		buffer = buf,
+		buf = buf,
 		callback = function()
 			local deletion = state.deletion
 			state.deletion = nil
@@ -345,7 +345,7 @@ local function setup_buf(buf)
 	})
 	api.nvim_create_autocmd({ "BufEnter", "InsertLeave" }, {
 		group = augroup,
-		buffer = buf,
+		buf = buf,
 		callback = function()
 			state.deletion = nil
 			track_deletions(buf, state)
@@ -353,7 +353,7 @@ local function setup_buf(buf)
 	})
 	api.nvim_create_autocmd("BufWipeout", {
 		group = augroup,
-		buffer = buf,
+		buf = buf,
 		callback = function()
 			buf_states[buf] = nil
 		end,
