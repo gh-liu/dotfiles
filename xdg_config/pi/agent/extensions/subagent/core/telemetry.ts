@@ -57,6 +57,13 @@ export interface TelemetryInit {
   parentModel?: string;
 }
 
+interface ThinkingRun {
+  startedAt: number;
+  entry?: ThinkingEntry;
+  openIndices: Set<number>;
+  lastContentIndex?: number;
+}
+
 /**
  * Owns all live child-session telemetry state: timeline entries, thinking segments,
  * nested tool tracking, bounded eviction, and immutable snapshot generation.
@@ -64,7 +71,9 @@ export interface TelemetryInit {
 export class SessionTelemetry {
   private readonly details: Details;
   private readonly activeToolIds = new Set<string>();
-  private readonly thoughtsByIndex = new Map<number, { startedAt: number; entry?: ThinkingEntry }>();
+  private readonly thoughtsByIndex = new Map<number, ThinkingRun>();
+  private currentThinkingRun?: ThinkingRun;
+  private currentMessageThoughts: ThinkingEntry[] = [];
   private readonly evictedParentIds = new Set<string>();
   private thoughtCounter = 0;
 
@@ -131,7 +140,7 @@ export class SessionTelemetry {
     switch (event.type) {
       case "message_start":
         if (event.message.role === "assistant" && !isCancelled()) {
-          this.thoughtsByIndex.clear();
+          this.resetMessageThoughts();
         }
         break;
       case "message_update":
@@ -142,6 +151,16 @@ export class SessionTelemetry {
           this.closeOpenThoughts(
             ["stop", "toolUse"].includes(event.message.stopReason) ? "ok" : "error",
           );
+          const reasoning = event.message.usage?.reasoning;
+          if (
+            typeof reasoning === "number"
+            && Number.isFinite(reasoning)
+            && reasoning > 0
+            && this.currentMessageThoughts.length === 1
+          ) {
+            this.currentMessageThoughts[0].tokens = reasoning;
+          }
+          this.resetMessageThoughts();
         }
         break;
       case "tool_execution_start":
@@ -199,35 +218,75 @@ export class SessionTelemetry {
     };
   }
 
+  private resetMessageThoughts(): void {
+    this.thoughtsByIndex.clear();
+    this.currentThinkingRun = undefined;
+    this.currentMessageThoughts = [];
+  }
+
+  private getOrCreateThinkingRun(contentIndex: number): ThinkingRun {
+    let run = this.thoughtsByIndex.get(contentIndex) ?? this.currentThinkingRun;
+    if (!run) {
+      run = { startedAt: Date.now(), openIndices: new Set() };
+      this.currentThinkingRun = run;
+    }
+    run.openIndices.add(contentIndex);
+    this.thoughtsByIndex.set(contentIndex, run);
+    return run;
+  }
+
   private handleMessageUpdate(event: Extract<AgentSessionEvent, { type: "message_update" }>): void {
     const delta = event.assistantMessageEvent;
     if (delta.type === "thinking_start") {
-      this.thoughtsByIndex.set(delta.contentIndex, { startedAt: Date.now() });
+      const run = this.getOrCreateThinkingRun(delta.contentIndex);
+      if (run.entry && run.entry.status !== "running") {
+        run.entry.status = "running";
+        delete run.entry.durationMs;
+      }
     } else if (delta.type === "thinking_delta" && delta.delta) {
-      const thought = this.thoughtsByIndex.get(delta.contentIndex) ?? { startedAt: Date.now() };
-      this.thoughtsByIndex.set(delta.contentIndex, thought);
-      if (!thought.entry) {
-        thought.entry = {
+      const run = this.getOrCreateThinkingRun(delta.contentIndex);
+      if (!run.entry) {
+        run.entry = {
           kind: "thinking",
           id: `thinking-${++this.thoughtCounter}`,
           text: "",
           status: "running",
-          startedAt: thought.startedAt,
+          startedAt: run.startedAt,
         };
-        this.pushEntry(thought.entry);
+        this.pushEntry(run.entry);
+        this.currentMessageThoughts.push(run.entry);
+        run.lastContentIndex = delta.contentIndex;
+      } else if (run.entry.status !== "running") {
+        run.entry.status = "running";
+        delete run.entry.durationMs;
       }
-      if (!thought.entry.truncated) {
-        const next = appendBoundedUtf8(thought.entry.text, delta.delta, MAX_THINKING_BYTES);
-        thought.entry.text = next.text;
-        if (next.truncated) thought.entry.truncated = true;
+
+      let chunk = delta.delta;
+      if (run.lastContentIndex !== undefined && run.lastContentIndex !== delta.contentIndex) {
+        run.lastContentIndex = delta.contentIndex;
+        if (run.entry.text.length > 0) {
+          const sep = run.entry.text.endsWith("\n\n") ? "" : run.entry.text.endsWith("\n") ? "\n" : "\n\n";
+          chunk = `${sep}${chunk}`;
+        }
+      }
+
+      if (!run.entry.truncated) {
+        const next = appendBoundedUtf8(run.entry.text, chunk, MAX_THINKING_BYTES);
+        run.entry.text = next.text;
+        if (next.truncated) run.entry.truncated = true;
       }
     } else if (delta.type === "thinking_end") {
-      const entry = this.thoughtsByIndex.get(delta.contentIndex)?.entry;
-      if (entry) {
-        entry.status = "ok";
-        entry.durationMs = Date.now() - entry.startedAt;
-      }
+      const run = this.thoughtsByIndex.get(delta.contentIndex);
       this.thoughtsByIndex.delete(delta.contentIndex);
+      if (run) {
+        run.openIndices.delete(delta.contentIndex);
+        if (run.entry && run.openIndices.size === 0) {
+          run.entry.status = "ok";
+          run.entry.durationMs = Date.now() - run.entry.startedAt;
+        }
+      }
+    } else if (delta.type.startsWith("text") || delta.type.startsWith("toolcall")) {
+      this.currentThinkingRun = undefined;
     }
 
     if (this.activeToolIds.size === 0) {

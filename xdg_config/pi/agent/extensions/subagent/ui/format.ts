@@ -70,7 +70,14 @@ export function formatTokenUsage(usage: Usage | undefined, theme: Theme): string
   const segments: string[] = [];
   const io: string[] = [];
   if (usage.input > 0) io.push(`↑${formatTokens(usage.input)}`);
-  if (usage.output > 0) io.push(`↓${formatTokens(usage.output)}`);
+  const reasoning = usage.reasoning !== undefined && Number.isFinite(usage.reasoning) && usage.reasoning > 0
+    ? usage.reasoning
+    : undefined;
+  if (usage.output > 0) {
+    io.push(`↓${formatTokens(usage.output)}${reasoning ? ` (${formatTokens(reasoning)} thinking)` : ""}`);
+  } else if (reasoning) {
+    io.push(`${formatTokens(reasoning)} thinking`);
+  }
   if (io.length) segments.push(theme.fg("muted", io.join(" ")));
   if (usage.cacheRead > 0) segments.push(theme.fg("dim", `${formatTokens(usage.cacheRead)} cached`));
   if (usage.cacheWrite > 0) segments.push(theme.fg("dim", `${formatTokens(usage.cacheWrite)} cache-write`));

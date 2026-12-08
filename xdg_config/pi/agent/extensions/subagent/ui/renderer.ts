@@ -22,6 +22,7 @@ import {
   duration,
   durationColor,
   formatCost,
+  formatTokens,
   formatTokenUsage,
   formatToolCall,
   highlightJsLines,
@@ -203,10 +204,13 @@ function renderThinkingEntry(
     : entry.status === "ok"
       ? "Thought"
       : "Thinking interrupted";
+  const tokPart = entry.tokens !== undefined && Number.isFinite(entry.tokens) && entry.tokens > 0
+    ? ` ${theme.fg("muted", `(${formatTokens(entry.tokens)} tok)`)}`
+    : "";
   const durPart = entry.durationMs === undefined
     ? ""
-    : `${theme.fg("dim", " · ")}${theme.fg(durationColor(entry.durationMs, "thinking"), duration(entry.durationMs))}`;
-  component.addChild(new Text(`${theme.fg(color, icon)} ${theme.fg("toolTitle", label)}${durPart}`, 0, 0));
+    : ` ${theme.fg(durationColor(entry.durationMs, "thinking"), duration(entry.durationMs))}`;
+  component.addChild(new Text(`${theme.fg(color, icon)} ${theme.fg("toolTitle", label)}${tokPart}${durPart}`, 0, 0));
 
   if (expanded && entry.text) {
     const trimmed = display(entry.text).trimEnd();

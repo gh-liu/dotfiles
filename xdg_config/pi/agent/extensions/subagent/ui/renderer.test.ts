@@ -1,8 +1,9 @@
 import { initTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import { hyperlink, resetCapabilitiesCache, setCapabilityOverrides, visibleWidth } from "@earendil-works/pi-tui";
 import { afterEach, beforeAll, expect, test } from "vitest";
+import { SessionTelemetry } from "../core/telemetry.ts";
 import type { Details, TimelineEntry, ToolCallEntry } from "../types.ts";
-import { duration, formatToolCall } from "./format.ts";
+import { duration, formatTokenUsage, formatToolCall } from "./format.ts";
 import { createRenderCall, renderResult } from "./renderer.ts";
 
 const theme = {
@@ -178,4 +179,142 @@ test("OSC 8 hyperlinks are emitted in renderer when supported, and omitted by de
 
   expect(rendered).toContain(`${hyperlink("src/app.ts", "file:///repo/src/app.ts")}:2-4`);
   expect(rendered).toContain(hyperlink("/tmp/session.jsonl", "file:///tmp/session.jsonl"));
+});
+
+test("ThinkingEntry renders reasoning tokens in collapsed and expanded views and omits absent/zero values", () => {
+  const entries: TimelineEntry[] = [
+    { kind: "thinking", id: "t1", text: "Plan", status: "ok", startedAt: 1_000, durationMs: 5_600, tokens: 1_200 },
+    { kind: "thinking", id: "t2", text: "No dur", status: "ok", startedAt: 2_000, tokens: 320 },
+    { kind: "thinking", id: "t3", text: "Zero", status: "ok", startedAt: 3_000, durationMs: 400, tokens: 0 },
+    { kind: "thinking", id: "t4", text: "Legacy", status: "ok", startedAt: 4_000, durationMs: 800 },
+  ];
+  const render = (expanded: boolean) =>
+    renderResult(
+      { content: [{ type: "text", text: "Done" }], details: makeDetails({ entries }) },
+      { expanded, isPartial: false },
+      theme,
+      {} as any,
+    )
+      .render(100)
+      .join("\n");
+
+  for (const expanded of [false, true]) {
+    const out = render(expanded);
+    expect(out).toContain("✓ Thought (1.2k tok) 5.6s");
+    expect(out).toContain("✓ Thought (320 tok)");
+    expect(out).toContain("✓ Thought 400ms");
+    expect(out).not.toContain("(0 tok)");
+    expect(out).toContain("✓ Thought 800ms");
+  }
+});
+
+test("formatTokenUsage embeds total reasoning tokens under output in expanded footer", () => {
+  const baseCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
+  expect(
+    formatTokenUsage(
+      { input: 12_000, output: 5_100, cacheRead: 8_000, cacheWrite: 0, reasoning: 2_400, totalTokens: 25_100, cost: baseCost },
+      theme,
+    ),
+  ).toEqual(["↑12k ↓5.1k (2.4k thinking)", "8.0k cached"]);
+
+  expect(
+    formatTokenUsage(
+      { input: 1_500, output: 320, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 1_820, cost: baseCost },
+      theme,
+    ),
+  ).toEqual(["↑1.5k ↓320"]);
+
+  expect(
+    formatTokenUsage(
+      { input: 1_000, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 500, totalTokens: 1_500, cost: baseCost },
+      theme,
+    ),
+  ).toEqual(["↑1.0k 500 thinking"]);
+});
+
+test("SessionTelemetry merges consecutive thinking blocks, attaches reasoning tokens 1:1, and skips ambiguous or textless turns", () => {
+  const telemetry = new SessionTelemetry({
+    startedAt: 1_000,
+    writeBoundary: "strict-readonly",
+    parentCwd: "/repo",
+  });
+  const fakeSession = { sessionManager: { getEntries: () => [] } } as any;
+  const fakeManager = { getSessionFile: () => undefined } as any;
+  const emit = (event: any) => telemetry.handleEvent(event, fakeSession, fakeManager, () => false, () => {});
+  const assistantMsg = (reasoning?: number, stopReason = "toolUse") => ({
+    role: "assistant",
+    content: [],
+    stopReason,
+    usage: {
+      input: 100,
+      output: 1_000,
+      cacheRead: 0,
+      cacheWrite: 0,
+      ...(reasoning !== undefined ? { reasoning } : {}),
+      totalTokens: 1_100,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+  });
+
+  // 1. Consecutive thinking blocks merge into one entry with 1:1 reasoning tokens.
+  emit({ type: "message_start", message: assistantMsg() });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_start", contentIndex: 0 } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "**Step 1**" } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_end", contentIndex: 0 } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_start", contentIndex: 1 } });
+  expect(telemetry.snapshot().entries[0]?.status).toBe("running");
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_delta", contentIndex: 1, delta: "**Step 2**\n\n" } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_end", contentIndex: 1 } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_start", contentIndex: 2 } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_delta", contentIndex: 2, delta: "**Step 3**" } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_end", contentIndex: 2 } });
+  emit({ type: "message_end", message: assistantMsg(804, "toolUse") });
+
+  const afterTurn1 = telemetry.snapshot().entries;
+  expect(afterTurn1).toHaveLength(1);
+  expect(afterTurn1[0]).toMatchObject({
+    kind: "thinking",
+    text: "**Step 1**\n\n**Step 2**\n\n**Step 3**",
+    status: "ok",
+    tokens: 804,
+  });
+
+  // 2. Textless reasoning turn does not synthesize an empty ThinkingEntry.
+  emit({ type: "message_start", message: assistantMsg() });
+  emit({ type: "message_update", assistantMessageEvent: { type: "text_start", contentIndex: 0 } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Answer" } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "text_end", contentIndex: 0 } });
+  emit({ type: "message_end", message: assistantMsg(328, "stop") });
+  expect(telemetry.snapshot().entries).toHaveLength(1);
+
+  // 3. Non-adjacent thinking blocks stay separate and omit ambiguous per-block tokens.
+  emit({ type: "message_start", message: assistantMsg() });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_start", contentIndex: 0 } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "Before text" } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_end", contentIndex: 0 } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "text_start", contentIndex: 1 } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 1, delta: "Middle" } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "text_end", contentIndex: 1 } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_start", contentIndex: 2 } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_delta", contentIndex: 2, delta: "After text" } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_end", contentIndex: 2 } });
+  emit({ type: "message_end", message: assistantMsg(512, "stop") });
+
+  const afterTurn3 = telemetry.snapshot().entries;
+  expect(afterTurn3).toHaveLength(3);
+  expect(afterTurn3[1]).toMatchObject({ kind: "thinking", text: "Before text", status: "ok" });
+  expect(afterTurn3[2]).toMatchObject({ kind: "thinking", text: "After text", status: "ok" });
+  expect(afterTurn3[1].kind === "thinking" && afterTurn3[1].tokens).toBeUndefined();
+  expect(afterTurn3[2].kind === "thinking" && afterTurn3[2].tokens).toBeUndefined();
+
+  // 4. Zero/absent reasoning tokens leave entry.tokens undefined.
+  emit({ type: "message_start", message: assistantMsg() });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_start", contentIndex: 0 } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "No count" } });
+  emit({ type: "message_update", assistantMessageEvent: { type: "thinking_end", contentIndex: 0 } });
+  emit({ type: "message_end", message: assistantMsg(0, "stop") });
+
+  const afterTurn4 = telemetry.snapshot().entries;
+  expect(afterTurn4).toHaveLength(4);
+  expect(afterTurn4[3].kind === "thinking" && afterTurn4[3].tokens).toBeUndefined();
 });

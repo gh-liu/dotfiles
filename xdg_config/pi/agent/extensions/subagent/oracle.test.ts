@@ -612,7 +612,7 @@ test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThin
     colorSpy,
     { isError: false } as any,
   ).render(240).join("\n"));
-  expect(styledOut).toContain("<dim> · </dim><warning>35.0s</warning>");
+  expect(styledOut).toContain("<toolTitle>Thought</toolTitle> <warning>35.0s</warning>");
   expect(styledOut).toContain("<dim>╭─</dim>  <thinkingText>Inspect </thinkingText><mdCode>`fitJsonString`</mdCode>");
   expect(styledOut).toContain("<mdCode>``a `b` c``</mdCode>");
   expect(styledOut).toContain("<dim>│ </dim>  <thinkingText>```ts</thinkingText>");

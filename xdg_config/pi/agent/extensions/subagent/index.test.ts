@@ -75,6 +75,31 @@ test.each(["stop", "length"])("real child usage is returned on %s", async (stop)
   const result = await subagent.execute("usage", { description: "Usage", task: "Answer" }, undefined, undefined, await context());
   expect(result.isError).toBe(stop !== "stop");
   expect(result.usage).toMatchObject({ input: 80, output: 25, cacheRead: 20, totalTokens: 125, reasoning: 7 });
+  expect(result.details.entries).toEqual([]);
+});
+
+test("streamed thinking entry records reasoning tokens from message_end usage", async () => {
+  respond = (_body, response) => answer(
+    response,
+    [{ reasoning_content: "Inspecting code" }, { content: "Done" }],
+    "stop",
+    {
+      prompt_tokens: 1200,
+      completion_tokens: 5100,
+      total_tokens: 6300,
+      completion_tokens_details: { reasoning_tokens: 2400 },
+    },
+  );
+  const result = await subagent.execute("thinking-tokens", { description: "Think", task: "Inspect" }, undefined, undefined, await context());
+  expect(result.isError).toBe(false);
+  expect(result.details.entries).toHaveLength(1);
+  expect(result.details.entries[0]).toMatchObject({ kind: "thinking", text: "Inspecting code", status: "ok", tokens: 2400 });
+
+  initTheme("dark", false);
+  const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text } as any;
+  const expanded = renderResult(result, { expanded: true, isPartial: false }, theme, { isError: false } as any).render(120).join("\n");
+  expect(expanded).toMatch(/✓ Thought \(2\.4k tok\) .+/);
+  expect(expanded).toContain("↑1.2k ↓5.1k (2.4k thinking)");
 });
 
 test("retry after a provider failure reports the recorded usage once", async () => {
@@ -392,7 +417,7 @@ test("thinking text is visible only when expanded, including live and restored a
     ] };
   const render = (expanded: boolean, isPartial = true) => renderResult({ content: [{ type: "text", text: "FINAL_OUTPUT" }], details },
     { expanded, isPartial }, theme, { isError: details.status === "cancelled" } as any).render(80).join("\n");
-  expect(render(false)).toContain("✓ Thought · 1.2s");
+  expect(render(false)).toContain("✓ Thought 1.2s");
   expect(render(false)).toContain("… Thinking…");
   expect(render(false).indexOf("Thought")).toBeLessThan(render(false).indexOf("read"));
   expect(render(false).indexOf("read")).toBeLessThan(render(false).indexOf("Thinking…"));

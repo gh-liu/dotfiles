@@ -49,6 +49,7 @@ export interface ThinkingEntry {
   id: string;
   text: string;
   truncated?: boolean;
+  tokens?: number;
   status: RunStatus;
   startedAt: number;
   durationMs?: number;
