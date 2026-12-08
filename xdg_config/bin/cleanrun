@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Run a command with an isolated temporary HOME/XDG tree, stripped credentials,
+and optional macOS sandbox-exec offline/write isolation.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+STRIPPED_ENV_VARS = frozenset(
+    {
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+        "no_proxy",
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "GITLAB_TOKEN",
+        "NPM_TOKEN",
+        "PYPI_TOKEN",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+        "OPENCODE_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "OPENROUTER_API_KEY",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_SESSION_TOKEN",
+        "CLAUDE_CONFIG_DIR",
+        "PI_CODING_AGENT_DIR",
+    }
+)
+
+USAGE = """Usage: cleanrun [OPTIONS] [--] COMMAND [ARGS...]
+
+Run COMMAND with an isolated temporary HOME and XDG directories, with common
+proxy and credential environment variables stripped by default.
+
+Options:
+  --offline             Run under macOS sandbox-exec denying network and writes
+                        outside the temporary sandbox (fails if unavailable).
+  --allow-write PATH    Also allow writes under PATH in --offline mode (repeatable).
+  --keep                Keep the temporary sandbox directory after exit.
+  --keep-env            Preserve proxy and credential environment variables.
+  --print-profile       Print the generated sandbox-exec SBPL profile and exit.
+  -h, --help            Show this help message and exit.
+"""
+
+
+def escape_sbpl_string(value: str) -> str:
+    """Escape a path for an SBPL double-quoted string literal."""
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise ValueError(f"control character not allowed in sandbox path: {value!r}")
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def build_sbpl_profile(sandbox_root: Path, allow_writes: list[Path]) -> str:
+    """Build a macOS sandbox-exec SBPL profile denying network and outside writes."""
+    write_paths = [os.path.realpath(sandbox_root)]
+    for path in allow_writes:
+        resolved = os.path.realpath(path)
+        if resolved not in write_paths:
+            write_paths.append(resolved)
+
+    subpath_rules = "\n".join(f'  (subpath "{escape_sbpl_string(p)}")' for p in write_paths)
+    return (
+        "(version 1)\n"
+        "(allow default)\n"
+        "(deny network*)\n"
+        "(deny file-write*)\n"
+        "(allow file-write*\n"
+        '  (literal "/dev/null")\n'
+        '  (literal "/dev/zero")\n'
+        '  (literal "/dev/tty")\n'
+        '  (literal "/dev/stdout")\n'
+        '  (literal "/dev/stderr")\n'
+        f"{subpath_rules}\n"
+        ")\n"
+    )
+
+
+def build_isolated_env(base_env: dict[str, str], sandbox_root: Path, keep_env: bool) -> dict[str, str]:
+    """Construct an isolated environment rooted under sandbox_root."""
+    env = dict(base_env)
+    if not keep_env:
+        for key in STRIPPED_ENV_VARS:
+            env.pop(key, None)
+
+    resolved_root = Path(os.path.realpath(sandbox_root))
+    mapping = {
+        "HOME": resolved_root / "home",
+        "XDG_CONFIG_HOME": resolved_root / "config",
+        "XDG_DATA_HOME": resolved_root / "data",
+        "XDG_CACHE_HOME": resolved_root / "cache",
+        "XDG_STATE_HOME": resolved_root / "state",
+        "TMPDIR": resolved_root / "tmp",
+    }
+    for key, directory in mapping.items():
+        directory.mkdir(parents=True, exist_ok=True)
+        env[key] = str(directory)
+    return env
+
+
+def parse_args(argv: list[str]) -> tuple[dict[str, object], list[str]]:
+    """Parse cleanrun flags while preserving all flags belonging to COMMAND."""
+    opts: dict[str, object] = {
+        "offline": False,
+        "keep": False,
+        "keep_env": False,
+        "print_profile": False,
+        "allow_writes": [],
+    }
+    idx = 0
+    while idx < len(argv):
+        arg = argv[idx]
+        if arg == "--":
+            idx += 1
+            break
+        if arg in ("-h", "--help"):
+            print(USAGE, end="")
+            raise SystemExit(0)
+        if arg == "--offline":
+            opts["offline"] = True
+        elif arg == "--keep":
+            opts["keep"] = True
+        elif arg == "--keep-env":
+            opts["keep_env"] = True
+        elif arg == "--print-profile":
+            opts["print_profile"] = True
+        elif arg == "--allow-write":
+            if idx + 1 >= len(argv):
+                raise ValueError("--allow-write requires a PATH argument")
+            idx += 1
+            allow_writes = opts["allow_writes"]
+            assert isinstance(allow_writes, list)
+            allow_writes.append(Path(argv[idx]))
+        elif arg.startswith("--allow-write="):
+            value = arg.split("=", 1)[1]
+            if not value:
+                raise ValueError("--allow-write requires a non-empty PATH argument")
+            allow_writes = opts["allow_writes"]
+            assert isinstance(allow_writes, list)
+            allow_writes.append(Path(value))
+        elif arg.startswith("-"):
+            raise ValueError(f"unknown option: {arg}")
+        else:
+            break
+        idx += 1
+
+    return opts, argv[idx:]
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        opts, cmd = parse_args(sys.argv[1:] if argv is None else argv)
+    except ValueError as exc:
+        print(f"cleanrun: {exc}", file=sys.stderr)
+        return 2
+
+    allow_writes = opts["allow_writes"]
+    assert isinstance(allow_writes, list)
+
+    if opts["print_profile"]:
+        try:
+            profile = build_sbpl_profile(Path(tempfile.gettempdir()) / "cleanrun-preview", allow_writes)
+        except ValueError as exc:
+            print(f"cleanrun: {exc}", file=sys.stderr)
+            return 2
+        print(profile, end="")
+        return 0
+
+    if not cmd:
+        print("cleanrun: missing COMMAND (see --help)", file=sys.stderr)
+        return 2
+
+    if opts["offline"]:
+        sandbox_exec = shutil.which("sandbox-exec")
+        if not sandbox_exec:
+            print("cleanrun: --offline requires macOS sandbox-exec (not found in PATH)", file=sys.stderr)
+            return 2
+    else:
+        sandbox_exec = None
+
+    sandbox_root = Path(os.path.realpath(tempfile.mkdtemp(prefix="cleanrun-")))
+    try:
+        env = build_isolated_env(os.environ, sandbox_root, keep_env=bool(opts["keep_env"]))
+        exec_cmd = cmd
+        if sandbox_exec:
+            try:
+                profile = build_sbpl_profile(sandbox_root, allow_writes)
+            except ValueError as exc:
+                print(f"cleanrun: {exc}", file=sys.stderr)
+                return 2
+            exec_cmd = [sandbox_exec, "-p", profile, "--", *cmd]
+
+        proc = subprocess.run(exec_cmd, env=env)
+        if proc.returncode < 0:
+            return 128 + (-proc.returncode)
+        return proc.returncode
+    except FileNotFoundError as exc:
+        print(f"cleanrun: {exc}", file=sys.stderr)
+        return 127
+    finally:
+        if opts["keep"]:
+            print(f"cleanrun: kept sandbox at {sandbox_root}", file=sys.stderr)
+        else:
+            shutil.rmtree(sandbox_root, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
