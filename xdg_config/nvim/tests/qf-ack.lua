@@ -4,8 +4,9 @@ local root = vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))
 vim.cmd.source(root .. "/after/plugin/qf_ack.lua")
 
 local path = fn.tempname()
+local path2 = path .. "-second"
 local function run_mapping(lhs)
-	fn.feedkeys(lhs, "xt")
+	fn.feedkeys(api.nvim_replace_termcodes(lhs, true, false, true), "xt")
 	local done = false
 	vim.schedule(function()
 		done = true
@@ -27,14 +28,15 @@ local ok, err = xpcall(function()
 	fn.writefile({ "aaa", "bbb", "ccc" }, path)
 	vim.cmd.edit(path)
 	local file_win = api.nvim_get_current_win()
-	local entry = { filename = path, lnum = 3, col = 2, text = "jump" }
+	local entry = { filename = path, lnum = 3, col = 2, text = "jump", user_data = { keep = "ok" } }
 	local message = { text = "message without a file", valid = 1 }
 
-	fn.setqflist({ message, entry })
+	fn.setqflist({}, " ", { title = "qf-ack-test", context = { tag = "ctx" }, items = { message, entry } })
 	vim.cmd.copen()
 	local qf = api.nvim_get_current_win()
 	run_mapping("O")
 	assert(api.nvim_win_is_valid(qf), "O must preserve the list when the entry cannot be opened")
+	assert(fn.getqflist({ idx = 0 }).idx == 1, "Failed O must not change quickfix idx")
 
 	api.nvim_win_set_cursor(qf, { 2, 0 })
 	run_mapping("gK")
@@ -42,20 +44,57 @@ local ok, err = xpcall(function()
 	assert(vim.deep_equal(api.nvim_win_get_cursor(preview), { 3, 1 }), "gK must position the preview cursor")
 	assert(vim.deep_equal(api.nvim_win_get_cursor(file_win), { 1, 0 }), "gK must leave the source cursor alone")
 	assert(api.nvim_get_current_win() == qf, "gK must keep focus in the list")
+	assert(fn.getqflist({ idx = 0 }).idx == 1, "gK preview must not overwrite quickfix idx")
 	vim.cmd.pclose()
 
 	run_mapping("O")
 	assert(not api.nvim_win_is_valid(qf), "O must close the list after a successful jump")
 	assert(vim.deep_equal(api.nvim_win_get_cursor(file_win), { 3, 1 }))
+	local qf_after = fn.getqflist({ idx = 0, nr = "$", title = 1, context = 1, items = 1 })
+	assert(qf_after.idx == 2, "O must sync quickfix idx to opened entry, got " .. tostring(qf_after.idx))
+	assert(qf_after.nr == 1, "O must not push a new quickfix list onto the stack")
+	assert(qf_after.title == "qf-ack-test", "O must preserve quickfix title")
+	assert(vim.deep_equal(qf_after.context, { tag = "ctx" }), "O must preserve quickfix context")
+	assert(vim.deep_equal(qf_after.items[2].user_data, { keep = "ok" }), "O must preserve item user_data")
+
+	-- o, g<C-s>, g<C-v>, and g<C-t> also sync quickfix idx.
+	fn.writefile({ "one", "two" }, path2)
+	fn.setqflist({}, " ", {
+		title = "multi-entry",
+		items = {
+			{ filename = path, lnum = 1, text = "first" },
+			{ filename = path2, lnum = 2, text = "second" },
+		},
+	})
+	vim.cmd.copen()
+	qf = api.nvim_get_current_win()
+	api.nvim_win_set_cursor(qf, { 2, 0 })
+	run_mapping("o")
+	assert(fn.getqflist({ idx = 0 }).idx == 2, "o must sync quickfix idx")
+	api.nvim_win_set_cursor(qf, { 1, 0 })
+	run_mapping("g<c-s>")
+	assert(fn.getqflist({ idx = 0 }).idx == 1, "g<C-s> must sync quickfix idx")
+	api.nvim_win_set_cursor(qf, { 2, 0 })
+	run_mapping("g<c-v>")
+	assert(fn.getqflist({ idx = 0 }).idx == 2, "g<C-v> must sync quickfix idx")
+	api.nvim_win_set_cursor(qf, { 1, 0 })
+	run_mapping("g<c-t>")
+	assert(fn.getqflist({ idx = 0 }).idx == 1, "g<C-t> must sync quickfix idx")
+	vim.cmd.tabclose()
+	vim.cmd.cclose()
+	vim.cmd.only()
+	file_win = api.nvim_get_current_win()
 
 	fn.setloclist(file_win, { message, entry })
 	vim.cmd.lopen()
 	local loc = api.nvim_get_current_win()
 	run_mapping("O")
 	assert(api.nvim_win_is_valid(loc), "O must preserve the location list for a message-only entry")
+	assert(fn.getloclist(file_win, { idx = 0 }).idx == 1, "Failed loclist O must not change idx")
 	api.nvim_win_set_cursor(loc, { 2, 0 })
 	run_mapping("O")
 	assert(not api.nvim_win_is_valid(loc), "O must close the location list after a successful jump")
+	assert(fn.getloclist(file_win, { idx = 0 }).idx == 2, "O must sync location list idx")
 
 	local tab_path = path .. "-tab"
 	local visual = { filename = tab_path, lnum = 2, col = 3, vcol = 1 }
@@ -77,6 +116,7 @@ local ok, err = xpcall(function()
 	assert(vim.deep_equal(api.nvim_win_get_cursor(file_win), native_cursor), "o must honor display columns")
 end, debug.traceback)
 fn.delete(path)
+fn.delete(path2)
 fn.delete(path .. "-tab")
 assert(ok, err)
 print("Quickfix and location list mapping tests passed")

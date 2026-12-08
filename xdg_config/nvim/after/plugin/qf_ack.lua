@@ -52,23 +52,47 @@ local function resolve_target_win(qf_win)
 	end
 end
 
-local function current_item(qf_win)
+local function current_entry(qf_win)
 	local is_loclist = (vim.fn.getwininfo(qf_win)[1] or {}).loclist == 1
-	return (is_loclist and vim.fn.getloclist(qf_win) or vim.fn.getqflist())[vim.fn.line(".")]
+	local idx = api.nvim_win_get_cursor(qf_win)[1]
+	local list = is_loclist and vim.fn.getloclist(qf_win, { id = 0, idx = idx, items = 1 })
+		or vim.fn.getqflist({ id = 0, idx = idx, items = 1 })
+	local item = list.items and list.items[1]
+	if not item then
+		return nil
+	end
+	return { is_loclist = is_loclist, id = list.id, idx = idx, item = item }
+end
+
+local function sync_idx(qf_win, entry)
+	local what = { id = entry.id, idx = entry.idx }
+	if entry.is_loclist then
+		if api.nvim_win_is_valid(qf_win) then
+			vim.fn.setloclist(qf_win, {}, "a", what)
+		end
+	else
+		vim.fn.setqflist({}, "a", what)
+	end
 end
 
 local function open_in_target(mod, close_qf)
 	local qf_win = api.nvim_get_current_win()
-	local item = current_item(qf_win)
-	if not item then
+	local entry = current_entry(qf_win)
+	if not entry then
 		return
 	end
 	vim.schedule(function()
 		local win = resolve_target_win(qf_win)
 		local jumped = win and api.nvim_win_call(win, function()
-			return go_to(item, mod)
+			return go_to(entry.item, mod)
 		end)
-		if close_qf and jumped and api.nvim_win_is_valid(qf_win) then
+		if not jumped then
+			return
+		end
+		if mod ~= "pedit" then
+			sync_idx(qf_win, entry)
+		end
+		if close_qf and api.nvim_win_is_valid(qf_win) then
 			api.nvim_win_close(qf_win, false)
 		end
 	end)
@@ -95,9 +119,10 @@ api.nvim_create_autocmd("FileType", {
 			end, { buffer = ev.buf, desc = m[4] })
 		end
 		vim.keymap.set("n", "g<c-t>", function()
-			local item = current_item(api.nvim_get_current_win())
-			if item then
-				go_to(item, "tabedit")
+			local qf_win = api.nvim_get_current_win()
+			local entry = current_entry(qf_win)
+			if entry and go_to(entry.item, "tabedit") then
+				sync_idx(qf_win, entry)
 			end
 		end, { buffer = ev.buf, desc = "open entry in a new tab" })
 	end,
