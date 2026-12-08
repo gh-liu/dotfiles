@@ -1,78 +1,44 @@
-local dap = require("dap")
-local utils = require("liu.dap.utils")
+local dap, utils = require("dap"), require("liu.dap.utils")
 
 ---@type dap.AdapterFactory
 dap.adapters.go = function(callback, config)
 	if config.request == "attach" and config.mode == "remote" and config.port then
-		callback({
+		return callback({
 			type = "server",
 			host = config.host or "127.0.0.1",
 			port = config.port,
 			options = { initialize_timeout_sec = 10 },
 		})
-		return
 	end
 	callback({
 		type = "server",
 		port = "${port}",
-		executable = {
-			command = "dlv",
-			args = { "dap", "-l", "127.0.0.1:${port}" },
-		},
-		options = {
-			max_retries = 20,
-			initialize_timeout_sec = 10,
-		},
+		executable = { command = "dlv", args = { "dap", "-l", "127.0.0.1:${port}" } },
+		options = { max_retries = 20, initialize_timeout_sec = 10 },
 	})
 end
 dap.adapters.delve = dap.adapters.go
 
-local build_flags = "-tags=debug"
-local outputMode = "remote"
-
--- https://github.com/golang/vscode-go/wiki/debugging#configuration
-local configurations = {}
-
-configurations.go = {
-	{
-		name = "Nvim: Launch file",
+local function dlv(spec)
+	return vim.tbl_extend("keep", spec, {
 		type = "delve",
 		request = "launch",
 		mode = "debug",
-		program = "${file}",
-		buildFlags = build_flags,
-		outputMode = outputMode,
-	},
-	{
-		name = "Nvim: Launch file with args",
-		type = "delve",
-		request = "launch",
-		mode = "debug",
-		program = "${file}",
-		args = utils.args_fn,
-		buildFlags = build_flags,
-		outputMode = outputMode,
-	},
-	{
+		buildFlags = "-tags=debug",
+		outputMode = "remote",
+	})
+end
+
+local go_configs = {
+	dlv({ name = "Nvim: Launch file", program = "${file}" }),
+	dlv({ name = "Nvim: Launch file with args", program = "${file}", args = utils.args_fn }),
+	dlv({
 		name = "Nvim: Launch main.go",
-		type = "delve",
-		request = "launch",
-		mode = "debug",
 		program = function()
 			return require("dap.utils").pick_file({ filter = "**/main.go", executables = false })
 		end,
-		buildFlags = build_flags,
-		outputMode = outputMode,
-	},
-	{
-		name = "Nvim: Launch package",
-		type = "delve",
-		request = "launch",
-		mode = "debug",
-		program = "${fileDirname}",
-		buildFlags = build_flags,
-		outputMode = outputMode,
-	},
+	}),
+	dlv({ name = "Nvim: Launch package", program = "${fileDirname}" }),
 	{
 		name = "Nvim: Attach local",
 		type = "delve",
@@ -97,63 +63,49 @@ configurations.go = {
 	},
 }
 
-configurations.go_test = {
-	{
+local test_prompts = { benchfuncname = "Function to bench: ", fuzzfuncname = "Function to fuzz: " }
+local go_test_configs = {
+	dlv({
 		name = "Nvim: Launch test(go.mod)",
-		type = "delve",
-		request = "launch",
 		mode = "test",
 		program = "./${relativeFileDirname}",
-		buildFlags = build_flags,
-		outputMode = outputMode,
 		args = { "-test.v" },
-	},
-	{
+	}),
+	dlv({
 		name = "Nvim: Launch test function",
-		type = "delve",
-		request = "launch",
 		mode = "test",
 		program = "${fileDirname}",
 		args = function()
-			local fname = vim.api.nvim_buf_get_name(0)
-			if not vim.endswith(fname, "_test.go") then
+			if not vim.endswith(vim.api.nvim_buf_get_name(0), "_test.go") then
 				vim.notify("Not a Go test file", vim.log.levels.WARN)
 				return dap.ABORT
 			end
-
-			local node, cap_name =
-				utils.closest_node("go", "funcs", { "testfuncname", "benchfuncname", "fuzzfuncname" })
+			local node, kind = utils.closest_node("go", "funcs", { "testfuncname", "benchfuncname", "fuzzfuncname" })
 			if not node then
 				vim.notify("No Go test/benchmark/fuzz function found above cursor", vim.log.levels.WARN)
 				return dap.ABORT
 			end
-			local func_name, kind = vim.treesitter.get_node_text(node, 0), cap_name
-			local default_func_name = "^" .. func_name .. "$"
-			local prompt = kind == "benchfuncname" and "Function to bench: "
-				or (kind == "fuzzfuncname" and "Function to fuzz: " or "Function to test: ")
-			local target = vim.fn.input({ prompt = prompt, default = default_func_name })
+			local target = vim.fn.input({
+				prompt = test_prompts[kind] or "Function to test: ",
+				default = "^" .. vim.treesitter.get_node_text(node, 0) .. "$",
+			})
 			if target == "" then
 				return dap.ABORT
 			end
-			local args
 			if kind == "benchfuncname" then
-				args = { "-test.bench", target, "-test.run", "a^" }
-			elseif kind == "fuzzfuncname" then
-				args = { "-test.fuzz", target, "-test.fuzzcachedir", "./testdata", "-test.run", "a^" }
-			else
-				args = { "-test.run", target }
+				return { "-test.bench", target, "-test.run", "a^", "-test.v" }
 			end
-			table.insert(args, "-test.v")
-			return args
+			if kind == "fuzzfuncname" then
+				return { "-test.fuzz", target, "-test.fuzzcachedir", "./testdata", "-test.run", "a^", "-test.v" }
+			end
+			return { "-test.run", target, "-test.v" }
 		end,
-		buildFlags = build_flags,
-		outputMode = outputMode,
-	},
+	}),
 }
 
 dap.providers.configs["delve"] = function(bufnr)
 	if vim.bo[bufnr].filetype ~= "go" then
 		return {}
 	end
-	return vim.endswith(vim.api.nvim_buf_get_name(bufnr), "_test.go") and configurations.go_test or configurations.go
+	return vim.endswith(vim.api.nvim_buf_get_name(bufnr), "_test.go") and go_test_configs or go_configs
 end

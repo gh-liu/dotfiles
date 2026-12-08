@@ -1,76 +1,52 @@
-local api = vim.api
+local api, dap, lpeg = vim.api, require("dap"), vim.lpeg
+local P, S, C = lpeg.P, lpeg.S, lpeg.C
+local concat = function(a, b)
+	return a .. b
+end
 
-local dap = require("dap")
+local ws = S(" \t\r\n")
+local single_q = P("'") * C((1 - P("'")) ^ 0) * P("'")
+local double_q = P('"') * lpeg.Cf(C(P("")) * (P("\\") * C(S('"\\')) + C(1 - P('"'))) ^ 0, concat) * P('"')
+local unquoted = P("\\") * C(P(1)) + C(1 - ws - S("'\"\\"))
+local arg = lpeg.Cf((single_q + double_q + unquoted) ^ 1, concat)
+local arguments = ws ^ 0 * lpeg.Ct((arg * (ws ^ 1 * arg) ^ 0) ^ -1) * ws ^ 0 * -P(1)
 
 local M = {}
 
-local lpeg = vim.lpeg
-local P, S, C = lpeg.P, lpeg.S, lpeg.C
-local whitespace = S(" \t\r\n")
-local single_quoted = P("'") * C((1 - P("'")) ^ 0) * P("'")
-local double_quoted_char = P("\\") * C(S('"\\')) + C(1 - P('"'))
-local double_quoted = P('"')
-	* lpeg.Cf(C(P("")) * double_quoted_char ^ 0, function(value, char)
-		return value .. char
-	end)
-	* P('"')
-local unquoted = P("\\") * C(P(1)) + C(1 - whitespace - S("'\"\\"))
-local argument = lpeg.Cf((single_quoted + double_quoted + unquoted) ^ 1, function(value, part)
-	return value .. part
-end)
-local arguments = whitespace ^ 0 * lpeg.Ct((argument * (whitespace ^ 1 * argument) ^ 0) ^ -1) * whitespace ^ 0 * -P(1)
-
 M.args_fn = function()
-	return coroutine.create(function(dap_run_co)
-		vim.ui.input({
-			prompt = "Enter arguments: ",
-		}, function(args)
-			if args == nil then
-				coroutine.resume(dap_run_co, dap.ABORT)
-				return
-			end
-
-			local argv = arguments:match(args)
+	return coroutine.create(function(co)
+		vim.ui.input({ prompt = "Enter arguments: " }, function(args)
+			local argv = args ~= nil and arguments:match(args) or nil
 			if not argv then
-				vim.notify("Invalid debug arguments: check quotes and escapes", vim.log.levels.ERROR)
-				coroutine.resume(dap_run_co, dap.ABORT)
-				return
+				if args ~= nil then
+					vim.notify("Invalid debug arguments: check quotes and escapes", vim.log.levels.ERROR)
+				end
+				return coroutine.resume(co, dap.ABORT)
 			end
 			vim.cmd.stopinsert()
-			coroutine.resume(dap_run_co, argv)
+			coroutine.resume(co, argv)
 		end)
 	end)
 end
 
 M.closest_node = function(lang, query_name, captures)
 	local parser = vim.treesitter.get_parser(0, lang)
-	if not parser then
-		return nil, nil
-	end
-	local trees = parser:parse()
+	local trees = parser and parser:parse()
 	local tree = trees and trees[1]
-	if not tree then
-		return nil, nil
-	end
-	local query = vim.treesitter.query.get(lang, query_name)
+	local query = tree and vim.treesitter.query.get(lang, query_name)
 	if not query then
 		return nil, nil
 	end
-	local closest_node, capture_name
-	for _, match, _ in query:iter_matches(tree:root(), 0, 0, api.nvim_win_get_cursor(0)[1]) do
+	local closest, cap_name
+	for _, match in query:iter_matches(tree:root(), 0, 0, api.nvim_win_get_cursor(0)[1]) do
 		for id, nodes in pairs(match) do
-			for _, node in ipairs(nodes) do
-				local name = query.captures[id]
-				for _, cap in ipairs(captures) do
-					if name == cap then
-						closest_node = node
-						capture_name = name
-					end
-				end
+			local name = query.captures[id]
+			if vim.list_contains(captures, name) and #nodes > 0 then
+				closest, cap_name = nodes[#nodes], name
 			end
 		end
 	end
-	return closest_node, capture_name
+	return closest, cap_name
 end
 
 return M
