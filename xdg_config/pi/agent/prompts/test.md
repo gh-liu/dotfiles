@@ -10,6 +10,8 @@ Strategy:
 - Run existing tests first if they already exercise the target success and failure paths; add targeted tests only for uncovered behavior.
 - When existing test seams cannot cover a behavior without changing production code, run a direct, non-destructive entry-point check instead.
 - Fix faulty tests, but leave any valid test failing when it exposes a production defect.
+- Keep full failure output until every failing test is named, and confirm any claimed pre-existing failure on the clean baseline under the same conditions rather than assuming flakiness.
+- Isolate temporary `HOME`/XDG state for CLI or config checks and never use live external accounts; name every unverified environment or boundary explicitly.
 
 Output:
 - Lead with the verification results, distinguishing existing test coverage, new tests, and direct entry-point checks.

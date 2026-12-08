@@ -20,15 +20,15 @@ Design and run tests that catch real regressions while staying resilient to vali
 ## Test contracts, edge cases, and failure paths
 
 - Assert observable outcomes—return values, state transitions, persisted records, or external effects—across normal, boundary, and error paths, verifying that error handlers and fault orderings leave no unintended side effects.
-- For a reproducible bug, run the regression test before and after the fix (or against unpatched behavior) to confirm it fails on the defect and passes with the fix.
+- For a reproducible bug, run the regression test before and after the fix (or against unpatched behavior) to confirm it fails on the defect and passes with the fix. For new critical invariants or guard logic, confirm test sensitivity with a quick mutation check (temporarily disable or invert the guarded branch, verify the new test fails for the expected reason, then restore it).
 - Before editing poorly tested legacy code whose intended behavior is unclear—and when tests are in scope—add a characterization test pinning down current behavior.
 - Verify invariants across states and versions: test writing new formats and reading legacy fixtures for persistence or protocol changes, using table-driven or property-based checks for round-trip, idempotence, or ordering invariants when appropriate.
 
 ## Keep tests readable, deterministic, and honest
 
 - Focus each test on one behavior with descriptive, localized setup (DAMP) instead of opaque shared fixtures or conditionals, so a failure pinpoints the broken contract.
-- Keep tests deterministic and isolated: avoid wall-clock sleeps, unawaited async races, order dependencies, shared mutable state, or live external services unless explicitly testing an integration.
-- Re-run affected tests and static checks after the final edit, separating pre-existing failures from new regressions; when missing credentials or environments block a check, name the exact unverified risk.
+- Keep tests deterministic and isolated: avoid wall-clock sleeps, unawaited async races, order dependencies, shared mutable state, or live external services and real user accounts unless explicitly testing an integration. Run CLI, plugin, or config checks with an isolated temporary `HOME`/XDG directory and stripped credentials or network access when verifying untrusted code.
+- Re-run affected tests and static checks after the final edit, keeping full failure output until every failing test is named (never truncate failing logs through `tail`). Confirm any claimed pre-existing failure by re-running it against the clean baseline under the same conditions; when missing credentials, live accounts, or environments block a check, name the exact unverified risk.
 - When a test fails, fix a flawed test when in scope, but leave valid failing tests intact when production code breaks the contract—never weaken or delete assertions to force green.
 
 ## Examples
