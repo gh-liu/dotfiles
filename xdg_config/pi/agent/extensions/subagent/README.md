@@ -2,7 +2,7 @@
 
 ## When to delegate (`subagent`)
 
-- **Delegate** bounded investigation, planning, diagnosis, scoped implementation, parallel worktree edits, or verification that would generate large intermediate context and can return one reviewable handoff.
+- **Delegate** parallel read-only codebase exploration (`readOnly: true`), bounded planning/diagnosis, independent spec-driven implementation (verifying that a self-contained plan suffices without parent history), parallel worktree edits, or isolated worktree verification and ablation that would generate large intermediate context and can return one reviewable handoff.
 - **Keep in parent** for simple lookups, tiny edits, tight back-and-forth, or tasks needing parent conversation context, MCP tools, parent extensions, or dynamic providers (not inherited by children).
 - **Do not duplicate** a delegated investigation in the parent.
 

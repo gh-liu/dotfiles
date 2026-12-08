@@ -68,8 +68,8 @@ export function runSubagent(
 export const subagent = defineTool({
   name: "subagent",
   label: "Subagent",
-  description: `Delegate one bounded task to a fresh isolated agent (no prior conversation, edits persist on cancellation, never bypass user approvals). Use when context isolation outweighs handoff overhead or when requested, rather than for quick direct work or codemode. Read ${readmePath} before first use for delegation criteria, brief writing, runtime tools/trust, and handoff limits.`,
-  promptSnippet: "Delegate a bounded task to an isolated agent context (optional read-only mode or custom cwd).",
+  description: `Delegate a bounded task to an isolated agent (no prior conversation, edits persist on cancellation, never bypass user approvals). Use for parallel read-only exploration, spec-driven execution, or isolated worktree checks, rather than quick lookups, tiny edits, or deep review. Read ${readmePath} before first use for delegation criteria, brief writing, tools/trust, and handoff limits.`,
+  promptSnippet: "Delegate parallel read-only exploration, spec-driven execution, or isolated worktree checks to an isolated agent.",
   exposure: "model-only",
   executionMode: "parallel",
   parameters: Type.Object({
