@@ -11,6 +11,7 @@ Trace code from a concrete input to an observable result, then explain behavior 
 
 ## Trace without blind spots
 
+- For broad or unfamiliar codebases, build a top-down map first—domain goals and entry points, component boundaries and data flow, then module contracts—before diving into line-level implementation details only where the task requires it.
 - Open a helper's implementation whenever the answer depends on its behavior, side effects, or edge cases; never present an uninspected helper as verified fact.
 - Trace incoming and outgoing dependencies—including unchanged callers outside a diff—and verify the path against a concrete call site or test for preconditions or failure branches that complicate the explanation.
 - Check indirect dispatch paths (interface implementations, callbacks, event handlers, configuration) when direct call sites do not appear, and flag any path that cannot be verified statically.
@@ -22,6 +23,8 @@ Trace code from a concrete input to an observable result, then explain behavior 
 - Quote exact signatures, settings, or short call trees only when exact text, order, or ownership matters.
 
 ## Examples
+
+**Top-down map before deep reads.** When onboarding to an unfamiliar service, inspect entry points, package boundaries, data flow, and exported contracts first to orient the explanation, then open only the implementation files on the requested path instead of reading every module sequentially.
 
 **Lead with orchestration, not a field rename.** Child jobs now inherit the export's deadline, so page renders stop when the export times out. Previously the worker ignored the deadline because it arrived under the wrong field name.
 

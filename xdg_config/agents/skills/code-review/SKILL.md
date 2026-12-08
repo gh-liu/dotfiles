@@ -20,7 +20,7 @@ Audit the requested target against its stated requirement, surrounding contracts
 - Look for hidden coupling across modules, persisted formats, configuration keys, or implicit ordering assumptions that could break callers outside the diff.
 - Apply a necessity check to every substantive change: ask what breaks if it is omitted or replaced with a simpler mechanism already in the codebase; for stacked or dependent changes, verify each unit on its minimal dependency set before integrated review.
 - Check whether tests exercise the changed observable contract and would actually fail if the defect or regression returned; flag shallow mocks or happy-path-only coverage.
-- For designs, specs, or implementation plans, separate high-altitude review (root problem, reuse, YAGNI, alternatives) from execution readiness (zero unmade design decisions left to the implementer and an explicit target file boundary).
+- For designs, specs, or implementation plans, separate high-altitude review (root problem, reuse, YAGNI, alternatives) from execution readiness (falsifiable, implementation-independent acceptance criteria that reject plausible near-misses, zero unmade design decisions left to the implementer, and an explicit target file boundary).
 - Paraphrase in 3–5 sentences what a non-trivial spec proposes and how the existing system works before listing defects—a wrong paraphrase exposes missing context or broken logic.
 - Ignore style preferences already enforced by linters or formatters unless they obscure meaning or hide a bug.
 

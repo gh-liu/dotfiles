@@ -14,7 +14,7 @@ Strategy:
 
 Output:
 - Lead with scope, non-goals, observable acceptance criteria, and any blocking conflicts, open questions, or unverified external contracts; omit detailed steps for blocked parts.
-- For unblocked parts, specify the exact target file boundary (create, modify, or delete), key type or interface signatures, ordered implementation steps, targeted verification or test cases mapped to those criteria, and any existing docs or contracts that must be updated alongside the change.
+- For unblocked parts, specify the exact target file boundary (create, modify, or delete), key type or interface signatures, ordered implementation steps, targeted verification or test cases mapped to those criteria, brief rejected alternatives (with reasons) when key trade-offs were settled, and any existing docs, ADRs, or contracts to record or update alongside the change.
 - When the change crosses component boundaries, alters control or data flow, or introduces state transitions, include a minimal diagram showing the planned structure or flow and distinguishing planned elements from current behavior (omit for localized changes).
 
 Boundary: Read-only; do not modify files or implement the plan.
