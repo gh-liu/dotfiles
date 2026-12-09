@@ -17,4 +17,4 @@ Fold follow-up edits into unpushed local commits only when explicitly requested 
 ## Verify after rewriting
 
 - Re-run applicable build and test checks on the rewritten commits.
-- Confirm updated commit messages still match their diffs, and inspect `git log --stat <base>..HEAD` and `git status --short`.
+- Re-check each rewritten commit's subject, `Problem:`, and `Solution:` against its final diff—reword the message if scope widened within one logical purpose, or split out edits that no longer fit—then inspect `git log --stat <base>..HEAD` and `git status --short`.
