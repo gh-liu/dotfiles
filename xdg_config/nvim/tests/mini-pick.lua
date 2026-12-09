@@ -28,7 +28,20 @@ local setup_ok, setup_err = xpcall(function()
 	assert(preview_bg and preview_bg ~= normal_bg, "Preview highlight line blends into the floating window")
 	require("mini.extra").setup()
 	vim.g.mapleader = " "
+	vim.cmd.source(config .. "/lua/liu/config/keymaps.vim")
+	require("liu.config.options")
+	require("liu.config.autocmds")
+	require("liu.diagnostics")
 	dofile(config .. "/after/plugin/mini_pick.lua")
+	assert(vim.fn.maparg(" sO", "n") == "", "<leader>sO should not be mapped")
+	assert(vim.fn.maparg(" ss", "n") == "", "<leader>ss should not be mapped")
+	assert(vim.fn.maparg(" sd", "n") == "", "<leader>sd should not be mapped")
+	assert(vim.fn.maparg(" sw", "n") == "", "<leader>sw should not be mapped")
+	assert(pick.registry.liu_registers == nil and pick.registry.liu_recent == nil, "No custom liu_* registry entries")
+	assert(
+		vim.fn.maparg("\\C", "n"):lower() == "ms:<c-u>grep  | cw<left><left><left><left><left>",
+		"\\C should prefill :grep  | cw"
+	)
 	history = require("liu.picker_history")
 
 	project = root .. "/project"
@@ -224,16 +237,28 @@ local function run()
 	end
 
 	vim.cmd.edit(source)
-	interact(" sw", {
-		{
-			function()
-				local items = pick.get_picker_items()
-				return items and #items == 2 and not vim.inspect(items):find("needle_suffix", 1, true)
-			end,
-			"target",
-		},
-		{ current_matches("target.txt"), "<CR>" },
-	})
+	vim.api.nvim_feedkeys(vim.keycode("\\C-wF -- <C-r><C-w><CR>"), "mx", false)
+	assert(vim.bo.buftype == "quickfix", "\\C should open quickfix window via | cw")
+	local qf_info = vim.fn.getqflist({ title = 1, items = 1 })
+	assert(
+		qf_info.title:find("rg --vimgrep", 1, true) and qf_info.title:find("-wF -- needle", 1, true),
+		"Unexpected grep title: " .. tostring(qf_info.title)
+	)
+	local qf = qf_info.items
+	assert(#qf == 2, "Expected 2 literal whole-word matches, got " .. #qf)
+	for _, entry in ipairs(qf) do
+		assert(not entry.text:find("needle_suffix", 1, true))
+		assert(entry.col > 0, "Expected column number from rg --vimgrep")
+	end
+	local target_idx
+	for i, entry in ipairs(qf) do
+		if vim.fn.fnamemodify(vim.api.nvim_buf_get_name(entry.bufnr), ":p") == target then
+			target_idx = i
+		end
+	end
+	assert(target_idx, "target.txt missing from \\C quickfix list")
+	vim.cmd("cc " .. target_idx)
+	vim.cmd.cclose()
 	assert(vim.fn.expand("%:p") == target and vim.fn.line(".") == 2)
 
 	vim.v.oldfiles = { outside, target }
@@ -262,9 +287,11 @@ local function run()
 		{ caret_at(1), "<C-e>" },
 		{ caret_at(6), "<CR>" },
 	})
-	assert(vim.api.nvim_get_current_line() == "APASTEB")
+	assert(vim.wait(200, function()
+		return vim.api.nvim_get_current_line() == "PASTEAB"
+	end), "Expected extra.pickers.registers charwise paste: " .. vim.api.nvim_get_current_line())
 
-	-- Linewise register must paste on a new line rather than splitting the current line.
+	-- Linewise register pastes on its own line via extra.pickers.registers.
 	vim.api.nvim_buf_set_lines(0, 0, -1, false, { "hello world" })
 	vim.api.nvim_win_set_cursor(0, { 1, 6 })
 	vim.fn.setreg("l", "LINEWISE_VALUE\n", "V")
@@ -272,43 +299,9 @@ local function run()
 		{ items_ready, "LINEWISE_VALUE" },
 		{ current_matches('regname = "l"'), "<CR>" },
 	})
-	assert(vim.deep_equal(vim.api.nvim_buf_get_lines(0, 0, -1, false), { "hello world", "LINEWISE_VALUE" }))
-
-	-- Blockwise register must preserve blockwise insertion.
-	vim.api.nvim_buf_set_lines(0, 0, -1, false, { "1234", "5678" })
-	vim.api.nvim_win_set_cursor(0, { 1, 1 })
-	vim.fn.setreg("b", { "ab", "cd" }, "b")
-	interact(" sr", {
-		{ items_ready, "b │ ab" },
-		{ current_matches('regname = "b"'), "<CR>" },
-	})
-	assert(vim.deep_equal(vim.api.nvim_buf_get_lines(0, 0, -1, false), { "12ab34", "56cd78" }))
-
-	-- Expression register `=` must evaluate its expression.
-	vim.api.nvim_buf_set_lines(0, 0, -1, false, { "X" })
-	vim.api.nvim_win_set_cursor(0, { 1, 0 })
-	vim.fn.setreg("=", "1+2")
-	interact(" sr", {
-		{ items_ready, "= │ 1+2" },
-		{ current_matches('regname = "="'), "<CR>" },
-	})
-	assert(vim.api.nvim_get_current_line() == "X3")
-
-	-- Non-modifiable buffer must warn cleanly instead of throwing.
-	local warnings = {}
-	local orig_notify = vim.notify
-	vim.notify = function(msg, level)
-		warnings[#warnings + 1] = { msg = msg, level = level }
-	end
-	vim.bo.modifiable = false
-	interact(" sr", {
-		{ items_ready, "PASTE" },
-		{ current_matches('regname = "a"'), "<CR>" },
-	})
-	vim.notify = orig_notify
-	assert(#warnings == 1 and warnings[1].level == vim.log.levels.WARN)
-	assert(vim.api.nvim_get_current_line() == "X3")
-	vim.bo.modifiable = true
+	assert(vim.wait(200, function()
+		return vim.deep_equal(vim.api.nvim_buf_get_lines(0, 0, -1, false), { "LINEWISE_VALUE", "hello world" })
+	end), "Expected extra.pickers.registers linewise paste")
 	vim.bo.modified = false
 
 	interact(" sf", { { items_ready, "target" }, { current_matches("target.txt"), "<CR>" } })
@@ -327,29 +320,68 @@ local function run()
 	interact(" sg", { { items_ready, "other" }, { current_matches("other"), "<CR>" } })
 	assert_target(3)
 
+	-- <M-a> + <M-CR> sends all picker matches into quickfix list.
+	vim.fn.setqflist({}, "r")
+	interact(" sg", {
+		{ items_ready, "needle" },
+		{
+			function()
+				return #((pick.get_picker_matches() or {}).all or {}) >= 2
+			end,
+			"<M-a>",
+		},
+		{
+			function()
+				local m = pick.get_picker_matches() or {}
+				return m.marked and m.all and #m.marked == #m.all
+			end,
+			"<M-CR>",
+		},
+	})
+	assert(vim.wait(500, function()
+		return vim.bo.buftype == "quickfix" and #vim.fn.getqflist() >= 2
+	end), "<M-a><M-CR> should send all matches to quickfix")
+	vim.cmd.cclose()
+
 	local ns = vim.api.nvim_create_namespace("test/mini-picker")
 	local target_buf = vim.fn.bufnr(target)
 	vim.diagnostic.set(ns, target_buf, { { lnum = 1, col = 0, message = "target diagnostic" } })
 	vim.diagnostic.set(ns, vim.fn.bufnr(source), { { lnum = 0, col = 0, message = "source diagnostic" } })
-	interact(" sd", {
-		{
-			function()
-				return #(pick.get_picker_items() or {}) == 1 and current_matches("target diagnostic")()
-			end,
-			"<CR>",
-		},
-	})
+	local diag_notes = {}
+	local saved_notify = vim.notify
+	vim.notify = function(msg, level)
+		diag_notes[#diag_notes + 1] = { msg = msg, level = level }
+	end
+	vim.api.nvim_feedkeys("\\d", "mx", false)
+	assert(#diag_notes == 0, "Non-empty \\d must not notify 'No diagnostics'")
+	assert(vim.bo.buftype == "quickfix" and (vim.fn.getwininfo(vim.api.nvim_get_current_win())[1] or {}).loclist == 1)
+	local loc = vim.fn.getloclist(0)
+	assert(#loc == 1 and loc[1].text:find("target diagnostic", 1, true))
+	vim.cmd.lfirst()
+	vim.cmd.lclose()
 	assert_target(2)
-	interact("1 sd", {
-		{
-			function()
-				return #(pick.get_picker_items() or {}) == 2
-			end,
-			"source",
-		},
-		{ current_matches("source diagnostic"), "<CR>" },
-	})
+
+	vim.api.nvim_feedkeys("\\D", "mx", false)
+	assert(#diag_notes == 0, "Non-empty \\D must not notify 'No diagnostics'")
+	assert(vim.bo.buftype == "quickfix" and (vim.fn.getwininfo(vim.api.nvim_get_current_win())[1] or {}).loclist == 0)
+	local all_qf = vim.fn.getqflist()
+	assert(#all_qf == 2)
+	local source_idx
+	for i, entry in ipairs(all_qf) do
+		if entry.text:find("source diagnostic", 1, true) then
+			source_idx = i
+		end
+	end
+	assert(source_idx)
+	vim.cmd("cc " .. source_idx)
+	vim.cmd.cclose()
 	assert(vim.fn.expand("%:p") == source and vim.fn.line(".") == 1)
+
+	-- Empty diagnostics notifies cleanly.
+	vim.diagnostic.reset(ns)
+	vim.api.nvim_feedkeys("\\d", "mx", false)
+	vim.notify = saved_notify
+	assert(#diag_notes == 1 and diag_notes[1].msg == "No diagnostics")
 
 	local item = {}
 	for _, key in ipairs({ "<CR>", "<Esc>" }) do

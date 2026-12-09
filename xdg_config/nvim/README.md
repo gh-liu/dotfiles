@@ -56,15 +56,13 @@ Requires Nvim `v0.13.0`
 - **`tests/*.{lua,vim}`**：核心配置与 `after/plugin/` 的 headless 回归测试。
 - **`colors/`、`snippets/`、`compiler/`、`autoload/`、`after/syntax/`、`filetype.lua`**：配色、代码片段与轻量原生扩展。
 
-## Mini picker commands
+## Mini picker & quickfix split
 
-- `:Pick liu_grep_word`：搜索光标下的字面整词，回车跳到匹配处。
-- `:Pick liu_registers`：选择寄存器，回车在原窗口粘贴。
-- `:Pick liu_recent`：只列出当前目录下的最近文件，回车打开。
+模糊筛选与交互选择（`<leader>sf` / `sg` / `sb` / `sh` / `sm` / `so` / `sr`、`grI`、`vim.ui.select`）直接使用 `mini.pick` / `mini.extra` 内置 picker。用 `↑` / `↓` 或 `<C-p>` / `<C-n>` 移动选中项，回车确认，`<M-a>` 全选匹配项后按 `<M-CR>` 送入 quickfix list。
 
-`<leader>s…`、`grI` 和 `vim.ui.select` 使用 Mini picker。用 `↑` / `↓` 或 `<C-p>` / `<C-n>` 移动选中项，回车确认。`<leader>sO` 与 `<leader>ss` 一样打开文档符号，不使用侧边栏。
+需要持久浏览、预览和逐条处理的结果集直接走 quickfix / loclist：`\c` / `\C` 分别预填当前文件 `:lgrep … % | lw`（loclist）与全目录 `:grep … | cw`（quickfix，命令行内可用 `<C-r><C-w>` 插入光标词）；`\d` / `\D` 分别将当前 buffer / 全工作区诊断送入 loclist / quickfix；`grs` / `1grs` 分别走原生 `document_symbol`（loclist，同时保留内置 `gO`）与 `workspace_symbol`（quickfix）。
 
-这些入口的查询历史按 picker 保存到 `stdpath("state")/liu/picker-history/`。`<C-k>` 回翻，`<C-j>` 前翻并可恢复当前草稿；输入框里 `<C-a>` / `Home` 到开头，`<C-e>` / `End` 到末尾，`<C-b>/<C-f>` 左右移动。实时 grep 用 `<M-e>` 切换正则和纯文本模式。多个进程追加到同一份历史，下次打开 Neovim 时可读到合并结果。写盘失败会告警，当次查询仍可在当前进程召回。旧 Snacks 历史不导入、不删除。
+Mini picker 入口的查询历史按 picker 保存到 `stdpath("state")/liu/picker-history/`。`<C-k>` 回翻，`<C-j>` 前翻并可恢复当前草稿；输入框里 `<C-a>` / `Home` 到开头，`<C-e>` / `End` 到末尾，`<C-b>/<C-f>` 左右移动。实时 grep 用 `<M-e>` 切换正则和纯文本模式。多个进程追加到同一份历史，下次打开 Neovim 时可读到合并结果。写盘失败会告警，当次查询仍可在当前进程召回。旧 Snacks 历史不导入、不删除。
 
 如果本机仍装有 `snacks.nvim`，`vim.pack` 可能为这个未启用的本地副本重新生成锁条目。确认已切到 Mini 后，可以在新启动的 Neovim 中执行 `:packdel snacks.nvim` 清理本地副本。
 

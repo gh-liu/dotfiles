@@ -34,3 +34,22 @@ vim.api.nvim_create_autocmd("VimEnter", {
 		})
 	end,
 })
+
+local function open_diagnostics(all)
+	local count = #vim.diagnostic.get(all and nil or 0)
+	if all then
+		vim.diagnostic.setqflist({ open = true })
+	else
+		vim.diagnostic.setloclist({ open = true })
+	end
+	if count == 0 then
+		vim.notify("No diagnostics", vim.log.levels.INFO)
+	end
+end
+
+vim.keymap.set("n", "\\d", function()
+	open_diagnostics(false)
+end, { desc = "Diagnostics (current buffer loclist)" })
+vim.keymap.set("n", "\\D", function()
+	open_diagnostics(true)
+end, { desc = "Diagnostics (workspace quickfix)" })

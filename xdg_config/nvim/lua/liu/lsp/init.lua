@@ -30,20 +30,27 @@ end, {
 -- }}}
 
 -- Navigation & handlers {{{
-local function on_list(items)
-	vim.fn.setqflist({}, " ", items)
-	if #items.items == 1 then
-		local win = api.nvim_get_current_win()
-		local from = { api.nvim_get_current_buf(), vim.fn.line("."), vim.fn.col("."), 0 }
-		local ok, tagname = pcall(vim.fn.expand, "<cword>")
-		vim.cmd.cfirst()
-		if ok and tagname ~= "" then
-			vim.fn.settagstack(win, { items = { { tagname = tagname, from = from } } }, "t")
+local function make_on_list(loclist)
+	return function(items)
+		if loclist then
+			vim.fn.setloclist(0, {}, " ", items)
+		else
+			vim.fn.setqflist({}, " ", items)
 		end
-	elseif #items.items > 1 then
-		vim.cmd("botright copen")
+		if #items.items == 1 then
+			local win = api.nvim_get_current_win()
+			local from = { api.nvim_get_current_buf(), vim.fn.line("."), vim.fn.col("."), 0 }
+			local ok, tagname = pcall(vim.fn.expand, "<cword>")
+			vim.cmd(loclist and "lfirst" or "cfirst")
+			if ok and tagname ~= "" then
+				vim.fn.settagstack(win, { items = { { tagname = tagname, from = from } } }, "t")
+			end
+		elseif #items.items > 1 then
+			vim.cmd(loclist and "botright lopen" or "botright copen")
+		end
 	end
 end
+local on_list, on_loclist = make_on_list(false), make_on_list(true)
 
 local old_references, old_implementation = lsp.buf.references, lsp.buf.implementation
 ---@diagnostic disable-next-line: duplicate-set-field
@@ -150,6 +157,13 @@ api.nvim_create_autocmd("LspAttach", {
 			lsp.buf.definition({ on_list = on_list })
 		end, "[G]oto [D]efinition")
 		nmap("grf", lsp.buf.format, "Format buffer")
+		nmap("grs", function()
+			if vim.v.count > 0 then
+				lsp.buf.workspace_symbol(nil, { on_list = on_list })
+			else
+				lsp.buf.document_symbol({ on_list = on_loclist })
+			end
+		end, "Document symbols (count: workspace)")
 		nmap("yoI", function()
 			lsp.inlay_hint.enable(not lsp.inlay_hint.is_enabled(buf_filter), buf_filter)
 		end, "Toggle inlay hints")

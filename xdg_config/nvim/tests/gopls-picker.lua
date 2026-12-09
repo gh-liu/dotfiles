@@ -22,6 +22,10 @@ local setup_ok, setup_err = xpcall(function()
 	pick.setup()
 	require("mini.extra").setup()
 	vim.g.mapleader = " "
+	local orig_enable = vim.lsp.enable
+	vim.lsp.enable = function() end
+	require("liu.lsp")
+	vim.lsp.enable = orig_enable
 	dofile(config .. "/after/plugin/mini_pick.lua")
 
 	local file = root .. "/main.go"
@@ -34,6 +38,8 @@ local setup_ok, setup_err = xpcall(function()
 		"type Greeter struct{}",
 		"",
 		"type AlternateGreeter interface { Alternate() }",
+		"",
+		"func StandaloneSymbol() {}",
 	}
 	vim.fn.writefile(original, file)
 	vim.cmd.cd(root)
@@ -60,7 +66,7 @@ local function await(predicate, next_step, label)
 			end
 			assert(
 				vim.uv.now() < deadline,
-				"Timeout: " .. label .. "; items = " .. vim.inspect(pick.get_picker_items())
+				"Timeout: " .. label .. "; items = " .. vim.inspect(pick.get_picker_items()) .. "; qf = " .. vim.inspect(vim.fn.getqflist())
 			)
 			vim.defer_fn(tick, 15)
 		end, debug.traceback)
@@ -79,24 +85,57 @@ local function closed()
 	return not pick.is_picker_active()
 end
 
-local function choose_symbol(keys, query, line, next_step, expected_text)
-	vim.api.nvim_win_set_cursor(win, { 1, 0 })
-	await(active_items, function()
-		vim.api.nvim_input(query)
+local function check_symbols_qf(next_step)
+	-- Wait until gopls finishes indexing the temporary module before triggering grs.
+	local indexed = false
+	local function probe()
+		client:request("workspace/symbol", { query = "AlternateGreeter" }, function(_, result)
+			if result and #result > 0 then
+				indexed = true
+			end
+		end, buf)
+	end
+	probe()
+	await(function()
+		if not indexed then
+			probe()
+		end
+		return indexed
+	end, function()
+		-- `grs` (no count) opens current-buffer document symbols in loclist.
+		vim.api.nvim_win_set_cursor(win, { 1, 0 })
+		vim.fn.setloclist(win, {}, "r")
+		vim.api.nvim_input("grs")
 		await(function()
-			local item = (pick.get_picker_matches() or {}).current
-			return item
-				and item.text:find(query, 1, true)
-				and (not expected_text or item.text:find(expected_text, 1, true))
+			local loc = vim.fn.getloclist(win)
+			return vim.bo.buftype == "quickfix"
+				and (vim.fn.getwininfo(vim.api.nvim_get_current_win())[1] or {}).loclist == 1
+				and #loc >= 3
 		end, function()
-			vim.api.nvim_input("<CR>")
-			await(closed, function()
-				assert(vim.api.nvim_get_current_buf() == buf and vim.fn.line(".") == line)
-				next_step()
-			end, "symbol picker closes")
-		end, "symbol match: " .. query)
-	end, "symbol picker opens")
-	vim.api.nvim_input(keys)
+			vim.cmd.lclose()
+			assert(vim.api.nvim_get_current_win() == win)
+			-- `1grs` single match (`StandaloneSymbol` on line 9) jumps directly via on_list without opening qf.
+			vim.api.nvim_win_set_cursor(win, { 1, 0 })
+			vim.fn.setqflist({}, "r")
+			vim.api.nvim_input("1grsStandaloneSymbol<CR>")
+			await(function()
+				return vim.api.nvim_get_current_buf() == buf and vim.fn.line(".") == 9
+			end, function()
+				assert(vim.bo.buftype ~= "quickfix", "Single workspace symbol should jump directly without opening qf")
+				-- `1grs` multiple matches (`Greeter`) open botright quickfix.
+				vim.api.nvim_win_set_cursor(win, { 1, 0 })
+				vim.fn.setqflist({}, "r")
+				vim.api.nvim_input("1grsGreeter<CR>")
+				await(function()
+					return vim.bo.buftype == "quickfix" and #vim.fn.getqflist() >= 2
+				end, function()
+					vim.cmd.cclose()
+					assert(vim.api.nvim_get_current_win() == win)
+					next_step()
+				end, "multi workspace symbol opens quickfix")
+			end, "single workspace symbol jumps")
+		end, "document symbols loclist opens")
+	end, "gopls indexes workspace")
 end
 
 local held_reply
@@ -193,26 +232,25 @@ local function run_grI(key, next_step)
 end
 
 await(function()
-	return client.initialized and client.attached_buffers[buf] and vim.fn.maparg("grI", "n") ~= ""
+	return client.initialized
+		and client.attached_buffers[buf]
+		and vim.fn.maparg("grI", "n") ~= ""
+		and vim.fn.maparg("grs", "n") ~= ""
 end, function()
-	choose_symbol(" ss", "UniqueGreeter", 3, function()
-		choose_symbol(" sO", "AlternateGreeter", 7, function()
-			choose_symbol("1 ss", "AlternateGreeter", 7, function()
-				run_grI("<Esc>", function()
-					assert(implementation_commands == 0 and vim.api.nvim_get_current_win() == win)
-					assert(vim.deep_equal(original, vim.api.nvim_buf_get_lines(buf, 0, -1, false)))
-					run_grI("<CR>", function()
-						await(function()
-							local content = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
-							return content:match("func %(%w+ %*Greeter%) Greet%(") ~= nil
-						end, function()
-							assert(implementation_commands == 1 and vim.api.nvim_get_current_win() == win)
-							print("Mini document/workspace symbols and real gopls grI passed")
-							vim.cmd("qa!")
-						end, "gopls applies interface implementation")
-					end)
-				end)
-			end, "main.go│7│")
+	check_symbols_qf(function()
+		run_grI("<Esc>", function()
+			assert(implementation_commands == 0 and vim.api.nvim_get_current_win() == win)
+			assert(vim.deep_equal(original, vim.api.nvim_buf_get_lines(buf, 0, -1, false)))
+			run_grI("<CR>", function()
+				await(function()
+					local content = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+					return content:match("func %(%w+ %*Greeter%) Greet%(") ~= nil
+				end, function()
+					assert(implementation_commands == 1 and vim.api.nvim_get_current_win() == win)
+					print("Native grs workspace symbols and real gopls grI passed")
+					vim.cmd("qa!")
+				end, "gopls applies interface implementation")
+			end)
 		end)
 	end)
 end, "gopls attaches")

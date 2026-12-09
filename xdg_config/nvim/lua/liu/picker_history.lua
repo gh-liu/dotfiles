@@ -156,7 +156,7 @@ function M.with_history(id, opts)
 					move_caret("<Right>", 1)
 				end,
 			},
-			mark_all = "",
+			mark_all = "<M-a>",
 			scroll_up = "",
 			scroll_down = "",
 		},
