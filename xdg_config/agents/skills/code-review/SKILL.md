@@ -11,18 +11,19 @@ Audit the requested target against its stated requirement, surrounding contracts
 
 ## Ground the review in actual state
 
-- For current-state reviews, inspect the target as it exists. For change reviews, inspect the selected diff and stop if it is empty. Trace relevant callers, types, schemas, and contracts before forming judgments.
+- For current-state reviews, inspect the target as it exists. For change reviews, inspect the selected diff and stop if it is empty. Trace relevant callers, types, schemas, contracts, dependency manifests, and active project design docs before forming judgments.
 - Check available build, typecheck, lint, and test results before treating a change as ready, noting missing, failing, or stale checks as review risks rather than assuming they passed.
 
 ## Evaluate correctness, necessity, and testability
 
 - Verify behavior on happy paths, boundary conditions, failure paths, concurrency, and rollback or partial-failure states against the system's invariants and external contracts.
 - Look for hidden coupling across modules, persisted formats, configuration keys, or implicit ordering assumptions that could break callers outside the diff.
-- Apply a necessity check to every substantive change: ask what breaks if it is omitted or replaced with a simpler mechanism already in the codebase; for stacked or dependent changes, verify each unit on its minimal dependency set before integrated review.
+- Flag implicit state machines (scattered booleans or mutually dependent optionals that permit illegal states), hand-mirrored types duplicating a library or schema definition, broad error swallowing that hides invariant violations, and user-facing errors or copy that leak internal implementation details.
+- Apply a necessity check to every substantive change: ask what breaks if it is omitted or replaced with a simpler mechanism already in the codebase, standard library, or existing project dependencies; for stacked or dependent changes, verify each unit on its minimal dependency set before integrated review.
 - Check whether tests exercise the changed observable contract and would actually fail if the defect or regression returned; flag shallow mocks or happy-path-only coverage.
 - For designs, specs, or implementation plans, separate high-altitude review (root problem, reuse, YAGNI, alternatives) from execution readiness (falsifiable, implementation-independent acceptance criteria that reject plausible near-misses, zero unmade design decisions left to the implementer, and an explicit target file boundary).
 - Paraphrase in 3–5 sentences what a non-trivial spec proposes and how the existing system works before listing defects—a wrong paraphrase exposes missing context or broken logic.
-- Ignore style preferences already enforced by linters or formatters unless they obscure meaning or hide a bug.
+- Ignore style preferences already enforced by linters or formatters, but flag misleading names or abstractions that contradict actual invariants or behavior.
 
 ## Deliver high-signal findings
 
