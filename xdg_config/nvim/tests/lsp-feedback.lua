@@ -70,10 +70,21 @@ local ok, err = xpcall(function()
 	motion(0)
 	local highlight = wait_for_request("textDocument/documentHighlight")
 	assert(highlight.params.position.character == 0)
-	local references = { { range = { start = { line = 0, character = 0 }, ["end"] = { line = 0, character = 5 } } } }
+	local references = {
+		{ range = { start = { line = 0, character = 0 }, ["end"] = { line = 0, character = 5 } } },
+		{ range = { start = { line = 0, character = 13 }, ["end"] = { line = 0, character = 18 } } },
+	}
 	local context = { bufnr = buf, client_id = client.id }
 	highlight.reply(nil, references, context)
-	assert(count_marks("nvim.lsp.references") == 1)
+	assert(count_marks("nvim.lsp.references") == 2)
+	-- A second producer can publish into Neovim's shared references namespace.
+	vim.lsp.util.buf_highlight_references(buf, references, client.offset_encoding)
+	api.nvim_feedkeys("[w", "mx", false)
+	assert(api.nvim_win_get_cursor(0)[2] == 13, "[w did not wrap to the previous distinct reference")
+	api.nvim_feedkeys("]w", "mx", false)
+	assert(api.nvim_win_get_cursor(0)[2] == 0, "]w did not wrap to the next distinct reference")
+	api.nvim_feedkeys("2]w", "mx", false)
+	assert(api.nvim_win_get_cursor(0)[2] == 0, "2]w counted duplicate references as separate stops")
 	motion(6)
 	highlight.reply(nil, references, context)
 	assert(count_marks("nvim.lsp.references") == 0, "Late document highlight repainted an old cursor position")
