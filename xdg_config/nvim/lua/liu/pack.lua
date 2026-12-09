@@ -429,31 +429,25 @@ end
 -- }}}
 
 --====== picker (snacks.nvim) {{{
-vim.pack.add({ "https://github.com/folke/snacks.nvim" }, { load = function() end })
-package.preload["snacks"] = function()
-	package.preload["snacks"] = nil
-	vim.cmd.packadd("snacks.nvim")
-	local snacks = require("snacks")
-	snacks.setup({
-		picker = {
-			enabled = true,
-			win = {
-				input = {
-					keys = {
-						["<c-j>"] = { "history_forward", mode = { "i" } },
-						["<c-k>"] = { "history_back", mode = { "i" } },
-						["<c-a>"] = { "<c-o>I", mode = { "i" }, expr = true },
-						["<c-f>"] = { "<right>", mode = { "i" }, expr = true },
-						["<c-b>"] = { "<left>", mode = { "i" }, expr = true },
-					},
+vim.pack.add({ "https://github.com/folke/snacks.nvim" })
+local snacks = require("snacks")
+snacks.setup({
+	picker = {
+		enabled = true,
+		win = {
+			input = {
+				keys = {
+					["<c-j>"] = { "history_forward", mode = { "i" } },
+					["<c-k>"] = { "history_back", mode = { "i" } },
+					["<c-a>"] = { "<c-o>I", mode = { "i" }, expr = true },
+					["<c-f>"] = { "<right>", mode = { "i" }, expr = true },
+					["<c-b>"] = { "<left>", mode = { "i" }, expr = true },
 				},
 			},
 		},
-	})
-	return snacks
-end
+	},
+})
 vim.ui.select = function(...)
-	require("snacks")
 	require("snacks.picker.select").select(...)
 end
 
@@ -462,7 +456,7 @@ local function picker_map(op, cmd, opts)
 	local count_cmd = picker_opts.count_cmd
 	picker_opts.count_cmd = nil
 	vim.keymap.set("n", "<leader>s" .. op, function()
-		require("snacks").picker((count_cmd and vim.v.count > 0) and count_cmd or cmd, picker_opts)
+		snacks.picker((count_cmd and vim.v.count > 0) and count_cmd or cmd, picker_opts)
 	end)
 end
 
