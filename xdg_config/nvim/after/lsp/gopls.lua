@@ -151,49 +151,58 @@ local function pick_interface(client, bufnr)
 	if not is_struct_cursor() then
 		return vim.print("No type identifier found under cursor")
 	end
-	require("snacks").picker({
-		title = "Go Impl",
-		live = true,
-		format = "text",
-		layout = { preset = "select", preview = false },
-		finder = function(_, ctx)
-			local param = {
-				source = "workspaceSymbol",
-				query = ctx.filter.search,
-				config = { Kinds = { vim.lsp.protocol.SymbolKind.Interface } },
-			}
-			return function(cb)
-				local res = ctx.async:schedule(function()
-					return client:request_sync("interactive/listEnum", param, 1000, bufnr)
-				end)
-				if not res then
-					return
-				end
-				if res.err then
-					return notify_err(res.err)
-				end
-				for _, entry in ipairs(res.result or {}) do
-					cb({ text = entry.value, value = entry.value })
-				end
+	local pick = require("mini.pick")
+	local history = require("liu.picker_history")
+	local params = vim.lsp.util.make_range_params(0, client.offset_encoding)
+	local req_id
+	local function cancel_request()
+		if req_id and not client:is_stopped() then
+			client:cancel_request(req_id)
+		end
+		req_id = nil
+	end
+	local function query_interfaces(query)
+		cancel_request()
+		local tick = pick.get_querytick()
+		local _, id = client:request("interactive/listEnum", {
+			source = "workspaceSymbol",
+			query = query,
+			config = { Kinds = { vim.lsp.protocol.SymbolKind.Interface } },
+		}, function(err, result)
+			if not pick.is_picker_active() or pick.get_querytick() ~= tick then
+				return
 			end
-		end,
-		actions = {
-			go_impl = function(self, item)
-				self:close()
-				if not (item and item.value) then
-					return
-				end
-				local win = vim.fn.bufwinid(bufnr)
-				local params = vim.lsp.util.make_range_params(win ~= -1 and win or 0, client.offset_encoding)
-				interactive_command({
-					command = "gopls.implement_interface",
-					arguments = { { Location = { uri = params.textDocument.uri, range = params.range } } },
-					formAnswers = { { id = "interface", value = item.value } },
-				}, { client_id = client.id, bufnr = bufnr })
+			req_id = nil
+			if err then
+				return notify_err(err)
+			end
+			local items = vim.tbl_map(function(entry)
+				return entry.value
+			end, result or {})
+			pick.set_picker_items(items, { do_match = false, querytick = tick })
+		end, bufnr)
+		req_id = id
+	end
+
+	local item = pick.start(history.with_history("go_impl", {
+		source = {
+			name = "Go Impl",
+			items = {},
+			match = function()
+				query_interfaces(table.concat(pick.get_picker_query()))
+				return {}
 			end,
+			choose = function() end,
 		},
-		win = { input = { keys = { ["<cr>"] = { "go_impl", mode = { "n", "i" } } } } },
-	})
+	}))
+	cancel_request()
+	if item then
+		interactive_command({
+			command = "gopls.implement_interface",
+			arguments = { { Location = { uri = params.textDocument.uri, range = params.range } } },
+			formAnswers = { { id = "interface", value = item } },
+		}, { client_id = client.id, bufnr = bufnr })
+	end
 end
 -- }}}
 

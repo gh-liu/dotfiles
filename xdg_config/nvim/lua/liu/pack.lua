@@ -137,6 +137,8 @@ api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
 
 --====== mini.nvim {{{
 vim.pack.add({ "https://github.com/nvim-mini/mini.nvim" })
+require("mini.pick").setup()
+require("mini.extra").setup()
 
 package.preload["nvim-web-devicons"] = function()
 	require("mini.icons").mock_nvim_web_devicons()
@@ -425,55 +427,6 @@ do
 			return plug
 		end, { expr = true })
 	end
-end
--- }}}
-
---====== picker (snacks.nvim) {{{
-vim.pack.add({ "https://github.com/folke/snacks.nvim" })
-local snacks = require("snacks")
-snacks.setup({
-	picker = {
-		enabled = true,
-		win = {
-			input = {
-				keys = {
-					["<c-j>"] = { "history_forward", mode = { "i" } },
-					["<c-k>"] = { "history_back", mode = { "i" } },
-					["<c-a>"] = { "<c-o>I", mode = { "i" }, expr = true },
-					["<c-f>"] = { "<right>", mode = { "i" }, expr = true },
-					["<c-b>"] = { "<left>", mode = { "i" }, expr = true },
-				},
-			},
-		},
-	},
-})
-vim.ui.select = function(...)
-	require("snacks.picker.select").select(...)
-end
-
-local function picker_map(op, cmd, opts)
-	local picker_opts = opts and vim.deepcopy(opts) or {}
-	local count_cmd = picker_opts.count_cmd
-	picker_opts.count_cmd = nil
-	vim.keymap.set("n", "<leader>s" .. op, function()
-		snacks.picker((count_cmd and vim.v.count > 0) and count_cmd or cmd, picker_opts)
-	end)
-end
-
-for _, m in ipairs({
-	{ "m", "marks" },
-	{ "b", "buffers" },
-	{ "h", "help" },
-	{ "r", "registers", { confirm = { "paste" } } },
-	{ "f", "files" },
-	{ "g", "live_grep" },
-	{ "w", "grep_word" },
-	{ "o", "recent", { filter = { cwd = true } } },
-	{ "d", "diagnostics_buffer", { count_cmd = "diagnostics" } },
-	{ "s", "lsp_symbols", { count_cmd = "lsp_workspace_symbols" } },
-	{ "O", "lsp_symbols", { layout = "left" } },
-}) do
-	picker_map(m[1], m[2], m[3])
 end
 -- }}}
 
