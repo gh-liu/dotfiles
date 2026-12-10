@@ -412,7 +412,8 @@ install_bins() {
 		# https://redis.io/blog/get-redis-cli-without-installing-redis-server
 		bun i -g redis-cli # rdcli?
 
-		bun i -g wrangler
+		# bun i -g wrangler
+		bun i -g cf
 		# bun i -g clickhousectl
 	fi
 
