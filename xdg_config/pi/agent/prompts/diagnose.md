@@ -13,6 +13,6 @@ Output:
 - Lead with the cause and the evidence that distinguishes it from the alternatives.
 - If the evidence is inconclusive, report what remains possible and the next check that would separate those possibilities.
 
-Boundary: Read-only; do not modify files or implement a fix.
+Boundary: Read-only for this step; do not modify files or implement a fix.
 
 Continuation: If the evidence establishes the cause and the user has authorized the fix, apply it. If materially different fixes remain, report the choice instead of making it.
