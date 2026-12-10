@@ -19,6 +19,7 @@ Keep git history atomic, reviewable, and consistent with repository conventions 
 
 ## Stage and commit atomically
 
+- Commit on the current checked-out branch by default; do not create a new branch (including temporary rewrite or backup branches) unless explicitly requested.
 - Stage explicit paths or hunks, preserving existing staging. Never run `git add -A` or `git add .` blindly when untracked, generated, or sensitive files may exist. Clarify first if staged changes conflict with the requested scope.
 - When one file mixes unrelated edits in a non-interactive shell, or when unstaged edits could mask an intermediate commit failure during splitting, follow [references/splitting-hunks.md](references/splitting-hunks.md).
 - Review `git diff --cached` before running `git commit`. Never pass `--no-verify` unless explicitly requested, or `--amend` unless asked or confirmed. On hook failure, fix and re-stage in-scope causes, or report the blocking hook and reason.

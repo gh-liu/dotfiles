@@ -6,7 +6,7 @@ Fold follow-up edits into unpushed local commits only when explicitly requested 
 
 - Record `<base>` (the parent of `<earliest-sha>`, or use `--root` when rewriting a root commit) and inspect `git log --oneline <base>..HEAD` (or `git log --oneline -n 1 HEAD` for `--amend`).
 - Stop if any commit in `<base>..HEAD` (or `HEAD` for `--amend`) is a merge commit (`git rev-list --merges <base>..HEAD` or `git rev-list --no-walk --merges HEAD`).
-- Stop if `<earliest-sha>` already appears in any remote branch or tag (`git branch -r --contains <earliest-sha>` or `git tag --contains <earliest-sha>`). Confirm before proceeding if remote tracking refs are missing or stale.
+- Stop if `<earliest-sha>` already appears in any remote branch or tag (`git branch -r --contains <earliest-sha>` or `git tag --contains <earliest-sha>`). Ask whether to rewrite the current branch (requiring a force-push later) or create a new branch instead of silently building commits on an unrequested branch; confirm before proceeding if remote tracking refs are missing or stale.
 
 ## Fold edits into target commits
 
