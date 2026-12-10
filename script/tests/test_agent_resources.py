@@ -11,7 +11,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS_MD = ROOT / "xdg_config/agents/AGENTS.md"
+AGENTS_README = ROOT / "xdg_config/agents/README.md"
 SKILLS_DIR = ROOT / "xdg_config/agents/skills"
+PI_README = ROOT / "xdg_config/pi/README.md"
 PROMPTS_DIR = ROOT / "xdg_config/pi/agent/prompts"
 EXTENSIONS_DIR = ROOT / "xdg_config/pi/agent/extensions"
 AGYPROMPTS = ROOT / "xdg_config/bin/agyprompts"
@@ -144,6 +146,17 @@ class SkillContractTests(unittest.TestCase):
                     target_path = (skill_dir / rel_target.split("#", 1)[0]).resolve()
                     self.assertTrue(target_path.exists(), f"{name} broken relative link: {rel_target}")
 
+    def test_agents_readme_skill_inventory_matches_directory(self) -> None:
+        readme = AGENTS_README.read_text(encoding="utf-8")
+        section_match = re.search(r"^## 4\. .+?$(.*?)(?=^### |\Z)", readme, flags=re.M | re.S)
+        self.assertIsNotNone(section_match, "missing section 4 skill inventory in xdg_config/agents/README.md")
+        assert section_match is not None
+        documented_list = re.findall(r"`([a-z0-9]+(?:-[a-z0-9]+)*)`（", section_match.group(1))
+        self.assertTrue(documented_list, "parsed zero skills from xdg_config/agents/README.md section 4")
+        self.assertEqual(len(documented_list), len(set(documented_list)), "duplicate skill in agents/README.md")
+        actual = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir()}
+        self.assertEqual(set(documented_list), actual)
+
 
 class PromptContractTests(unittest.TestCase):
     def assert_prompt_sections(self, body: str) -> None:
@@ -167,6 +180,17 @@ class PromptContractTests(unittest.TestCase):
 
     def test_no_readme_in_prompts_dir(self) -> None:
         self.assertFalse((PROMPTS_DIR / "README.md").exists(), "prompts/README.md would register as /README")
+
+    def test_pi_readme_prompt_table_matches_directory(self) -> None:
+        readme = PI_README.read_text(encoding="utf-8")
+        section_match = re.search(r"^## prompts$(.*?)(?=^### |\Z)", readme, flags=re.M | re.S)
+        self.assertIsNotNone(section_match, "missing ## prompts section in xdg_config/pi/README.md")
+        assert section_match is not None
+        documented_list = re.findall(r"^\|\s*[^|]+\|\s*`/([a-z]+)`\s*\|", section_match.group(1), flags=re.M)
+        self.assertTrue(documented_list, "parsed zero prompts from xdg_config/pi/README.md table")
+        self.assertEqual(len(documented_list), len(set(documented_list)), "duplicate prompt in pi/README.md")
+        actual = {p.stem for p in PROMPTS_DIR.glob("*.md")}
+        self.assertEqual(set(documented_list), actual)
 
     def test_registered_prompts_structure_and_agyprompts_sync(self) -> None:
         templates = sorted(PROMPTS_DIR.glob("*.md"))
