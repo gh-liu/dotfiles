@@ -26,7 +26,8 @@ Ground technical choices in verified system constraints before comparing candida
 
 - Evaluate all viable options against the same acceptance criteria and concrete domain scenarios rather than generic "best practices" judged out of context. Follow existing project patterns and prioritize correctness and security first, then maintainability, then performance unless requirements state otherwise.
 - Analyze what each option couples together—both static dependencies (shared schemas, libraries, deployment units) and dynamic coupling (synchronous vs. asynchronous communication, atomic vs. eventual consistency, orchestration vs. choreography)—along with failure behavior, partial rollout, reversibility, and operational burden.
-- Surface the unverified assumptions each option depends on—distinguishing siloed external contracts that require upfront evidence from acknowledged risks deferred to an empirical check. When asked for a recommendation, state the preferred option with the condition or measurement that would flip the choice; when asked only to explore options, present the trade-offs neutrally without recommending one.
+- Surface the unverified assumptions each option depends on—distinguishing siloed external contracts that require upfront evidence from acknowledged risks deferred to an empirical check.
+- When asked for a recommendation, state the preferred option with the condition or measurement that would flip the choice; when asked only to explore options, present the trade-offs neutrally without recommending one.
 
 ## Examples
 
