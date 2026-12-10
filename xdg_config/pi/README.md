@@ -136,7 +136,7 @@ Continuation: <When the result supports an already authorized next action, do it
   - **同目录 `README.md`（按需正文层）**：只写 schema 表达不了的两类信息——① **运行时硬边界**（偏 `tactic`：截断上限、信任继承、并发/无续聊、特殊回退/报错语义、外部配置格式）；② **仅绑定该工具的调用判断**（工具级 `practice`：何时调 vs 不调、高质量输入写法与反例）。不混入跨工具通用方法论（归 L2 Skill）或纯人类/UI 实现细节（按键表、折叠行数、测试命令）。
 - **`exposure` 按发现性选择**：
   - 需要模型主动感知并优先选用的工具使用 `exposure: "direct"`（配合简短 `promptSnippet` 进入 `<tools>` 列表），通过精简描述控制常驻 token，而不是靠 `deferred` 隐藏；
-  - `exposure: "deferred"` 不会出现在顶层工具列表或 `codemode` 描述中，只有模型主动发起 `tool_search` / `searchTools()` 时才能加载，仅适合低频或在系统提示/工作流中已显式引导检索的工具；
+  - `exposure: "deferred"` 不会把单个工具常驻在顶层工具列表或系统提示的 `codemode` 区段中；该区段会列出这些工具所属的命名空间。顶层可用 `tool_search` 按需发现；脚本内可用 `await api("exa")` 查看命名空间的工具签名（较大时先列工具名），或用 `await api({ query, namespace })` 搜索。适合低频或已有明确检索入口的工具；
   - 仅用于编排或不应被脚本嵌套调用的工具使用 `exposure: "model-only"`。
 
 ### 安装与测试
@@ -148,7 +148,7 @@ npm ci
 npm test
 ```
 
-`npm test` 会执行类型检查与 Vitest 单测。各包开发依赖固定在 Pi 1.8.0；运行时由 Pi 宿主提供 `pi-ai`、`pi-coding-agent`、`pi-tui` 与 `typebox` peer dependencies。
+`npm test` 会执行类型检查与 Vitest 单测。各包开发依赖固定在 Pi 1.9.0；运行时由 Pi 宿主提供 `pi-ai`、`pi-coding-agent`、`pi-tui` 与 `typebox` peer dependencies。
 
 在 `agent/extensions/` 下可使用脚本统一升级全部扩展包的 Pi 依赖版本并运行各包测试：
 
