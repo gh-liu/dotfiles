@@ -107,13 +107,19 @@ test("live activity uses the latest running tool and summarizes parallel activit
 });
 
 test("rows fit narrow and wide terminals and keep the marker and elapsed time", () => {
-  const item = run({ details: details({ effectiveModel: "provider/model/variant", parentModel: "provider/default" }) });
-  expect(renderWidgetRow(item, 80, theme, 3000)).toBe("● subagent(ro): Review 配置 · model/variant · Thinking… · 2.0s");
-  expect(renderWidgetRow(item, 45, theme, 3000)).not.toContain("model/variant");
+  const item = run({
+    toolName: "oracle", readOnly: false,
+    details: details({ effectiveModel: "provider/model/variant", parentModel: "provider/default", requestedThinking: "xhigh", effectiveThinking: "high" }),
+  });
+  expect(renderWidgetRow(item, 80, theme, 3000)).toBe("● oracle(RO · model/variant · high): Review 配置 · Thinking… · 2.0s");
+  const narrow = stripTerminalSequences(renderWidgetRow(item, 50, theme, 3000));
+  expect(narrow).toMatch(/^● oracle\(RO · model\/variant · high\): /);
+  expect(narrow).not.toContain(item.title);
+  expect(renderWidgetRow(item, 20, theme, 3000)).not.toContain("model/variant");
   const blindOracle = run({ toolName: "oracle", title: "Audit plan", readOnly: false, blind: true });
-  expect(renderWidgetRow(blindOracle, 80, theme, 3000)).toBe("● oracle(blind): Audit plan · Starting… · 2.0s");
+  expect(renderWidgetRow(blindOracle, 80, theme, 3000)).toBe("● oracle(RO · blind): Audit plan · Starting… · 2.0s");
   const ctxOracle = run({ toolName: "oracle", title: "Follow up", readOnly: false, blind: false });
-  expect(renderWidgetRow(ctxOracle, 80, theme, 3000)).toBe("● oracle: Follow up · Starting… · 2.0s");
+  expect(renderWidgetRow(ctxOracle, 80, theme, 3000)).toBe("● oracle(RO): Follow up · Starting… · 2.0s");
   for (const width of [120, 80, 45, 20]) {
     const line = renderWidgetRow(item, width, theme, 3000);
     expect(visibleWidth(line)).toBeLessThanOrEqual(width);
@@ -197,7 +203,7 @@ test("the widget follows the configuration loaded at session start", () => {
   h.emit("session_start");
   h.emit("tool_execution_start", start("two"));
   h.emit("tool_execution_update", update("two", details()));
-  expect(h.rows()).toEqual([expect.stringContaining("Review two · model · Thinking…")]);
+  expect(h.rows()).toEqual([expect.stringContaining("subagent(RO · model): Review two · Thinking…")]);
 });
 
 test("height limits reserve the existing dock and a transcript row, with no rows in regular mode", () => {

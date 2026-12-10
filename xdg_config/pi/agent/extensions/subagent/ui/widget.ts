@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
 import type { ToolCallEntry } from "../types.ts";
-import { duration, formatToolCall, shortModelName, singleLine, statusIconAndColor } from "./format.ts";
+import { duration, formatToolCall, shortModelName, singleLine, statusIconAndColor, THINKING_COLOR } from "./format.ts";
 import { SHIMMER_FRAME_MS, shimmerText } from "./shimmer.ts";
 import { resolveWidgetEnabled, selectVisibleRuns, SubagentWidgetStore, type WidgetRun } from "./widget-state.ts";
 
@@ -46,20 +46,31 @@ export function renderWidgetRow(run: WidgetRun, width: number, theme: Theme, now
   const budget = width - visibleWidth(marker) - 1 - visibleWidth(SEPARATOR + elapsed);
   if (budget < 1) return truncateToWidth(`${marker} ${elapsed}`, width, "");
 
-  const tag = run.readOnly ? "(ro)" : run.blind ? "(blind)" : "";
-  const title = `${run.toolName}${tag}${run.title ? `: ${run.title}` : ""}`;
+  const badges: string[] = [];
+  if (run.readOnly || run.toolName === "oracle") badges.push("RO");
+  if (run.blind) badges.push("blind");
+
   const effectiveModel = run.details?.effectiveModel;
   const model = effectiveModel === undefined
     ? run.modelOverride
     : effectiveModel === run.details?.parentModel ? undefined : effectiveModel;
-  const modelSegment = model ? SEPARATOR + theme.fg("accent", singleLine(shortModelName(model))) : "";
-  const titleWidth = visibleWidth(title);
-  const shownModel = titleWidth + visibleWidth(modelSegment) <= budget ? modelSegment : "";
-  const activityBudget = budget - titleWidth - visibleWidth(shownModel) - visibleWidth(SEPARATOR);
+  const thinking = run.details?.effectiveThinking;
+  const modelTag = model ? theme.fg("accent", singleLine(shortModelName(model))) : "";
+  const thinkingTag = thinking ? theme.fg(THINKING_COLOR[thinking], thinking) : "";
+  const formatLabel = (...tags: string[]) => {
+    const metadata = [...badges, ...tags.filter(Boolean)].join(SEPARATOR);
+    return metadata ? `${run.toolName}(${metadata})` : run.toolName;
+  };
+  let label = formatLabel(modelTag, thinkingTag);
+  if (visibleWidth(label) > budget) label = formatLabel(thinkingTag);
+  if (visibleWidth(label) > budget) label = formatLabel();
+
+  const title = `${label}${run.title ? `: ${run.title}` : ""}`;
+  const activityBudget = budget - visibleWidth(title) - visibleWidth(SEPARATOR);
   const activity = activityBudget >= 6
     ? SEPARATOR + truncateToWidth(formatRunActivity(run, theme, now), activityBudget)
     : "";
-  return `${marker} ${truncateToWidth(title, budget)}${shownModel}${activity}${SEPARATOR}${elapsed}`;
+  return `${marker} ${truncateToWidth(title, budget)}${activity}${SEPARATOR}${elapsed}`;
 }
 
 function renderSummary(selection: ReturnType<typeof selectVisibleRuns>, width: number, theme: Theme): string {
