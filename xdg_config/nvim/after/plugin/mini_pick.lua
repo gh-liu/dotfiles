@@ -11,6 +11,32 @@ local function builtin(name, opts)
 	end
 end
 
+local function split_file_query(query)
+	return table.concat(query):match("^(.+):([0-9]*)$")
+end
+
+local file_location_source = {
+	match = function(items, inds, query)
+		-- Keep the same matches when ':' is typed before the line number.
+		local path = split_file_query(query)
+		return pick.default_match(items, inds, path and vim.fn.split(path, "\\zs") or query)
+	end,
+	choose = function(item)
+		local _, line = split_file_query(pick.get_picker_query())
+		local lnum = tonumber(line)
+		if lnum and lnum > 0 then
+			return pick.default_choose({ path = item, lnum = lnum })
+		end
+		return pick.default_choose(item)
+	end,
+}
+
+local function files()
+	local location_opts = { source = file_location_source }
+	local history_opts = history.with_history("files")
+	pick.builtin.files(nil, vim.tbl_extend("error", location_opts, history_opts))
+end
+
 local function extra(name, opts, id)
 	return function()
 		mini_extra.pickers[name](opts, history.with_history(id or name))
@@ -19,7 +45,7 @@ end
 
 local maps = {
 	{ "h", builtin("help"), "Help tags" },
-	{ "f", builtin("files"), "Files" },
+	{ "f", files, "Files" },
 	{ "b", builtin("buffers"), "Buffers" },
 	{ "g", builtin("grep_live", { tool = "rg" }), "Live grep" },
 	{

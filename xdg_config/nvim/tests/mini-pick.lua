@@ -306,6 +306,41 @@ local function run()
 
 	interact(" sf", { { items_ready, "target" }, { current_matches("target.txt"), "<CR>" } })
 	assert_target()
+
+	interact(" sf", {
+		{ items_ready, "target.txt:" },
+		{
+			function()
+				return current_query("target.txt:") and current_matches("target.txt")()
+			end,
+			"2",
+		},
+		{
+			function()
+				return current_query("target.txt:2") and current_matches("target.txt")()
+			end,
+			"<CR>",
+		},
+	})
+	assert_target(2)
+
+	vim.cmd.edit(source)
+	vim.fn.setreg("a", "target.txt:3")
+	interact(" sf", { { items_ready, "<C-r>a" }, { current_matches("target.txt"), "<CR>" } })
+	assert_target(3)
+
+	vim.cmd.edit(source)
+	interact(" sf", {
+		{ items_ready, "<C-k>" },
+		{
+			function()
+				return current_query("target.txt:3") and current_matches("target.txt")()
+			end,
+			"<CR>",
+		},
+	})
+	assert_target(3)
+
 	vim.api.nvim_buf_set_mark(0, "a", 3, 0, {})
 	interact(" sm", { { items_ready, "a" }, { current_matches("a │"), "<CR>" } })
 	assert_target(3)
