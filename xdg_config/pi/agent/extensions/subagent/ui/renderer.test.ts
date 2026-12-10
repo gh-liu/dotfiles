@@ -146,6 +146,42 @@ test("renderResult recursively renders >2-level nested calls and guards against 
   expect(Array.isArray(cyclicOut)).toBe(true);
 });
 
+test("only codemode child summaries truncate to one line without resetting the background", () => {
+  const command = `printf '${"测试".repeat(18)}'`;
+  const argsJson = JSON.stringify({ command });
+  const entries: ToolCallEntry[] = [
+    { kind: "tool", id: "direct", name: "bash", argsJson, status: "ok", startedAt: 1_000, durationMs: 41 },
+    { kind: "tool", id: "root", name: "codemode", argsJson: '{"code":"a"}', status: "ok", startedAt: 1_000 },
+    {
+      kind: "tool", id: "long", parentId: "root", name: "bash", argsJson,
+      status: "ok", startedAt: 1_000, durationMs: 81,
+    },
+    {
+      kind: "tool", id: "short", parentId: "root", name: "bash", argsJson: '{"command":"pwd"}',
+      status: "ok", startedAt: 1_000, durationMs: 2,
+    },
+  ];
+  const component = renderResult(
+    { content: [], details: makeDetails({ entries }) },
+    { expanded: true, isPartial: false },
+    createRealTheme(),
+    {} as any,
+  );
+  const styled = component.render(36);
+  const narrow = styled.map(stripTerminalSequences);
+  const directIndex = narrow.findIndex((line) => line.startsWith("✓ bash $ printf"));
+  const codemodeIndex = narrow.findIndex((line) => line.startsWith("✓ codemode"));
+  expect(codemodeIndex - directIndex).toBeGreaterThan(1);
+  expect(narrow[codemodeIndex - 1]).toMatch(/41ms\s*$/);
+
+  const index = narrow.findIndex((line) => line.startsWith("  ✓ bash $ printf"));
+  expect(narrow[index]).toMatch(/\.\.\. 81ms$/);
+  expect(visibleWidth(narrow[index])).toBeLessThanOrEqual(36);
+  expect(styled[index]).not.toContain("\x1b[0m");
+  expect(narrow[index + 1]).toBe("  ✓ bash $ pwd 2ms");
+  expect(component.render(120).map(stripTerminalSequences)).toContain(`  ✓ bash $ ${command} 81ms`);
+});
+
 test("OSC 8 hyperlinks are emitted in renderer when supported, and omitted by default in formatToolCall", () => {
   setCapabilityOverrides({ hyperlinks: true });
   const readEntry: ToolCallEntry = {

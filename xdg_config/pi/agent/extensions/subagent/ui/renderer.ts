@@ -291,6 +291,7 @@ function renderToolEntry(
   cwd: string | undefined,
   indent = "",
   visited = new Set<string>(),
+  parentName?: string,
 ): void {
   if (visited.has(entry.id)) return;
   visited.add(entry.id);
@@ -300,14 +301,28 @@ function renderToolEntry(
   const durPart = entry.durationMs === undefined
     ? ""
     : theme.fg(durationColor(entry.durationMs, "tool"), ` ${duration(entry.durationMs)}`);
-  component.addChild(
-    new Text(`${indent}${theme.fg(color, icon)} ${formatToolCall(entry, theme, expanded, cwd, nested, true)}${durPart}`, 0, 0),
-  );
+  const summary = `${indent}${theme.fg(color, icon)} ${formatToolCall(entry, theme, expanded, cwd, nested, true)}`;
+  if (parentName === "codemode") {
+    const durationWidth = visibleWidth(durPart);
+    component.addChild({
+      render(width) {
+        const budget = width - durationWidth;
+        const line = budget > 3
+          ? `${truncateToWidth(summary, budget, "...")}${durPart}`
+          : truncateToWidth(`${summary}${durPart}`, width, "...");
+        // The truncator emits a full SGR reset. Keep the surrounding tool box's background active.
+        return [line.replaceAll("\x1b[0m", "\x1b[22;39m")];
+      },
+      invalidate() {},
+    });
+  } else {
+    component.addChild(new Text(`${summary}${durPart}`, 0, 0));
+  }
 
   if (expanded) renderErrorGutter(component, entry.errorSummary, `${indent}  `, theme);
 
   for (const child of visibleNestedChildren(entry, childrenByParent, expanded)) {
-    renderToolEntry(component, child, childrenByParent, expanded, theme, cwd, `${indent}  `, visited);
+    renderToolEntry(component, child, childrenByParent, expanded, theme, cwd, `${indent}  `, visited, entry.name);
   }
 
   if (expanded && entry.name === "codemode") {
