@@ -265,6 +265,42 @@ local ok, err = pcall(function()
 	assert(lua("return vim.fn.getreg('+')") == "alpha\nbeta\n", "yY must yank whole buffer")
 	assert(lua("return vim.api.nvim_win_get_cursor(0)[1]") == 2, "yY must preserve cursor")
 	assert(lua("return vim.b._winview == nil"), "yY must not leak b:_winview")
+
+	-- [e / ]e / [E / ]E / [<C-e> / ]<C-e> navigate location list entries (including counts) without touching quickfix.
+	local loc_a = tmp .. "/loc_a.txt"
+	local loc_b = tmp .. "/loc_b.txt"
+	vim.fn.writefile({ "a1", "a2", "a3" }, loc_a)
+	vim.fn.writefile({ "b1", "b2" }, loc_b)
+	lua(
+		[[
+		local a, b = ...
+		vim.cmd("tabnew " .. vim.fn.fnameescape(a))
+		vim.fn.setqflist({ { filename = a, lnum = 1, text = "qf1" }, { filename = b, lnum = 2, text = "qf2" } })
+		vim.fn.setloclist(0, {
+			{ filename = a, lnum = 1, text = "e1" },
+			{ filename = a, lnum = 2, text = "e2" },
+			{ filename = a, lnum = 3, text = "e3" },
+			{ filename = b, lnum = 1, text = "e4" },
+		})
+		vim.cmd("lfirst")
+	]],
+		loc_a,
+		loc_b
+	)
+	input("2]e")
+	assert(lua("return vim.fn.getloclist(0, { idx = 0 }).idx") == 3, "2]e must advance 2 location list entries")
+	input("[e")
+	assert(lua("return vim.fn.getloclist(0, { idx = 0 }).idx") == 2, "[e must move to previous location list entry")
+	input("]<C-e>")
+	assert(lua("return vim.fn.getloclist(0, { idx = 0 }).idx") == 4, "]<C-e> must jump to next file in location list")
+	input("[<C-e>")
+	assert(lua("return vim.fn.getloclist(0, { idx = 0 }).idx") == 3, "[<C-e> must jump to previous file in location list")
+	input("[E")
+	assert(lua("return vim.fn.getloclist(0, { idx = 0 }).idx") == 1, "[E must jump to first location list entry")
+	input("]E")
+	assert(lua("return vim.fn.getloclist(0, { idx = 0 }).idx") == 4, "]E must jump to last location list entry")
+	assert(lua("return vim.fn.getqflist({ idx = 0 }).idx") == 1, "location list mappings must not change quickfix idx")
+	lua("vim.cmd('tabclose!')")
 end)
 
 vim.fn.jobstop(child)

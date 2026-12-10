@@ -24,6 +24,14 @@ nnoremap <c-u> <c-u>zz
 
 nnoremap <expr> j v:count == 0 ? 'gj' : 'j'
 nnoremap <expr> k v:count == 0 ? 'gk' : 'k'
+
+" location list (entry): left-hand aliases for Neovim's [l / ]l
+nmap [e [l
+nmap ]e ]l
+nmap [E [L
+nmap ]E ]L
+nmap [<C-e> [<C-l>
+nmap ]<C-e> ]<C-l>
 " }}}
 " yank/delete {{{
 " :h Y-default
