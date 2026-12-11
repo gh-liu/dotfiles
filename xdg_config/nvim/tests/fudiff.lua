@@ -1091,8 +1091,8 @@ local ok, err = pcall(function()
 		vim.cmd("G difftool --name-status " .. r2 .. ".." .. r4)
 		vim.cmd("Cfilter /file/")
 		vim.cmd("copen")
-		dofile(qf_ftplugin)
-	]], ref_repo, r2, r4, repo_root .. "/xdg_config/nvim/after/ftplugin/qf.lua")
+		vim.cmd.source(qf_ftplugin)
+	]], ref_repo, r2, r4, repo_root .. "/xdg_config/nvim/after/ftplugin/qf.vim")
 	local qf_sl = lua([[return vim.api.nvim_eval_statusline(vim.wo.statusline, { winid = vim.api.nvim_get_current_win() }).str]])
 	local exp_qf_range = "[1/1 │ origin/feat → aaa]"
 	assert(
