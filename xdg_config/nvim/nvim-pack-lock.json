@@ -10,7 +10,7 @@
       "src": "https://github.com/saghen/blink.lib"
     },
     "conform.nvim": {
-      "rev": "3b3a6a296e1bb25ae31d7f41db53be7913a3ed82",
+      "rev": "a4938f667f36de219b97becb363c6d2296150ef2",
       "src": "https://github.com/stevearc/conform.nvim"
     },
     "csv.vim": {
@@ -22,7 +22,7 @@
       "src": "https://github.com/monaqa/dial.nvim"
     },
     "fold_line.nvim": {
-      "rev": "87f80a59a3b11b482d9172b9cdabb686cd89274d",
+      "rev": "71f3a8900890297318cae75e7b032e3a05d026d4",
       "src": "https://github.com/gh-liu/fold_line.nvim"
     },
     "friendly-snippets": {
@@ -34,11 +34,11 @@
       "src": "https://github.com/shumphrey/fugitive-gitlab.vim"
     },
     "mini.nvim": {
-      "rev": "98b42cdb64ca6ab36ec4f5a623f983a9fd579a96",
+      "rev": "76b6d4f51eaa6c0ff9c6ca3e4495076f2cf98316",
       "src": "https://github.com/nvim-mini/mini.nvim"
     },
     "nvim-dap": {
-      "rev": "cfa2d58f4537aca6ca83e2de1a0d9f1491121264",
+      "rev": "844fb68fb8716fb85e68e133668f4f195ac7aa5f",
       "src": "https://github.com/mfussenegger/nvim-dap"
     },
     "nvim-lint": {
@@ -58,7 +58,7 @@
       "src": "https://github.com/gh-liu/nvim-tester"
     },
     "nvim-treesitter": {
-      "rev": "5cd21b87616e532f40c0dea11ec35b42e3301d17",
+      "rev": "a7250f678e38943f12cd72c6d962ad564626c0aa",
       "src": "https://github.com/nvim-treesitter/nvim-treesitter"
     },
     "nvim-treesitter-context": {
@@ -66,7 +66,7 @@
       "src": "https://github.com/nvim-treesitter/nvim-treesitter-context"
     },
     "nvim-treesitter-textobjects": {
-      "rev": "072704e2ad9dd02d3f0b9b4040cf4972f7c31d93",
+      "rev": "d7a51f25557da48b393a15460c7774387e7d51a4",
       "src": "https://github.com/gh-liu/nvim-treesitter-textobjects"
     },
     "table.vim": {
