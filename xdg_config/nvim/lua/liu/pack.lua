@@ -247,9 +247,10 @@ require("mini.files").setup({
 --====== git (vim-fugitive) {{{
 -- Review workflow (list handling and peer selection live in after/plugin/fudiff.vim).
 --
--- 1. Choose the review list from a file window:
---    - Location list: `Us<CR>` (unstaged), `Us --cached<CR>` (staged), or `Us HEAD<CR>` (all changes against HEAD).
---    - Quickfix: add a count, e.g. `1Us<CR>`, to keep the review active across windows and LSP lookups.
+-- 1. `Us` without a count writes to a location list; any count, e.g. `1Us<CR>`, writes to quickfix.
+--    In a file window, that gives `Us<CR>` (unstaged), `Us --cached<CR>` (staged), or `Us HEAD<CR>` (all changes against HEAD).
+--    The same rule holds in commit/blob buffers and log lists, where `Us` also infers the commit range.
+--    A quickfix window has no location list of its own, so `Us` there always writes to quickfix.
 -- 2. In either list, `cf` / `cF` filter in/out and `[f` / `]f` switch list history.
 --    Select an entry, or use `:lfirst` (location list) / `:cfirst` (quickfix).
 -- 3. `Ud` opens the diff. Use `]c` / `[c` for hunks, then `Uq` to close.
@@ -257,21 +258,22 @@ require("mini.files").setup({
 --    If both lists offer different peers, choose one. With no peer, confirm the prefilled native diff.
 --    In diff mode `Ud` refreshes alignment; `[count]Ud` instead prefills `@~count`.
 --
--- Review commits and PRs (output goes to quickfix):
+-- Review commits and PRs:
 -- - Single commit: `Us<CR>` in a commit/blob buffer or on a log entry. Use `za` in the commit buffer for its inline patch.
--- - Whole PR without checkout: fetch, then `1Us origin/master...origin/feat<CR>` (three dots compare against the merge base).
+-- - Whole PR without checkout: fetch, then `1Us origin/master...origin/feat<CR>` (three dots compare against the merge base, quickfix).
 -- - Per-commit review: `1Ul origin/master..origin/feat<CR>` lists PR commits. Select one or a Visual range, then `Us<CR>`.
 --   Related commits include the oldest selected commit's changes; diverged commits compare the endpoints in selection order.
---   Commit selection also works from a location list, without replacing that input list. In quickfix, `[f` returns to the log.
+--   Commit selection writes to the list you pressed `Us` in, so `[f` returns to the input commits.
 -- - Re-review: `1Us <last_sha>..origin/feat<CR>` for new commits, or `:G range-diff origin/master...<old> origin/master...origin/feat` after a rebase.
 --
 -- Other entry points:
--- - File or selected-line history: `Ul` / Visual `Ul` -> location list. Repository or pickaxe search: `1Ul` + `-S` / `-G` -> quickfix. `Ug` opens the graph.
+-- - Log: `Ul` / Visual `Ul` -> location list; `1Ul` + `-S` / `-G` -> quickfix. `Ug` opens the graph.
+--   `Ul` runs `:Gllog` with no arguments; add a path (`Ul -- %<CR>`) or `-n N` as needed.
 -- - Conflicts: `Ux<CR>` -> quickfix, then choose a file and press `Ud<CR>` for the native three-way diff.
 -- - Stashes: `czl` in Fugitive status -> select a stash entry -> `Us<CR>`.
 --
 -- Native Fugitive: `>REV` opens the current file at REV. `:Gvdiffsplit!` keeps focus and defaults to parent(s), HEAD, index, or a three-way diff.
--- `:Gvdiffsplit! {rev}` uses the current file path. In blame, `%` and `~` jump to revisions; `CTRL-o` / `CTRL-i` navigate the jumps.
+-- `:Gvdiffsplit! {rev}` uses the current file path. `:Git blame %` blames the current file; in blame, `~` reblames at the parent, and `CTRL-o` / `CTRL-i` navigate the jumps.
 vim.pack.add({
 	"https://github.com/tpope/vim-fugitive",
 	"https://github.com/tpope/vim-rhubarb",
@@ -325,7 +327,7 @@ nnoremap <expr> Ud !v:count && &diff
 nnoremap <silent> Uq <cmd>call fugitive#DiffClose()<cr>
 nnoremap <expr> Us ':<C-U>' . (v:count ? '' : '0') . 'G! difftool --name-status '
 nnoremap Ux :<C-U>G mergetool --name-status<Space>
-nnoremap <expr> Ul v:count ? ':<C-U>Gclog ' . (v:count > 1 ? '-n ' . v:count . ' ' : '') : ':<C-U>0Gllog -n 100'
+nnoremap <expr> Ul v:count ? ':<C-U>Gclog ' . (v:count > 1 ? '-n ' . v:count . ' ' : '') : ':<C-U>Gllog '
 xnoremap Ul :Gllog!<cr>
 nnoremap <expr> Ug ':<C-U>G log --graph --pretty="%h%d %s  %aN (%cr)" --date=relative -n ' . (v:count ? v:count : 200) . ' '
 nnoremap Um :<C-U>G log --pretty="%h%d %s  %aN (%cr)" --date=relative -L :<C-r><C-w>:<C-r>=fnameescape(empty(FugitivePath(@%, '', resolve(FugitiveGitDir()))) ? expand('%') : FugitivePath(@%, '', resolve(FugitiveGitDir())))<cr>

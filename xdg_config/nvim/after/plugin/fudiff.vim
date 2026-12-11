@@ -346,8 +346,17 @@ function! s:RangeError(message, visual) abort
   return (a:visual ? "\<Esc>" : '') . "\<Cmd>call " . s:sid . 'EchoRangeError(' . string(a:message) . ")\<CR>"
 endfunction
 
+" [count] selects quickfix; no count selects this window's location list.
+" Quickfix windows own no location list, so they keep writing to quickfix.
+function! s:DifftoolListPrefix() abort
+  if v:count || (&buftype ==# 'quickfix' && !getloclist(0, {'filewinid': 0}).filewinid)
+    return ''
+  endif
+  return '0'
+endfunction
+
 function! s:CommitDifftoolCmd() abort
-  let cmd = ":\<C-U>G! difftool --name-status "
+  let cmd = ":\<C-U>" . s:DifftoolListPrefix() . 'G! difftool --name-status '
   let [object, dir] = fugitive#Parse(@%)
   let commit = matchstr(object, s:sha_pat . '\ze\%(:\|$\)')
   if empty(commit) || empty(dir)
@@ -358,7 +367,7 @@ function! s:CommitDifftoolCmd() abort
 endfunction
 
 function! s:QfDifftoolCmd(visual) abort
-  let cmd = ":\<C-U>G! difftool --name-status "
+  let cmd = ":\<C-U>" . s:DifftoolListPrefix() . 'G! difftool --name-status '
   let is_loc = getwininfo(win_getid())[0].loclist
   let list = is_loc ? getloclist(0, {'title': 1, 'items': 1}) : getqflist({'title': 1, 'items': 1})
   if s:IsDifftoolTitle(get(list, 'title', ''))

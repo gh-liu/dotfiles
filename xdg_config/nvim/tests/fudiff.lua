@@ -435,20 +435,26 @@ local ok, err = pcall(function()
 	input("<Esc>")
 	lua("vim.cmd('cclose')")
 
-	-- 7. FugitiveCommit and FugitiveBlob Us handle root commits without !~ failure.
+	-- 7. FugitiveCommit and FugitiveBlob Us infer the commit range; no count targets the location list.
 	lua("vim.cmd('Gedit ' .. ...)", root_sha)
 	input("Us")
 	assert(
+		lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. empty_tree .. ".." .. root_sha,
+		"FugitiveCommit Us on root commit must use empty tree base in the location list"
+	)
+	input("<Esc>")
+	input("1Us")
+	assert(
 		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. empty_tree .. ".." .. root_sha,
-		"FugitiveCommit Us on root commit must use empty tree base"
+		"1Us in a commit buffer must target quickfix"
 	)
 	input("<Esc>")
 
 	lua("vim.cmd('Gedit ' .. ...)", root_sha .. ":" .. vim.fn.fnameescape(old_rel))
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. empty_tree .. ".." .. root_sha,
-		"FugitiveBlob Us on root commit must use empty tree base"
+		lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. empty_tree .. ".." .. root_sha,
+		"FugitiveBlob Us on root commit must use empty tree base in the location list"
 	)
 	input("<Esc>")
 
@@ -611,24 +617,24 @@ local ok, err = pcall(function()
 	lua("vim.cmd('Gedit ' .. ...)", merge_sha)
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. c5_sha .. ".." .. merge_sha,
-		"Merge commit Us must diff against first parent"
+		lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. c5_sha .. ".." .. merge_sha,
+		"Merge commit Us must diff against first parent in the location list"
 	)
 	input("<Esc>")
 
-	-- 13. Location Lists (:Gllog) serve as commit selection inputs while Quickfix stays the review source.
+	-- 13. Location lists ( :Gllog ) serve as commit selection inputs and keep writing to the location list.
 	lua("local f, r = ...; vim.cmd.edit(f); vim.cmd('Gllog --reverse ' .. r); vim.cmd('lopen')", work .. "/" .. special_rel, c3_sha .. ".." .. c5_sha)
 	lua("vim.api.nvim_win_set_cursor(0, { 1, 0 })")
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. c3_sha .. ".." .. c4_sha,
-		"Location list Normal Us must resolve commit range"
+		lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. c3_sha .. ".." .. c4_sha,
+		"Location list Normal Us must resolve commit range in the location list"
 	)
 	input("<Esc>")
 	lua("vim.api.nvim_win_set_cursor(0, { 1, 0 })")
 	input("VjUs")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. c3_sha .. ".." .. c5_sha,
+		lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. c3_sha .. ".." .. c5_sha,
 		"Location list Visual Us must include oldest selected commit"
 	)
 	input("<Esc>")
@@ -735,8 +741,8 @@ local ok, err = pcall(function()
 	lua("vim.cmd('Gedit ' .. ...)", c5_sha)
 	input("US")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. c4_sha .. ".." .. c5_sha,
-		"FugitiveCommit US must prefill parent..commit difftool"
+		lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. c4_sha .. ".." .. c5_sha,
+		"FugitiveCommit US must prefill parent..commit difftool in the location list"
 	)
 	input("<Esc>")
 
@@ -763,25 +769,18 @@ local ok, err = pcall(function()
 	local log_qf_before = lua("return vim.fn.getqflist({ id = 0, idx = 0, items = 1 })")
 	lua("vim.cmd('tabnew'); vim.cmd.edit(vim.fn.fnameescape(...))", work .. "/" .. special_rel)
 	input("Ul")
-	assert(lua("return vim.fn.getcmdline()") == "0Gllog -n 100", "Ul must default to file history in loclist")
+	assert(lua("return vim.fn.getcmdline()") == "Gllog ", "Ul must default to the location list")
 	input("<CR>")
 	lua("vim.cmd('Lfilter /edit special/'); vim.cmd('lfirst')")
-	local special_uri_rel = special_rel:gsub("%%", "%%25")
-	for _, history in ipairs({ "", "lolder", "lnewer" }) do
-		if history ~= "" then
-			lua("vim.cmd(...); vim.cmd('lfirst')", history)
-		end
-		input("Ud")
-		local loc_log_wins = diff_wins()
-		assert(#loc_log_wins == 2, "Ud must open a location-list log peer")
-		assert(loc_log_wins[1]:find(c4_sha .. "/" .. special_uri_rel, 1, true), "Loclist log must use the parent commit")
-		assert(loc_log_wins[2]:find(c5_sha .. "/" .. special_uri_rel, 1, true), "Loclist log must target the selected commit")
-		input("Uq")
+	assert(lua("return vim.fn.getloclist(0, { size = 0 }).size") == 1, "Lfilter must narrow the full log to the commit that touched the file")
+	for _, history in ipairs({ "lolder", "lnewer" }) do
+		lua("vim.cmd(...); vim.cmd('lfirst')", history)
+		assert(lua("return vim.fn.getloclist(0, { size = 0 }).size") > 0, history .. " must restore the loclist log")
 	end
 	assert(vim.deep_equal(lua("return vim.fn.getqflist({ id = 0, idx = 0, items = 1 })"), log_qf_before), "Loclist log must not change quickfix")
 	lua("vim.cmd('lopen')")
 	input("Us")
-	assert(lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. c4_sha .. ".." .. c5_sha, "Filtered loclist log must still allow commit selection")
+	assert(lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. c4_sha .. ".." .. c5_sha, "Filtered loclist log must still allow commit selection")
 	input("<Esc>")
 	lua("vim.cmd('lclose'); vim.cmd.edit(vim.fn.fnameescape(...))", work .. "/" .. special_rel)
 	input("VUL")
@@ -798,6 +797,7 @@ local ok, err = pcall(function()
 	lua("vim.cmd('tabclose')")
 
 	-- 0Gclog peer persistence via cfugitive-log must survive :Cfilter and auto-open via Ud.
+	local special_uri_rel = special_rel:gsub("%%", "%%25")
 	lua("vim.cmd.edit(vim.fn.fnameescape(...)); vim.cmd('0Gclog'); vim.cmd('Cfilter /edit special/'); vim.cmd('cfirst')", work .. "/" .. special_rel)
 	input("Ud")
 	local log_wins = diff_wins()
