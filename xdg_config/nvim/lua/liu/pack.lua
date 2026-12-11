@@ -245,24 +245,33 @@ require("mini.files").setup({
 -- }}}
 
 --====== git (vim-fugitive) {{{
--- NOTE for fugitive
--- 1. >REV = current file within version REV
--- 2. `:Gvdiffsplit!` keeps focus and auto-picks target (commit->parent(s), stage->HEAD, worktree->index, conflict->3-way)
--- 3. `:Gvdiffsplit! {rev}` auto-appends current file path (e.g. `origin/master`, `origin/master...HEAD` for merge-base)
--- 4. `:Git blame %` and `~` could use `CTRL-o``CTRL-i` jump back
--- NOTE for review workflow
--- Quickfix review: `1Us<CR>` -> (qf `cf`/`cF`) -> `:cfirst` or select an entry -> `Ud` -> `]c`/`[c` -> `Uq` -> `]q` -> `@:` / `Ud`
--- 1. single commit: in commit/blob `Us<CR>` (or `za` patch in commit buffer) -> quickfix review
--- 2. PR whole-diff (no checkout): `:G fetch` -> `1Us origin/master...origin/feat<CR>` (3 dots = merge-base) -> quickfix review
--- 3. PR per-commit / range (no checkout): `1Ul` + `origin/master..origin/feat<CR>` (2 dots) -> qf Normal/Visual `Us<CR>` -> `[f` in qf to return
---    - Visual `Us` on related commits normalizes oldest..newest and includes changes introduced by the oldest selected commit (`base..newest`)
---    - Visual `Us` on diverged commits compares endpoint snapshots in selection order (`first..last`)
---    - Location Lists (`:Gllog`) also support `Us` for commit selection; this still outputs to quickfix.
--- 4. PR re-review: `1Us <last_sha>..origin/feat<CR>` (new commits) or `:G range-diff origin/master...<old> origin/master...origin/feat` (rebased)
--- 5. self-review: `Us<CR>` (unstaged), `Us --cached<CR>` (staged), `Us HEAD<CR>` (working vs HEAD) -> `:Lfilter`, `:lfirst`, `]l`.
--- 6. history / graph / conflict / stash: `Ul` (`:0Gllog`), Visual `Ul` (`:Gllog!`), `1Ul` + `-S`/`-G`, `Ug` (`--graph`), conflict `Ux<CR>` (`:G mergetool --name-status`) -> `Ud<CR>` (3-way), `czl` stash -> `Us`
--- `Ud`: with a valid list peer (including renames and `:Cfilter` / `:Lfilter` entries), opens `:Gvdiffsplit!` (repeat via `@:`/`@@`); asks when the two lists disagree.
---       without a peer, opens `:Gvdiffsplit! ` cmdline (press `<CR>` for Fugitive's default); in diff mode, refreshes alignment; `[count]Ud` prefills `@~count`.
+-- Review workflow (list handling and peer selection live in after/plugin/fudiff.vim).
+--
+-- 1. Choose the review list from a file window:
+--    - Location list: `Us<CR>` (unstaged), `Us --cached<CR>` (staged), or `Us HEAD<CR>` (all changes against HEAD).
+--    - Quickfix: add a count, e.g. `1Us<CR>`, to keep the review active across windows and LSP lookups.
+-- 2. In either list, `cf` / `cF` filter in/out and `[f` / `]f` switch list history.
+--    Select an entry, or use `:lfirst` (location list) / `:cfirst` (quickfix).
+-- 3. `Ud` opens the diff. Use `]c` / `[c` for hunks, then `Uq` to close.
+--    Move to the next entry with `]l` (also `]e`) or `]q`, then use `@:` / `Ud` again.
+--    If both lists offer different peers, choose one. With no peer, confirm the prefilled native diff.
+--    In diff mode `Ud` refreshes alignment; `[count]Ud` instead prefills `@~count`.
+--
+-- Review commits and PRs (output goes to quickfix):
+-- - Single commit: `Us<CR>` in a commit/blob buffer or on a log entry. Use `za` in the commit buffer for its inline patch.
+-- - Whole PR without checkout: fetch, then `1Us origin/master...origin/feat<CR>` (three dots compare against the merge base).
+-- - Per-commit review: `1Ul origin/master..origin/feat<CR>` lists PR commits. Select one or a Visual range, then `Us<CR>`.
+--   Related commits include the oldest selected commit's changes; diverged commits compare the endpoints in selection order.
+--   Commit selection also works from a location list, without replacing that input list. In quickfix, `[f` returns to the log.
+-- - Re-review: `1Us <last_sha>..origin/feat<CR>` for new commits, or `:G range-diff origin/master...<old> origin/master...origin/feat` after a rebase.
+--
+-- Other entry points:
+-- - File or selected-line history: `Ul` / Visual `Ul` -> location list. Repository or pickaxe search: `1Ul` + `-S` / `-G` -> quickfix. `Ug` opens the graph.
+-- - Conflicts: `Ux<CR>` -> quickfix, then choose a file and press `Ud<CR>` for the native three-way diff.
+-- - Stashes: `czl` in Fugitive status -> select a stash entry -> `Us<CR>`.
+--
+-- Native Fugitive: `>REV` opens the current file at REV. `:Gvdiffsplit!` keeps focus and defaults to parent(s), HEAD, index, or a three-way diff.
+-- `:Gvdiffsplit! {rev}` uses the current file path. In blame, `%` and `~` jump to revisions; `CTRL-o` / `CTRL-i` navigate the jumps.
 vim.pack.add({
 	"https://github.com/tpope/vim-fugitive",
 	"https://github.com/tpope/vim-rhubarb",

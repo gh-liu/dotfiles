@@ -1,14 +1,19 @@
-" fudiff.vim - Difftool and log review helpers for vim-fugitive
+" fudiff.vim - Review Git changes from Fugitive lists
 "
-" - Preserve diff peers in quickfix and location lists across :Cfilter,
-"   :Lfilter, and list history navigation.
-" - Resolve the peer for Ud and @:/@@ from the current list entries. Ask
-"   when both lists offer different peers; do not fall back to quickfix
-"   when a location-list review loses its peer.
-" - Prefill :Git difftool from commit buffers and Normal or Visual list
-"   selections via <Plug>(fudiff-commit-difftool) and <Plug>(fudiff-qf-difftool).
-" - Show diff sides, refs, and review progress in Flagship; highlight the
-"   older pane in two-way diffs.
+" Build comparisons: <Plug>(fudiff-commit-difftool) prefills :Git difftool
+" for the commit behind a commit or blob buffer. <Plug>(fudiff-qf-difftool)
+" prefills it from one commit or a Visual range in either list type.
+"
+" Open comparisons: keep the diff peer on log and difftool entries so
+" :Cfilter, :Lfilter, and list history preserve it. Ud and @:/@@ resolve
+" peers from the current entries, ask when the two lists disagree, and
+" wait for confirmation of the native diff when no peer is available.
+" A location-list review that loses its peer does not borrow from quickfix.
+"
+" Read comparisons: Flagship shows the diff sides, Git refs, and progress
+" from the selected list. Two-way diffs highlight the older side.
+"
+" See lua/liu/pack.lua for key bindings and review workflows.
 
 if exists('g:loaded_fudiff') || !exists('*FugitiveGitDir')
   finish
