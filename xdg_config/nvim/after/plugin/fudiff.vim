@@ -1,7 +1,14 @@
-" fudiff.vim - Difftool/log quickfix helpers for vim-fugitive
-" 1. Persists Fugitive's difftool peers into per-item user_data so they survive :Cfilter.
-" 2. Exposes <Plug>(fudiff-qf-difftool) & <Plug>(fudiff-commit-difftool) to prefill :G difftool.
-" 3. Shows commit/stage/worktree sides in flagship statusline and highlights the older diff pane.
+" fudiff.vim - Difftool and log review helpers for vim-fugitive
+"
+" - Preserve diff peers in quickfix and location lists across :Cfilter,
+"   :Lfilter, and list history navigation.
+" - Resolve the peer for Ud and @:/@@ from the current list entries. Ask
+"   when both lists offer different peers; do not fall back to quickfix
+"   when a location-list review loses its peer.
+" - Prefill :Git difftool from commit buffers and Normal or Visual list
+"   selections via <Plug>(fudiff-commit-difftool) and <Plug>(fudiff-qf-difftool).
+" - Show diff sides, refs, and review progress in Flagship; highlight the
+"   older pane in two-way diffs.
 
 if exists('g:loaded_fudiff') || !exists('*FugitiveGitDir')
   finish
@@ -9,6 +16,8 @@ endif
 let g:loaded_fudiff = 1
 let s:sid = expand('<SID>')
 let s:sha_pat = '^\%(\x\{40}\|\x\{64}\)'
+
+" Section: Repository and peer paths
 
 function! s:RepoId(dir) abort
   return empty(a:dir) ? '' : resolve(FugitiveCommonDir(a:dir))
@@ -34,13 +43,15 @@ function! s:ParsePeer(peer) abort
   return ['', '']
 endfunction
 
+" Section: Quickfix and location lists
+
 function! s:ContextPeer(entry) abort
   let diff = type(a:entry) == v:t_dict ? get(a:entry, 'diff', []) : []
   if type(diff) != v:t_list || len(diff) != 1 || type(diff[0]) != v:t_dict || get(diff[0], 'text', '') ==# 'U'
     return ''
   endif
   let peer = get(diff[0], 'filename', '')
-  return empty(s:ParsePeer(peer)[1]) ? '' : peer
+  return type(peer) == v:t_string ? peer : ''
 endfunction
 
 function! s:IsDifftoolTitle(title) abort
@@ -61,26 +72,34 @@ function! s:ClearStaleMeta(item) abort
   return 1
 endfunction
 
-function! s:PersistDifftoolPeers() abort
-  let qf = getqflist({'id': 0, 'idx': 0, 'title': 1, 'context': 1, 'items': 1})
-  let contexts = type(qf.context) == v:t_dict ? get(qf.context, 'items', v:null) : v:null
+function! s:ReadList(winid, what) abort
+  return a:winid ? getloclist(a:winid, a:what) : getqflist(a:what)
+endfunction
+
+function! s:PersistDifftoolPeers(winid) abort
+  " :Cfilter and :Lfilter keep item user_data, but not the list context.
+  let list = s:ReadList(a:winid, {'id': 0, 'idx': 0, 'title': 1, 'context': 1, 'items': 1})
+  let contexts = type(list.context) == v:t_dict ? get(list.context, 'items', v:null) : v:null
   if type(contexts) != v:t_list
     return
   endif
-  let is_difftool = s:IsDifftoolTitle(get(qf, 'title', ''))
+  let is_difftool = s:IsDifftoolTitle(get(list, 'title', ''))
   let changed = 0
-  if len(contexts) != len(qf.items)
-    for item in qf.items
+  if len(contexts) != len(list.items)
+    for item in list.items
       let changed = s:ClearStaleMeta(item) || changed
     endfor
   else
-    for i in range(len(qf.items))
+    for i in range(len(list.items))
       let peer = s:ContextPeer(contexts[i])
+      if !empty(peer) && empty(s:ParsePeer(peer)[1])
+        let peer = ''
+      endif
       if empty(peer) && !is_difftool
-        let changed = s:ClearStaleMeta(qf.items[i]) || changed
+        let changed = s:ClearStaleMeta(list.items[i]) || changed
         continue
       endif
-      let raw = get(qf.items[i], 'user_data', v:null)
+      let raw = get(list.items[i], 'user_data', v:null)
       if raw is v:null || (type(raw) == v:t_string && empty(raw))
         let next = {}
       elseif type(raw) != v:t_dict
@@ -99,40 +118,63 @@ function! s:PersistDifftoolPeers() abort
         silent! call remove(next, 'fugitive_difftool')
       endif
       if type(raw) != v:t_dict || next !=# raw
-        let qf.items[i].user_data = next
+        let list.items[i].user_data = next
         let changed = 1
       endif
     endfor
   endif
   if changed
-    call setqflist([], 'r', {'id': qf.id, 'idx': qf.idx, 'items': qf.items})
+    let what = {'id': list.id, 'idx': list.idx, 'items': list.items}
+    if a:winid
+      call setloclist(a:winid, [], 'r', what)
+    else
+      call setqflist([], 'r', what)
+    endif
   endif
 endfunction
 
-function! FugitiveQfDiffTarget() abort
-  let qf = getqflist({'idx': 0, 'context': 1, 'items': 1})
-  if qf.idx < 1 || qf.idx > len(qf.items)
+function! s:OnReviewList(event) abort
+  call s:ClearRefCache()
+  " A missing local peer must not silently hand the review back to quickfix.
+  let w:fudiff_loclist = a:event =~# '^l'
+  call s:PersistDifftoolPeers(w:fudiff_loclist ? win_getid() : 0)
+endfunction
+
+function! s:IsDifftoolItem(item) abort
+  let data = get(a:item, 'user_data', v:null)
+  return type(data) == v:t_dict && get(data, 'fugitive_difftool', 0)
+endfunction
+
+function! s:ReviewSnapshot(owner) abort
+  return s:ReadList(a:owner, {'idx': 0, 'context': 1, 'items': 1})
+endfunction
+
+function! s:SnapshotPeer(list, bufnr) abort
+  let idx = a:list.idx - 1
+  let item = idx >= 0 ? get(a:list.items, idx, {}) : {}
+  if !get(item, 'valid', 0) || item.bufnr != a:bufnr
     return ''
   endif
-  let item = qf.items[qf.idx - 1]
-  if !item.valid || item.bufnr != bufnr('')
-    return ''
-  endif
-  if type(qf.context) == v:t_dict && has_key(qf.context, 'items')
-    if type(qf.context.items) != v:t_list || len(qf.context.items) != len(qf.items)
+  let context = a:list.context
+  if type(context) == v:t_dict && has_key(context, 'items')
+    if type(context.items) != v:t_list || len(context.items) != len(a:list.items)
       return ''
     endif
-    let peer = s:ContextPeer(qf.context.items[qf.idx - 1])
-  else
-    let data = get(item, 'user_data', {})
-    let peer = type(data) == v:t_dict ? get(data, 'fugitive_peer', '') : ''
+    return s:ContextPeer(context.items[idx])
   endif
+  let data = get(item, 'user_data', v:null)
+  let peer = type(data) == v:t_dict ? get(data, 'fugitive_peer', '') : ''
+  return type(peer) == v:t_string ? peer : ''
+endfunction
+
+function! s:ReviewPeer(owner, bufnr) abort
+  let peer = s:SnapshotPeer(s:ReviewSnapshot(a:owner), a:bufnr)
   let [peer_kind, peer_dir] = s:ParsePeer(peer)
   if empty(peer_dir)
     return ''
   endif
-  let item_name = bufname(item.bufnr)
-  let item_dir = getbufvar(item.bufnr, 'git_dir', '')
+  let item_name = bufname(a:bufnr)
+  let item_dir = getbufvar(a:bufnr, 'git_dir', '')
   if empty(item_dir)
     let item_dir = FugitiveExtractGitDir(item_name)
   endif
@@ -152,13 +194,116 @@ function! FugitiveQfDiffTarget() abort
       return ''
     endif
   endif
-  return fnameescape(peer)
+  return peer
 endfunction
+
+function! s:ReviewChoices() abort
+  let win = win_getid()
+  let buf = bufnr('')
+  let local = s:ReviewPeer(win, buf)
+  let qf = empty(local) && get(w:, 'fudiff_loclist', 0) ? '' : s:ReviewPeer(0, buf)
+  if empty(qf) && !empty(local) && !get(w:, 'fudiff_loclist', 0)
+    let idx = getqflist({'idx': 0}).idx
+    let item = idx > 0 ? get(getqflist({'idx': idx, 'items': 1}).items, 0, {}) : {}
+    if get(item, 'valid', 0) && item.bufnr == buf && item.text ==# 'U' && s:IsDifftoolItem(item)
+      " An unmerged tool entry requests Fugitive's native multi-way diff.
+      return []
+    endif
+  endif
+  let choices = []
+  if !empty(qf)
+    call add(choices, {'owner': 0, 'peer': qf, 'bufnr': buf})
+  endif
+  if !empty(local) && local !=# qf
+    call add(choices, {'owner': win, 'peer': local, 'bufnr': buf})
+  endif
+  return choices
+endfunction
+
+" Section: Opening and repeating a review diff
+
+function! s:PeerLabel(peer) abort
+  if a:peer !~# '^fugitive://'
+    return 'WORKTREE  ' . strtrans(a:peer)
+  endif
+  let [object, _] = fugitive#Parse(a:peer)
+  if object =~# '^:0:'
+    return 'INDEX  ' . strtrans(object[3:])
+  endif
+  return strtrans(substitute(object, '^\x\{7}\zs\x\+\ze:', '', ''))
+endfunction
+
+function! s:ResolveReviewDiff() abort
+  let choices = s:ReviewChoices()
+  if empty(choices)
+    return {'action': 'prompt-native'}
+  endif
+  let choice = choices[0]
+  if len(choices) == 2
+    let win = win_getid()
+    try
+      let i = inputlist([
+            \ 'Diff against (Enter cancels):',
+            \ '1. Quickfix       ' . s:PeerLabel(choices[0].peer),
+            \ '2. Location list  ' . s:PeerLabel(choices[1].peer),
+            \ ])
+    catch /^Vim:Interrupt$/
+      return {'action': 'cancel'}
+    endtry
+    if i < 1 || i > 2 || win != win_getid()
+      return {'action': 'cancel'}
+    endif
+    let choice = choices[i - 1]
+    if index(s:ReviewChoices(), choice) < 0
+      return {'action': 'cancel'}
+    endif
+  endif
+  return {'action': 'open', 'candidate': choice}
+endfunction
+
+function! FugitiveQfDiffTarget(...) abort
+  if !a:0
+    let choices = s:ReviewChoices()
+    return len(choices) == 1 ? fnameescape(choices[0].peer) : ''
+  endif
+  if &diff
+    diffupdate
+    echo 'diff updated'
+    return
+  endif
+  if a:1 ==# 'invoke'
+    let result = s:ResolveReviewDiff()
+    if result.action ==# 'open'
+      " Record a dynamic command in @: only after a successful selection.
+      let w:fudiff_pending = result.candidate
+      call feedkeys(":call FugitiveQfDiffTarget('repeat')\<CR>", 'nti')
+    elseif result.action ==# 'prompt-native'
+      call feedkeys(':Gvdiffsplit! ', 'ni')
+    endif
+    return
+  endif
+  if exists('w:fudiff_pending')
+    let choice = remove(w:, 'fudiff_pending')
+    let result = index(s:ReviewChoices(), choice) >= 0 ? {'action': 'open', 'candidate': choice} : {'action': 'cancel'}
+  else
+    let result = s:ResolveReviewDiff()
+  endif
+  if result.action ==# 'open'
+    let win = win_getid()
+    execute 'Gvdiffsplit! ' . fnameescape(result.candidate.peer)
+    if getwinvar(win, '&diff')
+      call setwinvar(win, 'fudiff_active', result.candidate)
+    endif
+  elseif result.action ==# 'prompt-native'
+    call feedkeys(':Gvdiffsplit! ', 'ni')
+  endif
+endfunction
+
+" Section: Difftool command lines
 
 function! s:QfCommit(items, lnum) abort
   let item = get(a:items, a:lnum - 1, {})
-  let data = get(item, 'user_data', v:null)
-  if type(data) == v:t_dict && get(data, 'fugitive_difftool', 0)
+  if s:IsDifftoolItem(item)
     return ['', '']
   endif
   let bufnr = get(item, 'bufnr', 0)
@@ -245,6 +390,8 @@ function! s:QfDifftoolCmd(visual) abort
   return empty(base) ? s:RangeError('could not resolve the comparison base', a:visual) : cmd . base . '..' . last
 endfunction
 
+" Section: Diff labels and window highlights
+
 let s:stage_labels = {':0': 'INDEX', ':1': 'BASE', ':2': 'TARGET', ':3': 'MERGE'}
 let s:ref_cache = {}
 let s:ref_cache_ttl = 5.0
@@ -258,6 +405,8 @@ endfunction
 function! s:OnDiffOption() abort
   if v:option_new
     let s:ref_cache = {}
+  else
+    unlet! w:fudiff_active
   endif
   call s:SyncDiffWinHighlight()
 endfunction
@@ -384,6 +533,7 @@ function! s:DiffPanes(exclude_winid, with_labels) abort
 endfunction
 
 let s:kind_rank = {'commit': 1, 'stage': 2, 'worktree': 3}
+
 function! s:OldDiffWinId(panes) abort
   if len(a:panes) != 2
     return 0
@@ -441,7 +591,24 @@ function! s:SyncDiffWinHighlight(...) abort
   endfor
 endfunction
 
-function! s:QfProgress(panes) abort
+function! s:ReviewProgress(panes) abort
+  let active = {}
+  let local_review = 0
+  for pane in a:panes
+    let local_review = local_review || getwinvar(pane.winid, 'fudiff_loclist', 0)
+    let choice = getwinvar(pane.winid, 'fudiff_active', {})
+    if get(choice, 'bufnr', 0) == winbufnr(pane.winid)
+      let active = choice
+      break
+    endif
+  endfor
+  if !empty(active)
+    let list = s:ReviewSnapshot(active.owner)
+    return s:SnapshotPeer(list, active.bufnr) ==# active.peer ? list.idx . '/' . len(list.items) : ''
+  endif
+  if local_review
+    return ''
+  endif
   let qf = getqflist({'idx': 0, 'size': 0})
   if qf.idx < 1 || qf.idx > qf.size
     return ''
@@ -450,8 +617,8 @@ function! s:QfProgress(panes) abort
   if !get(item, 'valid', 0) || get(item, 'bufnr', 0) <= 0
     return ''
   endif
-  for p in a:panes
-    if winbufnr(p.winid) == item.bufnr
+  for pane in a:panes
+    if winbufnr(pane.winid) == item.bufnr
       return qf.idx . '/' . qf.size
     endif
   endfor
@@ -467,7 +634,7 @@ function! s:DiffFlag() abort
     return ''
   endif
   let current = win_getid()
-  let progress = s:QfProgress(panes)
+  let progress = s:ReviewProgress(panes)
   let narrow = &columns < 80
   let title_hl = hlexists('StatusLineTitle') ? 'StatusLineTitle' : 'Title'
   let dim_hl = hlexists('StatusLineDim') ? 'StatusLineDim' : 'NonText'
@@ -480,13 +647,15 @@ function! s:DiffFlag() abort
   return '[' . prefix . join(labels, sep) . ']'
 endfunction
 
+" Section: Mappings and autocommands
+
 nnoremap <expr> <Plug>(fudiff-qf-difftool) <SID>QfDifftoolCmd(0)
 xnoremap <expr> <Plug>(fudiff-qf-difftool) <SID>QfDifftoolCmd(1)
 nnoremap <expr> <Plug>(fudiff-commit-difftool) <SID>CommitDifftoolCmd()
 
 augroup Fudiff
   autocmd!
-  autocmd QuickFixCmdPost cfugitive-difftool,cfugitive-log call <SID>ClearRefCache() | call <SID>PersistDifftoolPeers()
+  autocmd QuickFixCmdPost cfugitive-difftool,lfugitive-difftool,cfugitive-log,lfugitive-log call <SID>OnReviewList(expand('<amatch>'))
   autocmd User FugitiveChanged call <SID>ClearRefCache()
   autocmd FocusGained,ShellCmdPost * call <SID>ClearRefCache()
   autocmd OptionSet diff call <SID>OnDiffOption()

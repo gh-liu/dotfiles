@@ -168,13 +168,13 @@ local ok, err = pcall(function()
 	assert(lua("return vim.fn.maparg('<Plug>(fudiff-qf-difftool)', 'x')") ~= "", "<Plug>(fudiff-qf-difftool) Visual must exist")
 	assert(lua("return vim.fn.maparg('<Plug>(fudiff-commit-difftool)', 'n')") ~= "", "<Plug>(fudiff-commit-difftool) must exist")
 
-	-- 2. Us opens the review list without jumping; filtered renames still auto-open via Ud.
+	-- 2. 1Us opens quickfix without jumping; filtered renames still auto-open via Ud.
 	lua("vim.cmd.edit(vim.fn.fnameescape(...)); vim.api.nvim_win_set_cursor(0, { 2, 2 })", work .. "/" .. new_rel)
 	local start_view = lua("return { vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(0) }")
 	lua("vim.cmd('messages clear')")
-	input("Us" .. root_sha .. ".." .. c2_sha .. "<CR>")
+	input("1Us" .. root_sha .. ".." .. c2_sha .. "<CR>")
 	local review = lua("return vim.fn.getqflist({ size = 0, winid = 0 })")
-	assert(review.size > 0 and review.winid > 0, "Us must populate and open quickfix")
+	assert(review.size > 0 and review.winid > 0, "1Us must populate and open quickfix")
 	local review_view = lua("return { vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(0) }")
 	assert(vim.deep_equal(review_view, start_view), "Us must not jump to the first quickfix entry")
 	lua("vim.cmd('Cfilter /new/')")
@@ -216,6 +216,114 @@ local ok, err = pcall(function()
 	input("1Ud")
 	assert(lua("return vim.fn.getcmdline()") == "Gvdiffsplit! @~1", "1Ud cmdline mismatch")
 	input("<Esc>")
+
+	-- Location-list review can use a different peer for the same file without changing quickfix.
+	lua([[
+		vim.cmd("G! difftool --name-status HEAD")
+		vim.cmd("Cfilter /new/")
+		vim.fn.setqflist({ vim.fn.getqflist()[1] }, "a") -- Distinguish qf progress from loclist progress.
+		vim.cmd("cfirst")
+		vim.cmd("tab split")
+	]])
+	local qf_before = lua("return vim.fn.getqflist({ id = 0, idx = 0, items = 1 })")
+	local qf_peer = lua("return vim.fn.FugitiveQfDiffTarget()")
+	assert(qf_peer:find(c3_sha, 1, true), "Quickfix must initially point to HEAD")
+	input("Us HEAD<CR>")
+	lua("vim.cmd('lfirst')")
+	input("Ud<Esc>")
+	local identical_wins = diff_wins()
+	assert(#identical_wins == 2 and identical_wins[1]:find(c3_sha, 1, true), "Identical peers must open without prompting")
+	assert(eval_statusline().str:find("[1/2 │", 1, true), "Identical peers must use quickfix progress")
+	input("Uq")
+
+	input("Us")
+	assert(lua("return vim.fn.getcmdline()") == "0G! difftool --name-status ", "Us must prefill location-list difftool")
+	input("<CR>")
+	local original_loc_id = lua("return vim.fn.getloclist(0, { id = 0 }).id")
+	assert(original_loc_id > 0, "Us must populate location list")
+	lua("vim.cmd('Lfilter /new/'); vim.cmd('lfirst')")
+	local filtered_loc_id = lua("return vim.fn.getloclist(0, { id = 0 }).id")
+	assert(filtered_loc_id ~= original_loc_id, "Lfilter must create a new list")
+	local original_command = lua("return vim.fn.getreg(':')")
+	local loc_before = lua("return vim.fn.getloclist(0, { id = 0, idx = 0, items = 1 })")
+	for _, cancel in ipairs({ "<Esc>", "<CR>" }) do
+		input("Ud" .. cancel)
+		assert(#diff_wins() == 0, "Cancelling ambiguous Ud must not open a diff")
+		assert(lua("return vim.fn.getreg(':')") == original_command, "Cancellation must not overwrite @:")
+		assert(vim.deep_equal(lua("return vim.fn.getloclist(0, { id = 0, idx = 0, items = 1 })"), loc_before), "Cancellation must leave loclist unchanged")
+	end
+
+	lua("vim.cmd('cfirst')") -- Same window and buffer, with a different valid peer.
+	input("Ud1<CR>")
+	local qf_wins = diff_wins()
+	assert(#qf_wins == 2 and qf_wins[1]:find(c3_sha, 1, true), "Choice 1 must open the quickfix peer")
+	assert(eval_statusline().str:find("[1/2 │", 1, true), "Quickfix choice must show quickfix progress")
+	input("Uq")
+
+	lua("vim.cmd('lfirst')")
+	local repeat_command = lua("return vim.fn.getreg(':')")
+	input("@:<Esc>")
+	assert(#diff_wins() == 0 and lua("return vim.fn.getreg(':')") == repeat_command, "Cancelling replay must preserve @:")
+	input("@:2<CR>")
+	local loc_wins = diff_wins()
+	assert(#loc_wins == 2 and loc_wins[1]:find("//0/", 1, true), "Replaying Ud must ask again and open the selected loclist peer")
+	for _ = 1, 2 do
+		local sl_loc = eval_statusline().str
+		assert(sl_loc:find("[1/1 │ INDEX → WORKTREE]", 1, true), "Both panes must show loclist progress: " .. sl_loc)
+		lua([[
+			for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+				if win ~= vim.api.nvim_get_current_win() and vim.wo[win].diff then
+					vim.api.nvim_set_current_win(win)
+					break
+				end
+			end
+		]])
+	end
+	input("Uq")
+	for _, history in ipairs({ "lolder", "lnewer" }) do
+		lua("vim.cmd(...); vim.cmd('lfirst')", history)
+		input("Ud2<CR>")
+		local history_wins = diff_wins()
+		assert(#history_wins == 2 and history_wins[1]:find("//0/", 1, true), history .. " must recover the loclist peer")
+		input("Uq")
+	end
+	lua("vim.fn.setloclist(0, {}, ' ', { items = {{ bufnr = vim.api.nvim_get_current_buf(), lnum = 1 }} })")
+	assert(lua("return vim.fn.FugitiveQfDiffTarget()") == "", "Non-review loclist must not fall back to quickfix")
+	lua("vim.cmd('lolder'); vim.cmd('lfirst')")
+	lua("vim.cmd('Lfilter /no-such-review-entry/')")
+	local last_review_command = lua("return vim.fn.getreg(':')")
+	for _, mapping in ipairs({ "Ud", "@:", "@@" }) do
+		input(mapping)
+		assert(#diff_wins() == 0 and lua("return vim.fn.getcmdline()") == "Gvdiffsplit! ", mapping .. " must wait for confirmation when loclist is empty")
+		input("<Esc>")
+		assert(lua("return vim.fn.getreg(':')") == last_review_command, mapping .. " fallback cancellation must preserve @:")
+	end
+
+	-- An authoritative context determines progress even without user_data.
+	lua([[
+		vim.cmd('0G! difftool --name-status')
+		vim.cmd('lfirst')
+		local list = vim.fn.getloclist(0, { id = 0, idx = 0, items = 1 })
+		list.items[list.idx].user_data = nil
+		vim.fn.setloclist(0, {}, 'r', { id = list.id, idx = list.idx, items = list.items })
+	]])
+	input("Ud2<CR>")
+	local context_wins = diff_wins()
+	assert(#context_wins == 2 and context_wins[1]:find("//0/", 1, true), "Context-only entry must open the index peer")
+	assert(eval_statusline().str:find("[1/1 │ INDEX → WORKTREE]", 1, true), "Context-only entry must show progress")
+	lua([[
+		local list = vim.fn.getloclist(0, { id = 0, idx = 0, context = 1, items = 1 })
+		local old_peer = list.context.items[list.idx].diff[1].filename
+		list.items[list.idx].user_data = { fugitive_peer = old_peer }
+		list.context.items[list.idx].diff[1].filename = vim.fn.getqflist()[1].user_data.fugitive_peer
+		vim.fn.setloclist(0, {}, 'r', { id = list.id, idx = list.idx, context = list.context, items = list.items })
+	]])
+	assert(vim.deep_equal(diff_wins(), context_wins), "Changing list context must not change the open diff")
+	assert(not eval_statusline().str:find("1/1 │", 1, true), "Stale user_data must not restore progress after the context changes")
+	input("Uq")
+	assert(vim.deep_equal(lua("return vim.fn.getqflist({ id = 0, idx = 0, items = 1 })"), qf_before), "Location review must leave quickfix unchanged")
+	lua("vim.cmd('tabclose')")
+	assert(lua("return vim.fn.FugitiveQfDiffTarget()") == qf_peer, "Other windows must keep using quickfix")
 
 	-- 3. Unstaged (INDEX->WORKTREE) and staged (commit->INDEX) diffs + DiffFlag.
 	lua("vim.cmd('G difftool --name-status')")
@@ -272,9 +380,11 @@ local ok, err = pcall(function()
 	input("Ud")
 	assert(lua("return vim.fn.getcmdline()") == "Gvdiffsplit! ", "Ud without peer must prefill :Gvdiffsplit! ")
 	input("<Esc>")
-	assert(lua("return vim.fn.getreg(':')"):find("FugitiveQfDiffTarget()", 1, true), "Ud without peer must not clobber @: before <CR>")
+	assert(lua("return vim.fn.getreg(':')"):find("FugitiveQfDiffTarget('repeat')", 1, true), "Ud without peer must not clobber @: before <CR>")
 	input("@:")
-	assert(#diff_wins() == 2, "@: without peer must fall back to Fugitive default Gvdiffsplit!")
+	assert(#diff_wins() == 0 and lua("return vim.fn.getcmdline()") == "Gvdiffsplit! ", "@: without a peer must prefill without opening the native diff")
+	input("<CR>")
+	assert(#diff_wins() == 2, "Confirming the fallback must open Fugitive's default diff")
 	input("Uq")
 
 	-- 6. Quickfix Normal & Visual Us (root commit, forward/reverse selection, diverged branches).
@@ -472,7 +582,7 @@ local ok, err = pcall(function()
 	-- Ud records dynamic FugitiveQfDiffTarget() execution in @:, so @: and @@ re-resolve peers across files and refresh when in diff mode.
 	lua("vim.cmd('cfirst')")
 	input("Ud")
-	assert(lua("return vim.fn.getreg(':')"):find("FugitiveQfDiffTarget()", 1, true), "Auto-opened Ud must store FugitiveQfDiffTarget() command in @:")
+	assert(lua("return vim.fn.getreg(':')"):find("FugitiveQfDiffTarget('repeat')", 1, true), "Auto-opened Ud must store a dynamic command in @:")
 	local dw1 = diff_wins()
 	assert(#dw1 == 2, "Expected 2 diff windows for item 1 via Ud")
 	input("Uq")
@@ -649,12 +759,49 @@ local ok, err = pcall(function()
 	assert(lua("return vim.fn.mode()") == "n", "Visual Us on non-file lines must exit Visual mode")
 	lua("vim.cmd('cclose')")
 
+	-- Location-list log entries keep their peer through filtering without becoming difftool entries.
+	local log_qf_before = lua("return vim.fn.getqflist({ id = 0, idx = 0, items = 1 })")
+	lua("vim.cmd('tabnew'); vim.cmd.edit(vim.fn.fnameescape(...))", work .. "/" .. special_rel)
+	input("Ul")
+	assert(lua("return vim.fn.getcmdline()") == "0Gllog -n 100", "Ul must default to file history in loclist")
+	input("<CR>")
+	lua("vim.cmd('Lfilter /edit special/'); vim.cmd('lfirst')")
+	local special_uri_rel = special_rel:gsub("%%", "%%25")
+	for _, history in ipairs({ "", "lolder", "lnewer" }) do
+		if history ~= "" then
+			lua("vim.cmd(...); vim.cmd('lfirst')", history)
+		end
+		input("Ud")
+		local loc_log_wins = diff_wins()
+		assert(#loc_log_wins == 2, "Ud must open a location-list log peer")
+		assert(loc_log_wins[1]:find(c4_sha .. "/" .. special_uri_rel, 1, true), "Loclist log must use the parent commit")
+		assert(loc_log_wins[2]:find(c5_sha .. "/" .. special_uri_rel, 1, true), "Loclist log must target the selected commit")
+		input("Uq")
+	end
+	assert(vim.deep_equal(lua("return vim.fn.getqflist({ id = 0, idx = 0, items = 1 })"), log_qf_before), "Loclist log must not change quickfix")
+	lua("vim.cmd('lopen')")
+	input("Us")
+	assert(lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. c4_sha .. ".." .. c5_sha, "Filtered loclist log must still allow commit selection")
+	input("<Esc>")
+	lua("vim.cmd('lclose'); vim.cmd.edit(vim.fn.fnameescape(...))", work .. "/" .. special_rel)
+	input("VUL")
+	assert(lua("return vim.fn.getloclist(0, { title = 0 }).title"):find("Gllog", 1, true), "Visual UL must open selection history in loclist")
+	assert(vim.deep_equal(lua("return vim.fn.getqflist({ id = 0, idx = 0, items = 1 })"), log_qf_before), "Visual UL must not change quickfix")
+	lua("vim.cmd('lclose')")
+	input("1Ul")
+	assert(lua("return vim.fn.getcmdline()") == "Gclog ", "1Ul must preserve the repository search entry point")
+	input("-S 'special v2'<CR>")
+	assert(lua("return vim.fn.getqflist({ title = 0, size = 0 }).size") > 0, "1Ul -S must produce quickfix results")
+	input("3Ul")
+	assert(lua("return vim.fn.getcmdline()") == "Gclog -n 3 ", "3Ul must limit repository history in quickfix")
+	input("<Esc>")
+	lua("vim.cmd('tabclose')")
+
 	-- 0Gclog peer persistence via cfugitive-log must survive :Cfilter and auto-open via Ud.
 	lua("vim.cmd.edit(vim.fn.fnameescape(...)); vim.cmd('0Gclog'); vim.cmd('Cfilter /edit special/'); vim.cmd('cfirst')", work .. "/" .. special_rel)
 	input("Ud")
 	local log_wins = diff_wins()
 	assert(#log_wins == 2, "Expected 2 diff windows after Ud on filtered 0Gclog, got " .. vim.inspect(log_wins))
-	local special_uri_rel = special_rel:gsub("%%", "%%25")
 	assert(log_wins[1]:find(c4_sha .. "/" .. special_uri_rel, 1, true), "0Gclog filtered peer must be parent commit c4: " .. log_wins[1])
 	assert(log_wins[2]:find(c5_sha .. "/" .. special_uri_rel, 1, true), "0Gclog filtered target must be commit c5: " .. log_wins[2])
 	input("Uq")
@@ -795,17 +942,29 @@ local ok, err = pcall(function()
 		end
 	]], conflict_repo)
 
-	-- Global Us / 1Us / 1US: plain Us prefills difftool; [count]Us prefills :G mergetool --name-status.
-	input("Us")
-	assert(lua("return vim.fn.getcmdline()") == "G! difftool --name-status ", "Global Us must prefill difftool cmdline")
-	input("<Esc>")
-	input("1US")
-	assert(lua("return vim.fn.getcmdline()") == "G mergetool --name-status ", "1US must prefill :G mergetool --name-status ")
+	for _, mapping in ipairs({ "1US", "2Us" }) do
+		input(mapping)
+		assert(lua("return vim.fn.getcmdline()") == "G! difftool --name-status ", mapping .. " must prefill quickfix difftool")
+		input("<Esc>")
+	end
+	input("UX")
+	assert(lua("return vim.fn.getcmdline()") == "G mergetool --name-status ", "UX must prefill mergetool")
 	input("<Esc>")
 
-	-- 1Us<CR> (:G mergetool --name-status) + :Cfilter -> Ud<CR> opens native 3-way diff, DiffFlag shows [TARGET|WORKTREE|MERGE], Ud refreshes, Uq closes.
-	input("1Us")
-	assert(lua("return vim.fn.getcmdline()") == "G mergetool --name-status ", "1Us must prefill :G mergetool --name-status ")
+	-- A competing two-way loclist peer must not steal the selected mergetool conflict.
+	local conflict_head = git({ "rev-parse", "HEAD" }, conflict_repo)
+	lua([[
+		local repo, head = ...
+		vim.fn.setloclist(0, {}, ' ', { items = {{
+			filename = repo .. '/both.txt', lnum = 1,
+			user_data = { fugitive_peer = 'fugitive://' .. repo .. '/.git//' .. head .. '/both.txt' },
+		}} })
+		assert(vim.fn.FugitiveQfDiffTarget() ~= '', 'Competing loclist must have a valid two-way peer')
+	]], conflict_repo, conflict_head)
+
+	-- Ux<CR> + :Cfilter -> Ud<CR> opens native 3-way diff, DiffFlag shows [TARGET|WORKTREE|MERGE], Ud refreshes, Uq closes.
+	input("Ux")
+	assert(lua("return vim.fn.getcmdline()") == "G mergetool --name-status ", "Ux must prefill mergetool")
 	input("<CR>")
 	local mt_items = lua("return vim.fn.getqflist({ items = 1 }).items")
 	assert(#mt_items == 2, "Expected 2 file-level conflict entries from G mergetool --name-status, got " .. #mt_items)

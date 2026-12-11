@@ -251,17 +251,17 @@ require("mini.files").setup({
 -- 3. `:Gvdiffsplit! {rev}` auto-appends current file path (e.g. `origin/master`, `origin/master...HEAD` for merge-base)
 -- 4. `:Git blame %` and `~` could use `CTRL-o``CTRL-i` jump back
 -- NOTE for review workflow
--- Core loop: `Us<CR>` -> (qf `cf`/`cF`) -> `:cfirst` or select an entry -> `Ud` -> `]c`/`[c` -> `Uq` -> `]q` -> `@:` / `Ud`
--- 1. single commit: in commit/blob `Us<CR>` (or `za` patch in commit buffer) -> core loop
--- 2. PR whole-diff (no checkout): `:G fetch` -> `Us origin/master...origin/feat<CR>` (3 dots = merge-base) -> core loop
+-- Quickfix review: `1Us<CR>` -> (qf `cf`/`cF`) -> `:cfirst` or select an entry -> `Ud` -> `]c`/`[c` -> `Uq` -> `]q` -> `@:` / `Ud`
+-- 1. single commit: in commit/blob `Us<CR>` (or `za` patch in commit buffer) -> quickfix review
+-- 2. PR whole-diff (no checkout): `:G fetch` -> `1Us origin/master...origin/feat<CR>` (3 dots = merge-base) -> quickfix review
 -- 3. PR per-commit / range (no checkout): `1Ul` + `origin/master..origin/feat<CR>` (2 dots) -> qf Normal/Visual `Us<CR>` -> `[f` in qf to return
 --    - Visual `Us` on related commits normalizes oldest..newest and includes changes introduced by the oldest selected commit (`base..newest`)
 --    - Visual `Us` on diverged commits compares endpoint snapshots in selection order (`first..last`)
---    - Location Lists (`:Gllog`) also support `Us` for commit selection, while Quickfix remains the single review data source
--- 4. PR re-review: `Us <last_sha>..origin/feat<CR>` (new commits) or `:G range-diff origin/master...<old> origin/master...origin/feat` (rebased)
--- 5. self-review: `Us<CR>` (unstaged), `Us --cached<CR>` (staged), `Us HEAD<CR>` (working vs HEAD)
--- 6. history / graph / conflict / stash: `Ul` (`:0Gclog`), Visual `Ul` (`:Gclog!`), `1Ul` + `-S`/`-G`, `Ug` (`--graph`), conflict `1Us<CR>` (`:G mergetool --name-status`) -> `Ud<CR>` (3-way), `czl` stash -> `Us`
--- `Ud`: with a valid Quickfix peer (including renames and `:Cfilter` entries), auto-opens `:Gvdiffsplit!` (recorded in `@:` for `@:`/`@@`);
+--    - Location Lists (`:Gllog`) also support `Us` for commit selection; this still outputs to quickfix.
+-- 4. PR re-review: `1Us <last_sha>..origin/feat<CR>` (new commits) or `:G range-diff origin/master...<old> origin/master...origin/feat` (rebased)
+-- 5. self-review: `Us<CR>` (unstaged), `Us --cached<CR>` (staged), `Us HEAD<CR>` (working vs HEAD) -> `:Lfilter`, `:lfirst`, `]l`.
+-- 6. history / graph / conflict / stash: `Ul` (`:0Gllog`), Visual `Ul` (`:Gllog!`), `1Ul` + `-S`/`-G`, `Ug` (`--graph`), conflict `Ux<CR>` (`:G mergetool --name-status`) -> `Ud<CR>` (3-way), `czl` stash -> `Us`
+-- `Ud`: with a valid list peer (including renames and `:Cfilter` / `:Lfilter` entries), opens `:Gvdiffsplit!` (repeat via `@:`/`@@`); asks when the two lists disagree.
 --       without a peer, opens `:Gvdiffsplit! ` cmdline (press `<CR>` for Fugitive's default); in diff mode, refreshes alignment; `[count]Ud` prefills `@~count`.
 vim.pack.add({
 	"https://github.com/tpope/vim-fugitive",
@@ -312,11 +312,12 @@ let g:fugitive_summary_format = '%as %<(10,trunc)%an %s%d'
 nnoremap <expr> Ud !v:count && &diff
       \ ? '<Cmd>diffupdate<Bar>echo "diff updated"<CR>'
       \ : v:count ? ':<C-U>Gvdiffsplit! @~' . v:count
-      \ : '<Cmd>call call({ok -> feedkeys(ok ? ":execute &diff ? ''diffupdate<Bar>echo \"diff updated\"'' : ''Gvdiffsplit! '' . FugitiveQfDiffTarget()\<lt>CR>" : ":Gvdiffsplit! ", ok ? "nti" : "ni")}, [exists("*FugitiveQfDiffTarget") && !empty(FugitiveQfDiffTarget())])<CR>'
+      \ : exists('*FugitiveQfDiffTarget') ? '<Cmd>call FugitiveQfDiffTarget("invoke")<CR>' : ':<C-U>Gvdiffsplit! '
 nnoremap <silent> Uq <cmd>call fugitive#DiffClose()<cr>
-nnoremap <expr> Us v:count ? ':<C-U>G mergetool --name-status ' : ':<C-U>G! difftool --name-status '
-nnoremap <expr> Ul v:count ? ':<C-U>Gclog ' . (v:count > 1 ? '-n ' . v:count . ' ' : '') : ':<C-U>0Gclog -n 100'
-xnoremap Ul :Gclog!<cr>
+nnoremap <expr> Us ':<C-U>' . (v:count ? '' : '0') . 'G! difftool --name-status '
+nnoremap Ux :<C-U>G mergetool --name-status<Space>
+nnoremap <expr> Ul v:count ? ':<C-U>Gclog ' . (v:count > 1 ? '-n ' . v:count . ' ' : '') : ':<C-U>0Gllog -n 100'
+xnoremap Ul :Gllog!<cr>
 nnoremap <expr> Ug ':<C-U>G log --graph --pretty="%h%d %s  %aN (%cr)" --date=relative -n ' . (v:count ? v:count : 200) . ' '
 nnoremap Um :<C-U>G log --pretty="%h%d %s  %aN (%cr)" --date=relative -L :<C-r><C-w>:<C-r>=fnameescape(empty(FugitivePath(@%, '', resolve(FugitiveGitDir()))) ? expand('%') : FugitivePath(@%, '', resolve(FugitiveGitDir())))<cr>
 nnoremap <expr> Ub v:count == 1
@@ -332,7 +333,7 @@ endfunction
 nnoremap <expr> Uc '@_:G commit '.(v:count ? '--no-verify' : '')..' --edit -m '.shellescape(<SID>CommitField('%s')).'<cr>'
 nnoremap Uf :<C-U>G commit --fixup=<C-R>=<SID>CommitField('%h')<CR>
 " Uppercase aliases guard stray Shift
-for s:k in split('d q s l g m b w e r c f')
+for s:k in split('d q s x l g m b w e r c f')
   execute 'nmap U' . toupper(s:k) . ' U' . s:k
 endfor
 for s:k in ['l', 'b']
