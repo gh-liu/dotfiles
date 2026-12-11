@@ -82,9 +82,9 @@ else
 endif
 if s:info.quickfix && !s:info.loclist
   wincmd J
-  if exists('+winpinned')
-    setlocal winpinned
-  endif
+endif
+if exists('+winpinned')
+  setlocal winpinned
 endif
 
 let s:filter = s:info.loclist ? 'Lfilter' : 'Cfilter'
