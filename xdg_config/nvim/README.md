@@ -60,7 +60,7 @@ Requires Nvim `v0.13.0`
 
 模糊筛选与交互选择（`<leader>sf` / `sg` / `sb` / `sh` / `sm` / `so` / `sr`、`grI`、`vim.ui.select`）直接使用 `mini.pick` / `mini.extra` 内置 picker。用 `↑` / `↓` 或 `<C-p>` / `<C-n>` 移动选中项，回车确认，`<M-a>` 全选匹配项后按 `<M-CR>` 送入 quickfix list。
 
-需要持久浏览、预览和逐条处理的结果集统一走 quickfix（`[q` / `]q`、`yuq`，在 qf 窗口内用 `[f` / `]f` 切换历史栈）：`\c` / `\C` 分别预填当前文件 `:grep … % | cw` 与全目录 `:grep … | cw`（命令行内可用 `<C-r><C-w>` 插入光标词）；`\d` / `\D` 分别将当前 buffer / 全工作区诊断送入 quickfix；`grs` / `1grs` 分别走原生 `document_symbol`（同时保留内置 `gO`）与 `workspace_symbol`。
+需要持久浏览、预览和逐条处理的主任务清单走 quickfix（`[q` / `]q`、`yuq`，在列表窗口内用 `[f` / `]f` 切换历史栈）：`\c` / `\C` 分别预填当前文件 `:grep … % | cw` 与全目录 `:grep … | cw`（命令行内可用 `<C-r><C-w>` 插入光标词）；`\d` / `\D` 分别将当前 buffer / 全工作区诊断送入 quickfix。LSP 旁查导航（`gd` / `gD` / `grr` / `gri` / `grt` / `grs`）单结果直接跳转且不写列表，多结果默认进当前窗口的 loclist（`[e` / `]e`），带 count（如 `1grr` / `1grs`）时送入 quickfix；内置 `gO` 保持原生行为（始终写 loclist）。
 
 Mini picker 入口的查询历史按 picker 保存到 `stdpath("state")/liu/picker-history/`。`<C-k>` 回翻，`<C-j>` 前翻并可恢复当前草稿；输入框里 `<C-a>` / `Home` 到开头，`<C-e>` / `End` 到末尾，`<C-b>/<C-f>` 左右移动。实时 grep 用 `<M-e>` 切换正则和纯文本模式。多个进程追加到同一份历史，下次打开 Neovim 时可读到合并结果。写盘失败会告警，当次查询仍可在当前进程召回。旧 Snacks 历史不导入、不删除。
 

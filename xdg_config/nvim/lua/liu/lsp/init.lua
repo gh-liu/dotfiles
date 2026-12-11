@@ -30,29 +30,85 @@ end, {
 -- }}}
 
 -- Navigation & handlers {{{
-local function on_list(items)
-	vim.fn.setqflist({}, " ", items)
-	if #items.items == 1 then
-		local win = api.nvim_get_current_win()
-		local from = { api.nvim_get_current_buf(), vim.fn.line("."), vim.fn.col("."), 0 }
-		local ok, tagname = pcall(vim.fn.expand, "<cword>")
-		vim.cmd("cfirst")
-		if ok and tagname ~= "" then
-			vim.fn.settagstack(win, { items = { { tagname = tagname, from = from } } }, "t")
-		end
-	elseif #items.items > 1 then
-		vim.cmd("botright copen")
+local function jump_to_item(item, target_win)
+	local win = (target_win and api.nvim_win_is_valid(target_win)) and target_win or api.nvim_get_current_win()
+	if win ~= api.nvim_get_current_win() then
+		api.nvim_set_current_win(win)
+	end
+	local from = { api.nvim_get_current_buf(), vim.fn.line("."), vim.fn.col("."), 0 }
+	local ok, tagname = pcall(vim.fn.expand, "<cword>")
+	vim.cmd("normal! m'")
+	local bufnr = item.bufnr
+	if (not bufnr or bufnr <= 0 or not api.nvim_buf_is_valid(bufnr)) and item.filename and item.filename ~= "" then
+		bufnr = vim.fn.bufadd(item.filename)
+	end
+	if not bufnr or bufnr <= 0 or not api.nvim_buf_is_valid(bufnr) then
+		return
+	end
+	vim.bo[bufnr].buflisted = true
+	if bufnr ~= api.nvim_get_current_buf() then
+		api.nvim_win_set_buf(win, bufnr)
+	end
+	local line_count = api.nvim_buf_line_count(api.nvim_get_current_buf())
+	local lnum = math.max(1, math.min(item.lnum or 1, line_count))
+	local col = math.max(0, (item.col or 1) - 1)
+	api.nvim_win_set_cursor(win, { lnum, col })
+	if ok and tagname ~= "" then
+		vim.fn.settagstack(win, { items = { { tagname = tagname, from = from } } }, "t")
 	end
 end
 
-local old_references, old_implementation = lsp.buf.references, lsp.buf.implementation
+local function make_on_list(use_qf, origin_win)
+	return function(items)
+		if not items or not items.items or #items.items == 0 then
+			return
+		end
+		if #items.items == 1 then
+			jump_to_item(items.items[1], origin_win)
+			return
+		end
+		if use_qf then
+			vim.fn.setqflist({}, " ", items)
+			vim.cmd("botright copen")
+		else
+			local win = (origin_win and api.nvim_win_is_valid(origin_win)) and origin_win or api.nvim_get_current_win()
+			vim.fn.setloclist(win, {}, " ", items)
+			if win == api.nvim_get_current_win() then
+				vim.cmd("botright lopen")
+			elseif api.nvim_win_get_tabpage(win) == api.nvim_get_current_tabpage() then
+				api.nvim_win_call(win, function()
+					vim.cmd("botright lopen")
+				end)
+			end
+		end
+	end
+end
+
+local function list_opts(opts, use_qf)
+	opts = opts or {}
+	if opts.on_list or opts.loclist ~= nil then
+		return opts
+	end
+	local qf = use_qf
+	if qf == nil then
+		qf = vim.v.count > 0
+	end
+	return vim.tbl_extend("keep", opts, { on_list = make_on_list(qf, api.nvim_get_current_win()) })
+end
+
+local old_references, old_implementation, old_type_definition =
+	lsp.buf.references, lsp.buf.implementation, lsp.buf.type_definition
 ---@diagnostic disable-next-line: duplicate-set-field
 lsp.buf.references = function(ctx, opts)
-	return old_references(ctx, vim.tbl_deep_extend("force", { on_list = on_list }, opts or {}))
+	return old_references(ctx, list_opts(opts))
 end
 ---@diagnostic disable-next-line: duplicate-set-field
 lsp.buf.implementation = function(opts)
-	return old_implementation(vim.tbl_deep_extend("force", { on_list = on_list }, opts or {}))
+	return old_implementation(list_opts(opts))
+end
+---@diagnostic disable-next-line: duplicate-set-field
+lsp.buf.type_definition = function(opts)
+	return old_type_definition(list_opts(opts))
 end
 
 -- Skip starting LSP inside fugitive virtual buffers.
@@ -144,19 +200,19 @@ api.nvim_create_autocmd("LspAttach", {
 			vim.keymap.set("n", lhs, fn, { buf = bufnr, desc = "LSP: " .. desc })
 		end
 		nmap("gD", function()
-			lsp.buf.declaration({ on_list = on_list })
-		end, "[G]oto [D]eclaration")
+			lsp.buf.declaration(list_opts())
+		end, "[G]oto [D]eclaration (count: quickfix)")
 		nmap("gd", function()
-			lsp.buf.definition({ on_list = on_list })
-		end, "[G]oto [D]efinition")
+			lsp.buf.definition(list_opts())
+		end, "[G]oto [D]efinition (count: quickfix)")
 		nmap("grf", lsp.buf.format, "Format buffer")
 		nmap("grs", function()
 			if vim.v.count > 0 then
-				lsp.buf.workspace_symbol(nil, { on_list = on_list })
+				lsp.buf.workspace_symbol(nil, list_opts(nil, true))
 			else
-				lsp.buf.document_symbol({ on_list = on_list })
+				lsp.buf.document_symbol(list_opts(nil, false))
 			end
-		end, "Document symbols (count: workspace)")
+		end, "Document symbols (count: workspace quickfix)")
 		nmap("yoI", function()
 			lsp.inlay_hint.enable(not lsp.inlay_hint.is_enabled(buf_filter), buf_filter)
 		end, "Toggle inlay hints")

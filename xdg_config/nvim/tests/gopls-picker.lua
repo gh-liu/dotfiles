@@ -102,26 +102,28 @@ local function check_symbols_qf(next_step)
 		end
 		return indexed
 	end, function()
-		-- `grs` (no count) opens current-buffer document symbols in quickfix.
+		-- `grs` (no count) opens current-buffer document symbols in loclist without touching quickfix.
 		vim.api.nvim_win_set_cursor(win, { 1, 0 })
-		vim.fn.setqflist({}, "r")
+		vim.fn.setqflist({}, " ", { title = "review", items = { { filename = vim.api.nvim_buf_get_name(buf), lnum = 1, text = "keep" } } })
+		local review_qf = vim.fn.getqflist({ id = 0, idx = 0 })
 		vim.api.nvim_input("grs")
 		await(function()
-			local qf = vim.fn.getqflist()
+			local loc = vim.fn.getloclist(win)
 			return vim.bo.buftype == "quickfix"
-				and (vim.fn.getwininfo(vim.api.nvim_get_current_win())[1] or {}).loclist == 0
-				and #qf >= 3
+				and (vim.fn.getwininfo(vim.api.nvim_get_current_win())[1] or {}).loclist == 1
+				and #loc >= 3
 		end, function()
-			vim.cmd.cclose()
+			assert(vim.deep_equal(vim.fn.getqflist({ id = 0, idx = 0 }), review_qf), "grs must not clobber quickfix")
+			vim.cmd.lclose()
 			assert(vim.api.nvim_get_current_win() == win)
-			-- `1grs` single match (`StandaloneSymbol` on line 9) jumps directly via on_list without opening qf.
+			-- `1grs` single match (`StandaloneSymbol` on line 9) jumps directly without opening or modifying qf.
 			vim.api.nvim_win_set_cursor(win, { 1, 0 })
-			vim.fn.setqflist({}, "r")
 			vim.api.nvim_input("1grsStandaloneSymbol<CR>")
 			await(function()
 				return vim.api.nvim_get_current_buf() == buf and vim.fn.line(".") == 9
 			end, function()
 				assert(vim.bo.buftype ~= "quickfix", "Single workspace symbol should jump directly without opening qf")
+				assert(vim.deep_equal(vim.fn.getqflist({ id = 0, idx = 0 }), review_qf), "Single 1grs match must not clobber quickfix")
 				-- `1grs` multiple matches (`Greeter`) open botright quickfix.
 				vim.api.nvim_win_set_cursor(win, { 1, 0 })
 				vim.fn.setqflist({}, "r")
