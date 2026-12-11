@@ -39,7 +39,7 @@ vim.api.nvim_create_autocmd("FileType", {
 -- }}}
 
 -- Folding {{{
-vim.o.foldcolumn = "auto:1"
+-- vim.o.foldcolumn = "auto:1"
 vim.o.foldlevelstart = 99
 vim.o.foldenable = false
 vim.o.foldtext = ""
