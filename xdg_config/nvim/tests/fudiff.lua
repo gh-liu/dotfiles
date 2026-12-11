@@ -168,9 +168,15 @@ local ok, err = pcall(function()
 	assert(lua("return vim.fn.maparg('<Plug>(fudiff-qf-difftool)', 'x')") ~= "", "<Plug>(fudiff-qf-difftool) Visual must exist")
 	assert(lua("return vim.fn.maparg('<Plug>(fudiff-commit-difftool)', 'n')") ~= "", "<Plug>(fudiff-commit-difftool) must exist")
 
-	-- 2. Rename + special chars (spaces, |, <) survive :Cfilter and auto-open via Ud without echomsg spam.
+	-- 2. Us opens the review list without jumping; filtered renames still auto-open via Ud.
+	lua("vim.cmd.edit(vim.fn.fnameescape(...)); vim.api.nvim_win_set_cursor(0, { 2, 2 })", work .. "/" .. new_rel)
+	local start_view = lua("return { vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(0) }")
 	lua("vim.cmd('messages clear')")
-	lua("vim.cmd('G difftool --name-status ' .. ...)", root_sha .. ".." .. c2_sha)
+	input("Us" .. root_sha .. ".." .. c2_sha .. "<CR>")
+	local review = lua("return vim.fn.getqflist({ size = 0, winid = 0 })")
+	assert(review.size > 0 and review.winid > 0, "Us must populate and open quickfix")
+	local review_view = lua("return { vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(0) }")
+	assert(vim.deep_equal(review_view, start_view), "Us must not jump to the first quickfix entry")
 	lua("vim.cmd('Cfilter /new/')")
 	lua("vim.cmd('cfirst')")
 	input("Ud")
@@ -278,7 +284,7 @@ local ok, err = pcall(function()
 	lua("vim.api.nvim_win_set_cursor(0, { 1, 0 })")
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. empty_tree .. ".." .. root_sha,
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. empty_tree .. ".." .. root_sha,
 		"qf Normal Us on root commit must diff from empty tree"
 	)
 	input("<Esc>")
@@ -286,7 +292,7 @@ local ok, err = pcall(function()
 	lua("vim.api.nvim_win_set_cursor(0, { 2, 0 })")
 	input("VjUs")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. root_sha .. ".." .. c3_sha,
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. root_sha .. ".." .. c3_sha,
 		"qf Visual Us forward must include oldest selected commit"
 	)
 	input("<Esc>")
@@ -294,7 +300,7 @@ local ok, err = pcall(function()
 	lua("vim.api.nvim_win_set_cursor(0, { 3, 0 })")
 	input("VkUs")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. root_sha .. ".." .. c3_sha,
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. root_sha .. ".." .. c3_sha,
 		"qf Visual Us reverse must normalize oldest..newest and include oldest"
 	)
 	input("<Esc>")
@@ -313,7 +319,7 @@ local ok, err = pcall(function()
 	]], work, c3_sha, side_sha)
 	input("VjUs")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. c3_sha .. ".." .. side_sha,
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. c3_sha .. ".." .. side_sha,
 		"Diverged Visual Us must preserve selection order"
 	)
 	input("<Esc>")
@@ -323,7 +329,7 @@ local ok, err = pcall(function()
 	lua("vim.cmd('Gedit ' .. ...)", root_sha)
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. empty_tree .. ".." .. root_sha,
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. empty_tree .. ".." .. root_sha,
 		"FugitiveCommit Us on root commit must use empty tree base"
 	)
 	input("<Esc>")
@@ -331,7 +337,7 @@ local ok, err = pcall(function()
 	lua("vim.cmd('Gedit ' .. ...)", root_sha .. ":" .. vim.fn.fnameescape(old_rel))
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. empty_tree .. ".." .. root_sha,
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. empty_tree .. ".." .. root_sha,
 		"FugitiveBlob Us on root commit must use empty tree base"
 	)
 	input("<Esc>")
@@ -495,7 +501,7 @@ local ok, err = pcall(function()
 	lua("vim.cmd('Gedit ' .. ...)", merge_sha)
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. c5_sha .. ".." .. merge_sha,
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. c5_sha .. ".." .. merge_sha,
 		"Merge commit Us must diff against first parent"
 	)
 	input("<Esc>")
@@ -505,14 +511,14 @@ local ok, err = pcall(function()
 	lua("vim.api.nvim_win_set_cursor(0, { 1, 0 })")
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. c3_sha .. ".." .. c4_sha,
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. c3_sha .. ".." .. c4_sha,
 		"Location list Normal Us must resolve commit range"
 	)
 	input("<Esc>")
 	lua("vim.api.nvim_win_set_cursor(0, { 1, 0 })")
 	input("VjUs")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. c3_sha .. ".." .. c5_sha,
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. c3_sha .. ".." .. c5_sha,
 		"Location list Visual Us must include oldest selected commit"
 	)
 	input("<Esc>")
@@ -531,11 +537,11 @@ local ok, err = pcall(function()
 	lua("vim.api.nvim_win_set_cursor(0, { 2, 0 })")
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. merge_sha .. ".." .. wt_sha,
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. merge_sha .. ".." .. wt_sha,
 		"Linked worktree qf Normal Us must succeed when cwd is main repo"
 	)
 	input("<CR>")
-	vim.wait(60)
+	lua("vim.cmd('cfirst')")
 	input("Ud")
 	local wt_wins = diff_wins()
 	assert(#wt_wins == 2, "Linked worktree Ud must open 2 diff windows")
@@ -619,7 +625,7 @@ local ok, err = pcall(function()
 	lua("vim.cmd('Gedit ' .. ...)", c5_sha)
 	input("US")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. c4_sha .. ".." .. c5_sha,
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. c4_sha .. ".." .. c5_sha,
 		"FugitiveCommit US must prefill parent..commit difftool"
 	)
 	input("<Esc>")
@@ -633,7 +639,7 @@ local ok, err = pcall(function()
 	]])
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status ",
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status ",
 		"Normal Us on bufnr==0 line must fall back to empty difftool cmdline instead of alternate buffer"
 	)
 	input("<Esc>")
@@ -791,7 +797,7 @@ local ok, err = pcall(function()
 
 	-- Global Us / 1Us / 1US: plain Us prefills difftool; [count]Us prefills :G mergetool --name-status.
 	input("Us")
-	assert(lua("return vim.fn.getcmdline()") == "G difftool --name-status ", "Global Us must prefill difftool cmdline")
+	assert(lua("return vim.fn.getcmdline()") == "G! difftool --name-status ", "Global Us must prefill difftool cmdline")
 	input("<Esc>")
 	input("1US")
 	assert(lua("return vim.fn.getcmdline()") == "G mergetool --name-status ", "1US must prefill :G mergetool --name-status ")
@@ -1097,7 +1103,7 @@ local ok, err = pcall(function()
 	-- while :0Gclog (which also persists fugitive_peer) still prefills commit ranges.
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status ",
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status ",
 		"Filtered difftool qf Normal Us must prefill blank difftool cmdline, got: " .. lua("return vim.fn.getcmdline()")
 	)
 	input("<Esc>")
@@ -1118,7 +1124,7 @@ local ok, err = pcall(function()
 	]], work, c4_sha, c5_sha)
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status ",
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status ",
 		"Difftool qf Normal Us must prefill blank difftool cmdline, got: " .. lua("return vim.fn.getcmdline()")
 	)
 	input("<Esc>")
@@ -1140,7 +1146,7 @@ local ok, err = pcall(function()
 	]], work .. "/" .. special_rel)
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. c4_sha .. ".." .. c5_sha,
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. c4_sha .. ".." .. c5_sha,
 		"0Gclog qf Normal Us must still prefill commit range, got: " .. lua("return vim.fn.getcmdline()")
 	)
 	input("<Esc>")

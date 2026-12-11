@@ -251,7 +251,7 @@ require("mini.files").setup({
 -- 3. `:Gvdiffsplit! {rev}` auto-appends current file path (e.g. `origin/master`, `origin/master...HEAD` for merge-base)
 -- 4. `:Git blame %` and `~` could use `CTRL-o``CTRL-i` jump back
 -- NOTE for review workflow
--- Core loop: `Us<CR>` -> (qf `cf`/`cF`) -> `Ud` -> `]c`/`[c` -> `Uq` -> `]q` -> `@:` / `Ud`
+-- Core loop: `Us<CR>` -> (qf `cf`/`cF`) -> `:cfirst` or select an entry -> `Ud` -> `]c`/`[c` -> `Uq` -> `]q` -> `@:` / `Ud`
 -- 1. single commit: in commit/blob `Us<CR>` (or `za` patch in commit buffer) -> core loop
 -- 2. PR whole-diff (no checkout): `:G fetch` -> `Us origin/master...origin/feat<CR>` (3 dots = merge-base) -> core loop
 -- 3. PR per-commit / range (no checkout): `1Ul` + `origin/master..origin/feat<CR>` (2 dots) -> qf Normal/Visual `Us<CR>` -> `[f` in qf to return
@@ -314,7 +314,7 @@ nnoremap <expr> Ud !v:count && &diff
       \ : v:count ? ':<C-U>Gvdiffsplit! @~' . v:count
       \ : '<Cmd>call call({ok -> feedkeys(ok ? ":execute &diff ? ''diffupdate<Bar>echo \"diff updated\"'' : ''Gvdiffsplit! '' . FugitiveQfDiffTarget()\<lt>CR>" : ":Gvdiffsplit! ", ok ? "nti" : "ni")}, [exists("*FugitiveQfDiffTarget") && !empty(FugitiveQfDiffTarget())])<CR>'
 nnoremap <silent> Uq <cmd>call fugitive#DiffClose()<cr>
-nnoremap <expr> Us v:count ? ':<C-U>G mergetool --name-status ' : ':<C-U>G difftool --name-status '
+nnoremap <expr> Us v:count ? ':<C-U>G mergetool --name-status ' : ':<C-U>G! difftool --name-status '
 nnoremap <expr> Ul v:count ? ':<C-U>Gclog ' . (v:count > 1 ? '-n ' . v:count . ' ' : '') : ':<C-U>0Gclog -n 100'
 xnoremap Ul :Gclog!<cr>
 nnoremap <expr> Ug ':<C-U>G log --graph --pretty="%h%d %s  %aN (%cr)" --date=relative -n ' . (v:count ? v:count : 200) . ' '

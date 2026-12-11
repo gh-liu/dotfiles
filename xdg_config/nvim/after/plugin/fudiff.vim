@@ -197,7 +197,7 @@ function! s:RangeError(message, visual) abort
 endfunction
 
 function! s:CommitDifftoolCmd() abort
-  let cmd = ":\<C-U>G difftool --name-status "
+  let cmd = ":\<C-U>G! difftool --name-status "
   let [object, dir] = fugitive#Parse(@%)
   let commit = matchstr(object, s:sha_pat . '\ze\%(:\|$\)')
   if empty(commit) || empty(dir)
@@ -208,7 +208,7 @@ function! s:CommitDifftoolCmd() abort
 endfunction
 
 function! s:QfDifftoolCmd(visual) abort
-  let cmd = ":\<C-U>G difftool --name-status "
+  let cmd = ":\<C-U>G! difftool --name-status "
   let is_loc = getwininfo(win_getid())[0].loclist
   let list = is_loc ? getloclist(0, {'title': 1, 'items': 1}) : getqflist({'title': 1, 'items': 1})
   if s:IsDifftoolTitle(get(list, 'title', ''))

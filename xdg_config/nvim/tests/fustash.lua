@@ -170,7 +170,7 @@ local ok, err = pcall(function()
 	-- Integration with fudiff.vim: Normal Us in Quickfix diffs stash parent..stash.
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G difftool --name-status " .. head_sha .. ".." .. stash_top_sha,
+		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. head_sha .. ".." .. stash_top_sha,
 		"Us on stash qf entry must diff from stash parent"
 	)
 	input("<Esc>")
