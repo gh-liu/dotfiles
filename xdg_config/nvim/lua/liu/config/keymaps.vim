@@ -146,8 +146,8 @@ nnoremap / ms/
 nnoremap <silent> *  ms:<c-u>let @/='\V\<'.escape(expand('<cword>'), '/\').'\>'<bar>call histadd('/',@/)<bar>set hlsearch<cr>
 nnoremap <silent> g* ms:<c-u>let @/='\V'.escape(expand('<cword>'), '/\')<bar>call histadd('/',@/)<bar>set hlsearch<cr>
 
-" search current buffer (loclist) or cwd (quickfix)
-nnoremap \c ms:<c-u>lgrep  % <bar> lw<s-left><s-left><s-left><s-left>
+" search current buffer or cwd (quickfix)
+nnoremap \c ms:<c-u>grep  % <bar> cw<s-left><s-left><s-left><s-left>
 nnoremap \C ms:<c-u>grep  <bar> cw<left><left><left><left><left>
 
 " Hit alt-space to match multiline whitespace (avoid breaking cmdline abbr on <Space>).

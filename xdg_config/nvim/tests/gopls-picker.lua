@@ -102,17 +102,17 @@ local function check_symbols_qf(next_step)
 		end
 		return indexed
 	end, function()
-		-- `grs` (no count) opens current-buffer document symbols in loclist.
+		-- `grs` (no count) opens current-buffer document symbols in quickfix.
 		vim.api.nvim_win_set_cursor(win, { 1, 0 })
-		vim.fn.setloclist(win, {}, "r")
+		vim.fn.setqflist({}, "r")
 		vim.api.nvim_input("grs")
 		await(function()
-			local loc = vim.fn.getloclist(win)
+			local qf = vim.fn.getqflist()
 			return vim.bo.buftype == "quickfix"
-				and (vim.fn.getwininfo(vim.api.nvim_get_current_win())[1] or {}).loclist == 1
-				and #loc >= 3
+				and (vim.fn.getwininfo(vim.api.nvim_get_current_win())[1] or {}).loclist == 0
+				and #qf >= 3
 		end, function()
-			vim.cmd.lclose()
+			vim.cmd.cclose()
 			assert(vim.api.nvim_get_current_win() == win)
 			-- `1grs` single match (`StandaloneSymbol` on line 9) jumps directly via on_list without opening qf.
 			vim.api.nvim_win_set_cursor(win, { 1, 0 })
@@ -134,7 +134,7 @@ local function check_symbols_qf(next_step)
 					next_step()
 				end, "multi workspace symbol opens quickfix")
 			end, "single workspace symbol jumps")
-		end, "document symbols loclist opens")
+		end, "document symbols quickfix opens")
 	end, "gopls indexes workspace")
 end
 

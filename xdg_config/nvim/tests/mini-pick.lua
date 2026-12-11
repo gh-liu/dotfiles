@@ -237,6 +237,15 @@ local function run()
 	end
 
 	vim.cmd.edit(source)
+	vim.api.nvim_feedkeys(vim.keycode("\\c-wF -- <C-r><C-w><CR>"), "mx", false)
+	assert(
+		vim.bo.buftype == "quickfix" and (vim.fn.getwininfo(vim.api.nvim_get_current_win())[1] or {}).loclist == 0,
+		"\\c should open quickfix window via | cw"
+	)
+	local buf_qf = vim.fn.getqflist()
+	assert(#buf_qf == 1 and vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf_qf[1].bufnr), ":p") == source)
+	vim.cmd.cclose()
+
 	vim.api.nvim_feedkeys(vim.keycode("\\C-wF -- <C-r><C-w><CR>"), "mx", false)
 	assert(vim.bo.buftype == "quickfix", "\\C should open quickfix window via | cw")
 	local qf_info = vim.fn.getqflist({ title = 1, items = 1 })
@@ -389,11 +398,12 @@ local function run()
 	end
 	vim.api.nvim_feedkeys("\\d", "mx", false)
 	assert(#diag_notes == 0, "Non-empty \\d must not notify 'No diagnostics'")
-	assert(vim.bo.buftype == "quickfix" and (vim.fn.getwininfo(vim.api.nvim_get_current_win())[1] or {}).loclist == 1)
-	local loc = vim.fn.getloclist(0)
-	assert(#loc == 1 and loc[1].text:find("target diagnostic", 1, true))
-	vim.cmd.lfirst()
-	vim.cmd.lclose()
+	assert(vim.bo.buftype == "quickfix" and (vim.fn.getwininfo(vim.api.nvim_get_current_win())[1] or {}).loclist == 0)
+	local buf_diag = vim.fn.getqflist({ title = 1, items = 1 })
+	assert(buf_diag.title == "Buffer Diagnostics")
+	assert(#buf_diag.items == 1 and buf_diag.items[1].text:find("target diagnostic", 1, true))
+	vim.cmd.cfirst()
+	vim.cmd.cclose()
 	assert_target(2)
 
 	vim.api.nvim_feedkeys("\\D", "mx", false)
@@ -412,11 +422,13 @@ local function run()
 	vim.cmd.cclose()
 	assert(vim.fn.expand("%:p") == source and vim.fn.line(".") == 1)
 
-	-- Empty diagnostics notifies cleanly.
+	-- Empty diagnostics notifies cleanly without overwriting the active quickfix list.
+	local prev_qf = vim.fn.getqflist({ id = 0, size = 0 })
 	vim.diagnostic.reset(ns)
 	vim.api.nvim_feedkeys("\\d", "mx", false)
 	vim.notify = saved_notify
 	assert(#diag_notes == 1 and diag_notes[1].msg == "No diagnostics")
+	assert(vim.fn.getqflist({ id = 0 }).id == prev_qf.id and vim.fn.getqflist({ size = 0 }).size == prev_qf.size)
 
 	local item = {}
 	for _, key in ipairs({ "<CR>", "<Esc>" }) do
