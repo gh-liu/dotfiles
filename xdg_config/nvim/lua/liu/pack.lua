@@ -378,6 +378,7 @@ api.nvim_create_autocmd({ "LspAttach", "LspDetach" }, {
 vim.cmd([[
 augroup liu_flagship
   autocmd!
+  autocmd User Flags call Hoist("global", {"hl": "Title"}, {-> getwininfo()->filter({_, win -> win.tabnr == tabpagenr() && win.quickfix})->map({_, win -> win.loclist})->sort()->uniq()->map({_, kind -> ['QF', 'LL'][kind]})->join()})
   autocmd User Flags call Hoist("buffer", 9, "%{empty(&buftype) ? flagship#surround(get(b:, 'flagship_diag', '')) : ''}")
   autocmd User Flags call Hoist("buffer", 100, "%{empty(&buftype) ? flagship#surround(get(b:, 'flagship_lsp', '')) : ''}")
   autocmd User Flags call Hoist("buffer", 999, "%{&busy > 0 ? '...' : ''}", {"hl": "StatusLineBusy"})
