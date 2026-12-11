@@ -75,6 +75,11 @@ let s:stack_label = expand('<SID>') . 'StackLabel'
 let &l:statusline = '%{%' . s:stack_label . '(0)%} %{get(w:, "quickfix_title", "")} %= %{%' . s:stack_label . '(1)%}'
 
 let s:info = getwininfo(win_getid())[0]
+if s:info.loclist
+  setlocal winhighlight+=QuickFixLine:LocListLine
+else
+  setlocal winhighlight-=QuickFixLine:LocListLine
+endif
 if s:info.quickfix && !s:info.loclist
   wincmd J
   if exists('+winpinned')

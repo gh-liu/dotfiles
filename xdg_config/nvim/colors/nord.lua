@@ -128,7 +128,8 @@ local highlights = {
 
 	-- Misc
 	Question = { fg = c.green, bold = true },
-	QuickFixLine = { bg = c.brightgray, bold = true },
+	QuickFixLine = { bg = "#594768", bold = true },
+	LocListLine = { bg = "#394558", bold = true },
 	QuickFixLineNr = { fg = c.darkwhite },
 	qfLineNr = { link = "QuickFixLineNr" },
 	Title = { fg = c.magenta, bold = true },
