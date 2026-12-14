@@ -1,7 +1,12 @@
--- Ack-style quickfix/loclist navigation mappings (disable via vim.g.qf_mapping_ack_style = 0):
+-- Ack-style quickfix/loclist navigation mappings (disable via vim.g.qf_mapping_ack_style = 0 or false):
 --   o / O                open entry (keep list open / close list)
 --   g<C-s> / g<C-v>      open entry in horizontal / vertical split
 --   g<C-t> / gK          open entry in new tab / preview window
+if vim.g.loaded_qf_ack ~= nil then
+	return
+end
+vim.g.loaded_qf_ack = true
+
 local api = vim.api
 
 local function place_cursor(win, item, lnum)
@@ -116,13 +121,15 @@ api.nvim_create_autocmd("FileType", {
 	group = api.nvim_create_augroup("liu/qf_ack", { clear = true }),
 	pattern = "qf",
 	callback = function(ev)
-		if vim.g.qf_mapping_ack_style == 0 then
+		if vim.g.qf_mapping_ack_style == 0 or vim.g.qf_mapping_ack_style == false then
 			return
 		end
+		local undo = {}
 		for _, m in ipairs(target_maps) do
 			vim.keymap.set("n", m[1], function()
 				open_in_target(m[2], m[3])
 			end, { buf = ev.buf, desc = m[4] })
+			undo[#undo + 1] = "execute 'silent! nunmap <buffer> " .. m[1] .. "'"
 		end
 		vim.keymap.set("n", "g<c-t>", function()
 			local qf_win = api.nvim_get_current_win()
@@ -131,5 +138,10 @@ api.nvim_create_autocmd("FileType", {
 				sync_idx(qf_win, entry)
 			end
 		end, { buf = ev.buf, desc = "open entry in a new tab" })
+		undo[#undo + 1] = "execute 'silent! nunmap <buffer> g<c-t>'"
+		local undo_cmd = table.concat(undo, " | ")
+		vim.b[ev.buf].undo_ftplugin = vim.b[ev.buf].undo_ftplugin
+				and (vim.b[ev.buf].undo_ftplugin .. " | " .. undo_cmd)
+			or undo_cmd
 	end,
 })

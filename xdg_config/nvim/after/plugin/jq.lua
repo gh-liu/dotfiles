@@ -1,4 +1,9 @@
 -- JSON buffer transformations via jq: :FromJsonText, :ToJsonText, and :FormatJsonText[!] [filter].
+if vim.g.loaded_jq ~= nil then
+	return
+end
+vim.g.loaded_jq = true
+
 ---@param args string[]
 local function run_jq(args)
 	if vim.fn.executable("jq") == 0 then
@@ -19,17 +24,17 @@ local function run_jq(args)
 	end
 	local out = (res.stdout or ""):gsub("\n$", "")
 	local lines = out == "" and {} or vim.split(out, "\n", { plain = true })
-	vim.bo[buf].filetype = "json"
 	vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+	vim.bo[buf].filetype = "json"
 end
 
 vim.api.nvim_create_user_command("FromJsonText", function()
 	run_jq({ "-c", "fromjson" })
-end, { nargs = 0 })
+end, { nargs = 0, desc = "Decode JSON string in buffer via jq" })
 
 vim.api.nvim_create_user_command("ToJsonText", function()
 	run_jq({ "-c", "tojson" })
-end, { nargs = 0 })
+end, { nargs = 0, desc = "Encode buffer JSON as JSON string via jq" })
 
 vim.api.nvim_create_user_command("FormatJsonText", function(opts)
 	local args = {}
@@ -39,4 +44,4 @@ vim.api.nvim_create_user_command("FormatJsonText", function(opts)
 	args[#args + 1] = "--"
 	args[#args + 1] = opts.args ~= "" and opts.args or "."
 	run_jq(args)
-end, { bang = true, nargs = "*" })
+end, { bang = true, nargs = "*", desc = "Format or filter JSON in buffer via jq" })

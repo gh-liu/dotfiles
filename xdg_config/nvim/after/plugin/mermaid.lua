@@ -7,6 +7,11 @@
 --   (rendered on demand via mermaid.ink).
 -- - Supports backtick and tilde fences, ignores nested examples, skips blockquote (`>`) fences.
 -- - Regression test: tests/mermaid.lua
+if vim.g.loaded_mermaid ~= nil then
+	return
+end
+vim.g.loaded_mermaid = true
+
 local api = vim.api
 local namespace = api.nvim_create_namespace("liu/mermaid")
 
@@ -176,7 +181,6 @@ local function show_preview(png_bytes)
 	local buf = api.nvim_create_buf(false, true)
 	vim.bo[buf].bufhidden = "wipe"
 	vim.bo[buf].modifiable = false
-	vim.bo[buf].filetype = "mermaid-preview"
 
 	local win_opts = {
 		relative = "editor",
@@ -222,6 +226,7 @@ local function show_preview(png_bytes)
 	for _, lhs in ipairs({ "q", "<Esc>" }) do
 		vim.keymap.set("n", lhs, close_preview, { buf = buf, nowait = true, silent = true })
 	end
+	vim.bo[buf].filetype = "mermaid-preview"
 
 	api.nvim_clear_autocmds({ group = preview_group })
 	api.nvim_create_autocmd({ "WinClosed", "BufLeave", "VimResized" }, {

@@ -1,4 +1,9 @@
 -- Auto-marks external stdlib (Rust/Zig/Go) and Python .venv library files as readonly and nomodifiable.
+if vim.g.loaded_lib_readonly ~= nil then
+	return
+end
+vim.g.loaded_lib_readonly = true
+
 local api = vim.api
 local g = api.nvim_create_augroup("liu/lib_readonly", { clear = true })
 

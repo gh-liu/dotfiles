@@ -5,7 +5,12 @@
 -- - Multi-tab close merges per-session deltas (last-close-wins on same key, no cross-process lock).
 --   Unsaved if Neovim exits before closing explorer; corrupt JSON warns and disables save for the session.
 -- - Regression test: tests/mini-files-bookmarks.lua
-local augroup = vim.api.nvim_create_augroup("liu.mini.files.bookmarks", { clear = true })
+if vim.g.loaded_mini_files_bookmarks ~= nil then
+	return
+end
+vim.g.loaded_mini_files_bookmarks = true
+
+local augroup = vim.api.nvim_create_augroup("liu/mini_files_bookmarks", { clear = true })
 
 local bookmark_sessions = {}
 local bookmark_projects = {}

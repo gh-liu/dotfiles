@@ -1,26 +1,32 @@
 -- Terminal UX: `\ / `- split openers, terminal nav/quit maps, auto-hide statusline,
 -- OSC 7 buffer-local :bcd, and OSC 133 shell prompt gutter signs.
+if vim.g.loaded_term ~= nil then
+	return
+end
+vim.g.loaded_term = true
 
 -- Section: Open terminals and navigate in terminal mode
 
-vim.cmd([[
-nnoremap `\ <cmd> vsplit <bar> term <cr>
-nnoremap `- <cmd> bo split  <bar> term <cr>
+vim.keymap.set("n", "`\\", "<cmd>vsplit | term<cr>", { desc = "Open terminal in vertical split" })
+vim.keymap.set("n", "`-", "<cmd>bo split | term<cr>", { desc = "Open terminal in bottom split" })
 
-tnoremap jk <C-\><C-n>
-tnoremap <esc> <C-\><C-n>
-tnoremap <C-p> <Up>
-tnoremap <C-n> <Down>
-tnoremap <C-f> <Right>
-tnoremap <C-b> <Left>
-tnoremap <C-a> <Home>
-tnoremap <C-e> <End>
-tnoremap <C-q> <C-\><C-n><cmd>quit<cr>
-]])
+for _, map in ipairs({
+	{ "jk", [[<C-\><C-n>]], "Exit terminal mode" },
+	{ "<Esc>", [[<C-\><C-n>]], "Exit terminal mode" },
+	{ "<C-p>", "<Up>", "Terminal previous history" },
+	{ "<C-n>", "<Down>", "Terminal next history" },
+	{ "<C-f>", "<Right>", "Terminal cursor right" },
+	{ "<C-b>", "<Left>", "Terminal cursor left" },
+	{ "<C-a>", "<Home>", "Terminal line start" },
+	{ "<C-e>", "<End>", "Terminal line end" },
+	{ "<C-q>", [[<C-\><C-n><cmd>quit<cr>]], "Quit terminal window" },
+}) do
+	vim.keymap.set("t", map[1], map[2], { desc = map[3] })
+end
 
 local api = vim.api
-local aug_term = api.nvim_create_augroup("liu.term", { clear = true })
-local ns_term_prompt = api.nvim_create_namespace("liu.term.prompt")
+local aug_term = api.nvim_create_augroup("liu/term", { clear = true })
+local ns_term_prompt = api.nvim_create_namespace("liu/term/prompt")
 local laststatus_save
 
 -- Section: Manage terminal window presentation
@@ -64,6 +70,9 @@ api.nvim_create_autocmd("TermRequest", {
 	group = aug_term,
 	desc = "Handle OSC 7 cwd and OSC 133 shell prompt marks",
 	callback = function(ev)
+		if not api.nvim_buf_is_valid(ev.buf) then
+			return
+		end
 		local seq = ev.data.sequence
 		local path = seq:match("^\027%]7;file://[^/]*(/.*)$")
 		if path then
@@ -72,11 +81,9 @@ api.nvim_create_autocmd("TermRequest", {
 				vim.notify("invalid dir: " .. dir, vim.log.levels.WARN)
 				return
 			end
-			if api.nvim_buf_is_valid(ev.buf) then
-				api.nvim_buf_call(ev.buf, function()
-					vim.cmd.bcd(dir)
-				end)
-			end
+			api.nvim_buf_call(ev.buf, function()
+				vim.cmd.bcd(dir)
+			end)
 			return
 		end
 

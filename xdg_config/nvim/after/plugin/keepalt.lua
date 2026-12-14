@@ -7,6 +7,10 @@
 -- before BufLeave runs, so BufLeave can no longer observe the previous value.
 -- Only named, listed buffers are restored; :balt would otherwise relist a deleted
 -- buffer. Alternate changes made by :balt without an observed event cannot be tracked.
+if vim.g.loaded_keepalt ~= nil then
+	return
+end
+vim.g.loaded_keepalt = true
 
 local api = vim.api
 local group = api.nvim_create_augroup("liu/keepalt", { clear = true })

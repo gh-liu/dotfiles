@@ -1,6 +1,11 @@
 -- CmdAtom-driven enhancements (see |CmdAtom| and |repeat.txt|):
 --   1. Operator-pending "." repeats the last recorded motion (d., y., c.).
 --   2. Briefly highlights lines/chars changed by undo/redo (u, U, <C-r>, g-/g+, :undo/:redo).
+if vim.g.loaded_cmdatom ~= nil or vim.fn.exists("##CmdAtom") == 0 then
+	return
+end
+vim.g.loaded_cmdatom = true
+
 local api = vim.api
 local aug = api.nvim_create_augroup("liu/cmdatom", { clear = true })
 

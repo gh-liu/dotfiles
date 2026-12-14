@@ -4,6 +4,10 @@
 --    position-less `│` separator, and severity badges (E/W/I/N/H).
 -- 3. Pluggable renderers (first match wins): fugitive_status, fugitive_log,
 --    fugitive_difftool, lsp, default.
+if vim.g.loaded_quickfixtextfunc ~= nil then
+	return
+end
+vim.g.loaded_quickfixtextfunc = true
 
 local api, fn = vim.api, vim.fn
 local HOME = vim.env.HOME and vim.env.HOME:gsub("/+$", "") or nil

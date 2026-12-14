@@ -45,7 +45,7 @@ local ok, err = xpcall(function()
 			uri,
 		}, { term = true })
 		assert(job > 0, "could not start terminal job")
-		local ns = api.nvim_get_namespaces()["liu.term.prompt"]
+		local ns = api.nvim_get_namespaces()["liu/term/prompt"]
 		assert(
 			vim.wait(2000, function()
 				return #api.nvim_buf_get_extmarks(buf, ns, 0, -1, {}) == 1

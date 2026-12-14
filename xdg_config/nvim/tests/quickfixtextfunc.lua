@@ -157,6 +157,7 @@ local function run()
 	assert_span(lines, recorded, 4, "R", "DiagnosticInfo", "cached redraw R")
 
 	vim.fn = spy_fn
+	vim.g.loaded_quickfixtextfunc = nil
 	dofile("xdg_config/nvim/after/plugin/quickfixtextfunc.lua")
 	vim.fn = orig_vim_fn
 	recorded = {}

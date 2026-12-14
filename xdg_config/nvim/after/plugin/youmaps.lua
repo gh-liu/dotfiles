@@ -1,4 +1,9 @@
 -- Unimpaired-style UI/option toggles: yuq (quickfix), yoz (foldmethod), and yo{s,w,d,h,l,p,i,f}.
+if vim.g.loaded_youmaps ~= nil then
+	return
+end
+vim.g.loaded_youmaps = true
+
 vim.keymap.set("n", "yuq", function()
 	local tab = vim.fn.tabpagenr()
 	for _, win in ipairs(vim.fn.getwininfo()) do

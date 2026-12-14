@@ -1,5 +1,9 @@
 -- Markdown auto-bullet extension: intelligent list continuation for unordered, task,
 -- and ordered lists (Insert newline, Tab/S-Tab rotation, o/O, and deletion renumbering).
+if vim.g.loaded_mdbullets ~= nil then
+	return
+end
+vim.g.loaded_mdbullets = true
 
 local api = vim.api
 local augroup = api.nvim_create_augroup("liu/mdbullets", { clear = true })
@@ -368,12 +372,22 @@ local function setup_buf(buf)
 			buf_states[buf] = nil
 		end,
 	})
+	local undo = table.concat({
+		"execute 'silent! nunmap <buffer> o'",
+		"execute 'silent! nunmap <buffer> O'",
+		"execute 'silent! iunmap <buffer> <CR>'",
+		"autocmd! liu/mdbullets * <buffer>",
+	}, " | ")
+	vim.b[buf].undo_ftplugin = vim.b[buf].undo_ftplugin and (vim.b[buf].undo_ftplugin .. " | " .. undo) or undo
 end
 
 api.nvim_create_autocmd("FileType", {
 	group = augroup,
-	pattern = "markdown",
 	callback = function(opts)
-		setup_buf(opts.buf)
+		if opts.match == "markdown" then
+			setup_buf(opts.buf)
+		elseif buf_states[opts.buf] then
+			buf_states[opts.buf] = nil
+		end
 	end,
 })

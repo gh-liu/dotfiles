@@ -1,5 +1,9 @@
 -- https://github.com/fatih/gomodifytags
 -- :Gomodifytags[!] [ARGS] - Modify struct tags for Go struct fields (bang overrides existing tags).
+if vim.g.loaded_gomodifytags ~= nil then
+	return
+end
+vim.g.loaded_gomodifytags = true
 
 local api = vim.api
 
@@ -150,7 +154,12 @@ api.nvim_create_user_command("Gomodifytags", function(args)
 		end
 	end
 
-	if args.bang and args.args:match("%-add%-tags") then
+	if
+		args.bang
+		and vim.iter(args.fargs):any(function(arg)
+			return vim.startswith(arg, "-add-tags")
+		end)
+	then
 		cmd[#cmd + 1] = "-override"
 	end
 
@@ -189,6 +198,9 @@ api.nvim_create_user_command("Gomodifytags", function(args)
 				if not api.nvim_buf_is_valid(bufnr) then
 					return
 				end
+				if not vim.bo[bufnr].modifiable then
+					return vim.notify("Gomodifytags: buffer is not modifiable", vim.log.levels.WARN)
+				end
 				if vim.b[bufnr].changedtick ~= changedtick then
 					return vim.notify("Gomodifytags: buffer changed during command, skip applying result", vim.log.levels.WARN)
 				end
@@ -201,6 +213,7 @@ end, {
 	range = true,
 	bang = true,
 	nargs = "*",
+	desc = "Modify Go struct tags",
 	complete = function(argLead, cmdLine)
 		local cfg = get_config()
 		local start_line, end_line = vim.fn.line("."), vim.fn.line(".")

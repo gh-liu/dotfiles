@@ -1,6 +1,11 @@
 -- Directory navigation & auto-root:
 --   cdc / cdu / cdr / cd-  window-local :lcd (file dir, parent, git root, previous)
 --   cD                     tabpage-local :tcd to project root (also runs on VimEnter)
+if vim.g.loaded_buf_root_dir ~= nil then
+	return
+end
+vim.g.loaded_buf_root_dir = true
+
 local default_markers = {
 	".git",
 	"go.mod",

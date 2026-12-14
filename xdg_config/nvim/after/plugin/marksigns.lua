@@ -1,7 +1,12 @@
 -- Displays letter marks ('a-'z, 'A-'Z) as gutter signs and provides dm{mark} to delete marks.
+if vim.g.loaded_marksigns ~= nil then
+	return
+end
+vim.g.loaded_marksigns = true
+
 local api = vim.api
-local aug_marksigns = api.nvim_create_augroup("liu.marksigns", { clear = true })
-local ns_marksigns = api.nvim_create_namespace("liu.marksigns")
+local aug_marksigns = api.nvim_create_augroup("liu/marksigns", { clear = true })
+local ns_marksigns = api.nvim_create_namespace("liu/marksigns")
 
 local marked_bufs = {} ---@type table<integer, boolean>
 local global_mark_buf = {} ---@type table<string, integer>

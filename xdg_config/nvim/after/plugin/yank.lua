@@ -1,4 +1,9 @@
 -- Yank enhancements: :h yankring ("1-"9 history on unnamed yank) and cursor restoration on Normal-mode y<motion>.
+if vim.g.loaded_yank ~= nil then
+	return
+end
+vim.g.loaded_yank = true
+
 local api = vim.api
 local aug = api.nvim_create_augroup("liu/yank", { clear = true })
 local prev_reg0, pre_yank

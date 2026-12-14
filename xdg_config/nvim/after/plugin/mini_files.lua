@@ -2,6 +2,10 @@
 --   <leader>e / <leader>E / :DirOpen  open at current file/ancestor, cwd, or explicit dir
 --   gx / `- / <CR> / <leader><CR>     OS open, terminal in dir, open-and-close, synchronize
 --   Highlights argv files with Todo, deletes matching buffers on unlink, and clamps reused-float topline.
+if vim.g.loaded_mini_files ~= nil then
+	return
+end
+vim.g.loaded_mini_files = true
 
 local api = vim.api
 local aug_files = api.nvim_create_augroup("liu/mini_files", { clear = true })
@@ -31,6 +35,7 @@ api.nvim_create_autocmd("User", {
 	end,
 })
 
+-- Depends on MiniFiles.setup() running first in lua/liu/pack.lua.
 local ok, MiniFiles = pcall(require, "mini.files")
 if ok then
 	MiniFiles.config.content.highlight = function(fs_entry)
@@ -169,4 +174,4 @@ end, { desc = "Toggle mini.files at current file or ancestor" })
 
 api.nvim_create_user_command("DirOpen", function(opts)
 	require("mini.files").open(opts.args)
-end, { complete = "dir", nargs = 1 })
+end, { complete = "dir", nargs = 1, desc = "Open directory in mini.files" })
