@@ -22,6 +22,8 @@ local function chdir_to_root(root)
 	vim.api.nvim_echo({ { "chdir to " .. root, "WarningMsg" } }, true, {})
 end
 
+-- Section: Window-local directory navigation
+
 vim.keymap.set("n", "cdc", function()
 	local dir = vim.fn.expand("%:p:h")
 	if dir ~= "" and vim.fn.isdirectory(dir) == 1 then
@@ -38,6 +40,8 @@ vim.keymap.set("n", "cdr", function()
 		vim.notify("Not inside a Git repository", vim.log.levels.WARN)
 	end
 end, { desc = "lcd to git root" })
+-- Section: Tab-local project root
+
 vim.keymap.set("n", "cD", function()
 	local root = buf_root_dir()
 	if root then

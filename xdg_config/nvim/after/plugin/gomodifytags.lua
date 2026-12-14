@@ -33,6 +33,8 @@ local function get_tag_pair()
 	return tag_pair
 end
 
+-- Section: Read existing struct tags
+
 local function parse_struct_tags(tag_string)
 	local pair = get_tag_pair()
 	local order, tags = {}, {}
@@ -65,6 +67,8 @@ local function extract_tags_from_lines(start_line, end_line)
 	return vim.tbl_keys(tags_set)
 end
 
+-- Section: Build command arguments
+
 local function split_csv(value)
 	return vim.split(value or "", ",", { plain = true, trimempty = true })
 end
@@ -83,6 +87,8 @@ local function prefixed(prefix, items)
 		return prefix .. item
 	end, items)
 end
+
+-- Section: Modify tags in the buffer
 
 api.nvim_create_user_command("Gomodifytags", function(args)
 	if vim.bo.ft ~= "go" then

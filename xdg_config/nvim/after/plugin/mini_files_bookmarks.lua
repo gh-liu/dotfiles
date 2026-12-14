@@ -10,6 +10,8 @@ local augroup = vim.api.nvim_create_augroup("liu.mini.files.bookmarks", { clear 
 local bookmark_sessions = {}
 local bookmark_projects = {}
 
+-- Section: Read and write bookmark files
+
 local function bookmark_dir()
 	return vim.fn.stdpath("state") .. "/mini-files-bookmarks"
 end
@@ -57,6 +59,8 @@ local function write_bookmarks(file, bookmarks)
 	end
 end
 
+-- Section: Restore bookmarks when opening the explorer
+
 vim.api.nvim_create_autocmd("User", {
 	group = augroup,
 	pattern = "MiniFilesExplorerOpen",
@@ -99,6 +103,8 @@ vim.api.nvim_create_autocmd("User", {
 		end, { desc = "Root directory" })
 	end,
 })
+
+-- Section: Save bookmark changes
 
 local function save_current_explorer(ev)
 	local tab = vim.api.nvim_get_current_tabpage()

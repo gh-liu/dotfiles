@@ -11,6 +11,8 @@ local function builtin(name, opts)
 	end
 end
 
+-- Section: Jump to a line from the file picker
+
 local function split_file_query(query)
 	return table.concat(query):match("^(.+):([0-9]*)$")
 end
@@ -43,6 +45,8 @@ local function extra(name, opts, id)
 	end
 end
 
+-- Section: Project picker mappings
+
 local maps = {
 	{ "h", builtin("help"), "Help tags" },
 	{ "f", files, "Files" },
@@ -59,6 +63,8 @@ local maps = {
 for _, mapping in ipairs(maps) do
 	vim.keymap.set("n", "<leader>s" .. mapping[1], mapping[2], { desc = mapping[3] })
 end
+
+-- Section: Use the picker for selection prompts
 
 vim.ui.select = function(items, opts, on_choice)
 	return pick.ui_select(items, opts or {}, function(choice, index)

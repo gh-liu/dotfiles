@@ -31,6 +31,8 @@ function! s:FormatGitError(res, fallback) abort
   return empty(lines) ? a:fallback : join(lines, "\n")
 endfunction
 
+" Section: Read stash entries
+
 function! s:ParseStashLines(lines, dir) abort
   let items = []
   for line in a:lines
@@ -71,6 +73,8 @@ function! s:ResolveGitDir() abort
   endif
   return dir
 endfunction
+
+" Section: Open and refresh stash lists
 
 function! s:GetListInfo(...) abort
   let winid = a:0 ? a:1 : win_getid()
@@ -183,6 +187,8 @@ function! s:RefreshList(info, dir, ...) abort
   return 0
 endfunction
 
+" Section: Act on the selected stash
+
 function! s:GitCmdPrefix(dir) abort
   let active = FugitiveGitDir()
   if !empty(active) && resolve(active) ==# resolve(a:dir)
@@ -263,6 +269,8 @@ function! s:RefreshCurrent() abort
     call s:RefreshList(info, dir, 0)
   endif
 endfunction
+
+" Section: Mappings and commands
 
 augroup Fustash
   autocmd!

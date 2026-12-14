@@ -7,6 +7,8 @@ local NEXT_BULLET = { ["-"] = "*", ["*"] = "+", ["+"] = "-" }
 local MAX_RENUMBER_LINES = 200
 local buf_states = {}
 
+-- Section: Recognize list items and fenced code
+
 local function get_line(buf, row)
 	return api.nvim_buf_get_lines(buf, row, row + 1, false)[1] or ""
 end
@@ -53,6 +55,8 @@ local function in_fenced_code(buf, row)
 	end
 	return fenced
 end
+
+-- Section: Choose bullets and continue lists
 
 local function prune_stack(stack, indent_len)
 	while #stack > 0 and stack[#stack].indent > indent_len do
@@ -139,6 +143,8 @@ local function insert_item(buf, state, insert_row, next_line, ordered)
 	state.last_generated_indent = #(next_line:match("^(%s*)") or "")
 end
 
+-- Section: Rotate bullets on indent changes
+
 local function handle_indent_rotation(buf, state, row)
 	if state.last_generated_row ~= row or row <= 0 then
 		return
@@ -179,6 +185,8 @@ local function guarded(buf, fn, ...)
 		vim.notify("mdbullets: " .. tostring(err), vim.log.levels.DEBUG)
 	end
 end
+
+-- Section: Track deletions and renumber lists
 
 local function renumber_ordered_after_deletion(buf, deletion)
 	local row = deletion.row
@@ -251,6 +259,8 @@ local function track_deletions(buf, state)
 end
 
 local cr_key = api.nvim_replace_termcodes("<CR>", true, false, true)
+
+-- Section: Attach Markdown editing mappings
 
 local function setup_buf(buf)
 	if buf_states[buf] then

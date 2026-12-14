@@ -8,6 +8,8 @@ function! s:UndoWipeComplete(a, c, p) abort
     return filter(['++all'], 'stridx(v:val, a:a) == 0')
 endfunction
 
+" Section: Find persistent undo files
+
 function! s:IsUndoFile(path) abort
     if getftype(a:path) !=# 'file'
         return v:false
@@ -45,6 +47,8 @@ function! s:UndoFiles(path) abort
     endtry
     return l:files
 endfunction
+
+" Section: Clear undo history
 
 function! s:UndoWipe(arg) abort
     if a:arg ==# '++all'

@@ -4,7 +4,7 @@
 local api = vim.api
 local aug = api.nvim_create_augroup("liu/cmdatom", { clear = true })
 
--- 1. "." in operator-pending mode repeats the last motion (`d.`, `y.`, `c.`).
+-- Section: Repeat the last motion
 local motion
 local function remember_motion(atom)
 	if atom.changed then
@@ -28,7 +28,7 @@ vim.keymap.set("o", ".", function()
 	return ""
 end, { expr = true, desc = "Repeat last motion" })
 
--- 2. Highlight lines/chars changed by undo/redo (`u`, `U`, `<C-r>`, `g-`, `g+`, :undo/:redo/:earlier/:later).
+-- Section: Highlight undo and redo changes
 local undo_ns = api.nvim_create_namespace("liu/undo_diff")
 local undo_changes = {} -- buf -> reusable { start_row, start_col, end_row, end_col, dir }
 
@@ -119,7 +119,8 @@ local function highlight_undo(buf)
 	end
 end
 
--- Single CmdAtom dispatcher for motion tracking and undo/redo highlighting.
+-- Section: Dispatch command atoms
+
 api.nvim_create_autocmd("CmdAtom", {
 	group = aug,
 	callback = function(ev)

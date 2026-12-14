@@ -25,6 +25,8 @@ func! s:OpenWin(cnt) abort
   endif
 endfunc
 
+" Section: Restore or reuse the shell window
+
 " Jump back to the previous window if currently inside :shell.
 " Returns v:true when handled.
 func! s:JumpBack(b) abort
@@ -65,6 +67,8 @@ func! s:JumpTo(b, cnt) abort
   endif
   return v:true
 endfunc
+
+" Section: Start a shell and handle the toggle
 
 " Create a new :shell terminal.
 func! s:Create(cnt) abort

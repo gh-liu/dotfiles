@@ -10,6 +10,8 @@
 local api = vim.api
 local namespace = api.nvim_create_namespace("liu/mermaid")
 
+-- Section: Locate Mermaid fences
+
 local function parse_blocks(buf)
 	local blocks = {}
 	local block
@@ -48,6 +50,8 @@ local function parse_blocks(buf)
 	end
 	return blocks
 end
+
+-- Section: Show browser links
 
 local function refresh(buf)
 	api.nvim_buf_clear_namespace(buf, namespace, 0, -1)
@@ -102,6 +106,8 @@ local preview_group = api.nvim_create_augroup("liu/mermaid-preview", { clear = t
 local active_preview, active_job
 local request_seq = 0
 
+-- Section: Cache and size rendered diagrams
+
 local function cache_put(key, data)
 	if not png_cache[key] then
 		png_cache_order[#png_cache_order + 1] = key
@@ -132,6 +138,8 @@ local function fit_cells(px_w, px_h, max_cols, max_rows)
 	end
 	return cols, rows
 end
+
+-- Section: Open and close the floating preview
 
 local function close_preview()
 	local preview = active_preview
@@ -232,6 +240,8 @@ local function show_preview(png_bytes)
 	})
 	return true
 end
+
+-- Section: Render the diagram under the cursor
 
 local function preview_current()
 	if not vim.ui.img then

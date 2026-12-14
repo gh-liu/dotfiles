@@ -38,6 +38,8 @@ local function remember_normal_buffer(win, buf)
 	normal_buffers[win] = { original = buf, alternate = vim.fn.bufnr("#") }
 end
 
+-- Section: Preserve the alternate buffer on navigation
+
 api.nvim_create_autocmd("BufEnter", {
 	group = group,
 	callback = function(data)
@@ -85,6 +87,8 @@ api.nvim_create_autocmd("WinEnter", {
 		end
 	end,
 })
+
+-- Section: Initialize and discard window snapshots
 
 local function seed_normal_buffers(reset)
 	if reset then

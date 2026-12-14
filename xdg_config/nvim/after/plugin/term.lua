@@ -1,5 +1,8 @@
 -- Terminal UX: `\ / `- split openers, terminal nav/quit maps, auto-hide statusline,
 -- OSC 7 buffer-local :bcd, and OSC 133 shell prompt gutter signs.
+
+-- Section: Open terminals and navigate in terminal mode
+
 vim.cmd([[
 nnoremap `\ <cmd> vsplit <bar> term <cr>
 nnoremap `- <cmd> bo split  <bar> term <cr>
@@ -19,6 +22,8 @@ local api = vim.api
 local aug_term = api.nvim_create_augroup("liu.term", { clear = true })
 local ns_term_prompt = api.nvim_create_namespace("liu.term.prompt")
 local laststatus_save
+
+-- Section: Manage terminal window presentation
 
 local function is_current_terminal(buf)
 	return api.nvim_get_current_buf() == buf
@@ -52,6 +57,8 @@ api.nvim_create_autocmd("BufLeave", {
 		end
 	end,
 })
+
+-- Section: Handle shell directory and prompt notifications
 
 api.nvim_create_autocmd("TermRequest", {
 	group = aug_term,

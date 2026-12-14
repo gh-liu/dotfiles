@@ -7,6 +7,8 @@ local readonly_rules = {}
 local registered_keys = {}
 local bufread_registered = false
 
+-- Section: Apply read-only path rules
+
 local function matches_rule(bufname, rule)
 	return vim.startswith(bufname, rule.prefix) and (not rule.ext or vim.endswith(bufname, rule.ext))
 end
@@ -60,6 +62,8 @@ local function register_rule(prefix, ext, trigger_buf)
 	apply_if_readonly(trigger_buf)
 end
 
+-- Section: Discover compiler standard libraries
+
 local async_specs = {
 	rust = {
 		cmd = { "rustc", "--print", "sysroot" },
@@ -104,6 +108,8 @@ for lang, spec in pairs(async_specs) do
 		end,
 	})
 end
+
+-- Section: Recognize Python virtual environments
 
 api.nvim_create_autocmd("FileType", {
 	group = g,

@@ -37,6 +37,8 @@ local SEP = "│"
 local BASE_PRIO = vim.hl.priorities.syntax + 5
 local DETAIL_PRIO = vim.hl.priorities.syntax + 10
 
+-- Section: Read paths and Git metadata
+
 local function shorten_home(path)
 	if HOME and HOME ~= "" and (path == HOME or vim.startswith(path, HOME .. "/")) then
 		return "~" .. path:sub(#HOME + 1)
@@ -155,7 +157,7 @@ local function tail_by_width(str, target_width)
 	return string.rep(" ", target_width - width) .. str:sub(start_byte)
 end
 
--- Text highlighters ----------------------------------------------------------
+-- Section: Highlight entry details
 
 local function highlight_col_range(span, item, text, base_col, trimmed_lead)
 	if item.type ~= "" or item.vcol == 1 then
@@ -277,7 +279,7 @@ local function highlight_diffstat_text(span, body, base_col)
 	end
 end
 
--- Pluggable renderers (first match wins) -------------------------------------
+-- Section: Select an entry renderer (first match wins)
 
 local function resolve_fugitive_prefix(item, raw_fname, state)
 	if #item.module > 0 or vim.startswith(raw_fname, "fugitive://") then
@@ -406,6 +408,8 @@ local renderers = {
 	},
 }
 
+-- Section: Analyze the list
+
 local function get_bufname(cache, bufnr)
 	if bufnr <= 0 then
 		return ""
@@ -476,7 +480,7 @@ local function analyze_list(qf, bufnames)
 	end
 end
 
--- Core formatting & O(1) highlight cache -------------------------------------
+-- Section: Lay out and format entries
 
 local function emit_path(emit, path, dim_all)
 	if path == "" then
@@ -710,6 +714,8 @@ local function render_range(items, start_idx, end_idx, meta, layout, prefixes)
 end
 
 local rendered, win_state, pending_redraw = {}, {}, {}
+-- Section: Cache rendered entries and apply highlights
+
 local hl_ns = api.nvim_create_namespace("liu/quickfixtextfunc")
 local provider_registered = false
 
@@ -826,6 +832,8 @@ local function ensure_provider()
 		end,
 	})
 end
+
+-- Section: Register the formatter and highlight lifecycle
 
 -- :h quickfix-window-function
 local function quickfixTextFunc(info)

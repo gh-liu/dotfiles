@@ -20,6 +20,8 @@ local function real_bufname(bufnr)
 	return (ok and type(real) == "string" and #real > 0) and real or bufname
 end
 
+-- Section: Highlight command-line files
+
 local argv_set
 api.nvim_create_autocmd("User", {
 	group = aug_files,
@@ -51,6 +53,8 @@ if ok then
 		return MiniFiles.default_highlight(fs_entry)
 	end
 end
+
+-- Section: Open and synchronize entries
 
 api.nvim_create_autocmd("User", {
 	group = aug_files,
@@ -91,6 +95,8 @@ api.nvim_create_autocmd("User", {
 	end,
 })
 
+-- Section: Adjust explorer windows
+
 api.nvim_create_autocmd("User", {
 	group = aug_files,
 	pattern = "MiniFilesWindowUpdate",
@@ -111,6 +117,8 @@ api.nvim_create_autocmd("User", {
 	end,
 })
 
+-- Section: Remove buffers for deleted files
+
 api.nvim_create_autocmd("User", {
 	group = aug_files,
 	pattern = "MiniFilesActionDelete",
@@ -127,6 +135,8 @@ api.nvim_create_autocmd("User", {
 		end
 	end,
 })
+
+-- Section: Open the explorer
 
 vim.keymap.set("n", "<leader>E", function()
 	local mf = require("mini.files")

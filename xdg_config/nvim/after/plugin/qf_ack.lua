@@ -34,6 +34,8 @@ local function go_to(item, mod)
 	return true
 end
 
+-- Section: Find the destination window and selected entry
+
 local function resolve_target_win(qf_win)
 	if not api.nvim_win_is_valid(qf_win) then
 		return nil
@@ -75,6 +77,8 @@ local function sync_idx(qf_win, entry)
 	end
 end
 
+-- Section: Open the entry and synchronize the list position
+
 local function open_in_target(mod, close_qf)
 	local qf_win = api.nvim_get_current_win()
 	local entry = current_entry(qf_win)
@@ -105,6 +109,8 @@ local target_maps = {
 	{ "o", "drop", false, "open entry and come back" },
 	{ "O", "drop", true, "open entry and close the location/quickfix window" },
 }
+
+-- Section: List buffer mappings
 
 api.nvim_create_autocmd("FileType", {
 	group = api.nvim_create_augroup("liu/qf_ack", { clear = true }),

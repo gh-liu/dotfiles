@@ -15,12 +15,16 @@ api.nvim_create_autocmd("ColorScheme", {
 	callback = set_hl,
 })
 
+-- Section: Delete letter marks
+
 vim.keymap.set("n", "dm", function()
 	local ok, ch = pcall(vim.fn.getcharstr)
 	if ok and ch:match("^[A-Za-z0-9]$") then
 		vim.cmd("delmarks " .. ch)
 	end
 end, { desc = "Del mark" })
+
+-- Section: Render and update mark signs
 
 --- @param bufnr integer
 --- @param name string single char like "a" or "A"
