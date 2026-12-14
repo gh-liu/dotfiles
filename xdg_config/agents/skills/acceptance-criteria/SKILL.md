@@ -1,6 +1,6 @@
 ---
 name: acceptance-criteria
-description: Define observable pass/fail criteria, thresholds, and invariants. Use when the goal is clear but success is ambiguous, rather than writing tests or building a grader.
+description: Define observable pass/fail criteria, thresholds, and invariants. Use when success is ambiguous or when deriving test cases to constrain a design, rather than implementing tests or building a grader.
 metadata:
   kind: strategy
 ---
@@ -25,12 +25,12 @@ Translate a known problem or goal into falsifiable, implementation-independent p
 
 - For stateful, concurrent, or distributed behavior, specify both safety properties (what bad state must never occur, such as duplicate side effects, stale overwrites, or silent data loss) and liveness properties (what good state must eventually occur, such as convergence or completion within a bound).
 - Check for trivial passes: if a no-op, permanent error, or dropped request would satisfy the safety rule alone, add the companion liveness or progress criterion.
-- State required behavior on boundary, retry, partial-failure, and rollback paths alongside the happy path, naming preconditions and forbidden side effects explicitly.
 
-## Anchor with concrete counterexamples
+## Derive test cases as design constraints
 
-- Include concrete normal, boundary, and failure examples when prose could admit multiple readings of the same rule.
-- Add at least one plausible near-miss counterexample—an implementation that looks reasonable on the happy path but violates a subtle constraint—and confirm the criteria reject it before coding begins.
+- Before designing the implementation, turn each criterion into concrete cases. State the relevant preconditions, actions, expected observable outcomes, and forbidden side effects. Treat unspecified outcomes as open contract questions.
+- Start with the normal path. Identify at least one plausible implementation that passes it but violates a constraint. Choose a boundary, retry, concurrency, partial-failure, or rollback case that exposes the violation.
+- Reject designs that fail a valid case. For invariants, explain why the design holds across all allowed states or event orderings, not just the examples.
 
 ## Examples
 
@@ -40,6 +40,6 @@ Translate a known problem or goal into falsifiable, implementation-independent p
 
 **Safety + liveness for hot reload.** Instead of *"Support hot config reload"*, write *"All healthy nodes converge to the latest config version within 5 seconds of publish (liveness), and an out-of-order older version never overwrites a newer version (safety; near-miss: eventual convergence that briefly reverts to an older version during retry must fail)."*
 
-**Outcome over mechanism for deduplication.** Instead of *"Store processed message IDs in Redis with a 24h TTL"*, write *"A valid event eventually produces its business effect. Concurrent retries or redelivery after a worker restart must not repeat that effect for the same event ID within the 24-hour deduplication window."*
+**Outcome over mechanism for deduplication.** Instead of *"Store processed message IDs in Redis with a 24h TTL"*, write *"A valid event eventually produces its business effect. Concurrent retries or redelivery after a worker restart must not repeat that effect for the same event ID within the 24-hour deduplication window." Deliver the same ID twice concurrently before either attempt finishes. Expect exactly one effect: two expose a race, and zero exposes a design that drops both deliveries.*
 
 References: Tom Gilb, *Competitive Engineering*; Suzanne Robertson and James Robertson, *Mastering the Requirements Process*; Len Bass, Paul Clements, and Rick Kazman, *Software Architecture in Practice*; Gojko Adzic, *Specification by Example*; Bowen Alpern and Fred B. Schneider, *Recognizing Safety and Liveness* (Distributed Computing 1987).
