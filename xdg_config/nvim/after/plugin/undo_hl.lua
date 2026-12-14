@@ -1,39 +1,11 @@
--- CmdAtom-driven enhancements (see |CmdAtom| and |repeat.txt|):
---   1. Operator-pending "." repeats the last recorded motion (d., y., c.).
---   2. Briefly highlights lines/chars changed by undo/redo (u, U, <C-r>, g-/g+, :undo/:redo).
-if vim.g.loaded_cmdatom ~= nil or vim.fn.exists("##CmdAtom") == 0 then
+-- Briefly highlights lines/chars changed by undo/redo (u, U, <C-r>, g-/g+, :undo/:redo), driven by |CmdAtom|.
+if vim.g.loaded_undo_hl ~= nil or vim.fn.exists("##CmdAtom") == 0 then
 	return
 end
-vim.g.loaded_cmdatom = true
+vim.g.loaded_undo_hl = true
 
 local api = vim.api
-local aug = api.nvim_create_augroup("liu/cmdatom", { clear = true })
-
--- Section: Repeat the last motion
-local motion
-local function remember_motion(atom)
-	if atom.changed then
-		return
-	elseif atom.type == "motion" then
-		motion = atom
-	elseif atom.type == "mapping" then
-		for _, step in ipairs(atom.atoms or {}) do
-			remember_motion(step)
-		end
-	end
-end
-
-vim.keymap.set("o", ".", function()
-	if not motion or motion.keys == "" or (not motion.keys and (not motion.lhs or motion.lhs == "")) then
-		return "<Esc>"
-	elseif motion.keys then
-		return motion.keys
-	end
-	api.nvim_feedkeys(motion.lhs, "mi", false)
-	return ""
-end, { expr = true, desc = "Repeat last motion" })
-
--- Section: Highlight undo and redo changes
+local aug = api.nvim_create_augroup("liu/undo_hl", { clear = true })
 local undo_ns = api.nvim_create_namespace("liu/undo_diff")
 local undo_changes = {} -- buf -> reusable { start_row, start_col, end_row, end_col, dir }
 
@@ -124,16 +96,10 @@ local function highlight_undo(buf)
 	end
 end
 
--- Section: Dispatch command atoms
-
 api.nvim_create_autocmd("CmdAtom", {
 	group = aug,
 	callback = function(ev)
-		local atom = ev.data
-		if atom.type == "motion" or atom.type == "mapping" then
-			remember_motion(atom)
-		end
-		if is_undo_atom(atom) then
+		if is_undo_atom(ev.data) then
 			highlight_undo(ev.buf)
 		end
 	end,
