@@ -13,9 +13,12 @@ Fold follow-up edits into unpushed local commits only when explicitly requested 
 
 ## Fold edits into target commits
 
-- **Earlier non-root commits (`git-absorb` preferred):** Stage the follow-up edits first, preview with `git absorb --dry-run --base <base>`, and run `git absorb --base <base>` without blind `-w`/`--whole-file` or `-f`/`--force`. Check `git log --oneline <base>..HEAD` and `git status --short` (undo before rebasing via `git reset --soft PRE_ABSORB_HEAD`).
-- **Single known target or leftover hunks:** For `HEAD` only, stage the changes and run `git commit --amend` (or `--amend --no-edit` if the message still matches). For a specific earlier commit—or staged hunks `git-absorb` skipped—run `git commit --fixup=<sha>`.
-- **Autosquash:** Require a clean index. Run `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <base>`, replacing `<base>` with `--root` for a root commit. Add `--autostash` only for unstaged tracked edits.
+- **Earlier non-root commits:** Record `HEAD` and preview staged edits with `git absorb --dry-run --base <base>`. If targets are unambiguous, run `git absorb --base <base>` without `--whole-file` or `--force`. Inspect the resulting commits and remaining changes.
+- To undo only this absorption before rebasing, verify `PRE_ABSORB_HEAD` matches the recorded tip before using `git reset --soft PRE_ABSORB_HEAD`.
+- **Single target or leftover hunks:** For `HEAD`, use `git commit --amend` (add `--no-edit` only if the message still fits). For an earlier commit with a unique subject, use `git commit --fixup=<sha>`.
+- **Duplicate subjects:** `git commit --fixup=<sha>` records the subject, not the SHA. Verify that generated fixups identify the intended commit by hash. For manual fixups, use `git commit -m "fixup! <full-sha>"` with its verified full hash.
+- **Autosquash:** Require a clean index. Run `git rebase -i --autosquash --no-update-refs <base>` with a sequence editor that lets you check the todo list. Replace `<base>` with `--root` for a root commit. Add `--autostash` only for unstaged tracked edits.
+- Verify fixup targets and reject unrelated squash actions. In a non-interactive shell, use `GIT_SEQUENCE_EDITOR=:` only after checking every squash or fixup in the range has a unique, intended target. `--no-update-refs` prevents moving other branches when `rebase.updateRefs` is enabled.
 - **Conflicts:** Check `git status`. If the rebase is still in progress, run `git rebase --abort` and report the conflicting commit. If restoring the autostash failed after the rebase ended, inspect `git stash list`, preserve the stash and working tree, and report the conflict. Ask before resolving either case.
 
 ## Verify after rewriting
