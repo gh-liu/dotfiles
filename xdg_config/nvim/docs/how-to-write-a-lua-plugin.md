@@ -6,7 +6,7 @@
 - Lua 没有 Vimscript 的 `s:`，文件内 `local` 就是私有边界；真正需要长期兼容的是 `require()` 路径、命令、`<Plug>`、配置结构、事件和高亮组。
 - 配置和初始化可以解耦。能靠 `plugin/` 自动注册并即装即用的插件，不必强制用户调 `setup()`。
 
-本文面向纯 Neovim Lua 插件。**Neovim 规则**来自本地 Neovim 运行时 help 与源码实测，违反会报错、加载不到或产生隐性状态 bug；**建议**提炼自 Neovim 内置插件（`nvim.undotree`、`nvim.difftool`）、核心维护者与主流插件（`mini.nvim`、`nvim-dap`、`nvim-lint`、`nvim-treesitter`、`conform.nvim`、`folke` 系列）以及本仓库实践。传统 Vimscript 插件见姊妹篇 [how-to-write-a-vim-plugin.md](how-to-write-a-vim-plugin.md)。
+本文面向纯 Neovim Lua 插件。**Neovim 规则**来自本地 Neovim 运行时 help 与源码实测，违反会报错、加载不到或产生隐性状态 bug；**建议**提炼自 Neovim 内置插件（`nvim.undotree`、`nvim.difftool`）、核心维护者与主流插件（`guh.nvim`、`mini.nvim`、`nvim-dap`、`nvim-lint`、`nvim-treesitter`、`conform.nvim`、`folke` 系列）以及本仓库实践。传统 Vimscript 插件见姊妹篇 [how-to-write-a-vim-plugin.md](how-to-write-a-vim-plugin.md)。
 
 ## 1. 一个插件名，几种拼法
 
@@ -60,7 +60,7 @@
 
 | 模式                        | 代表插件                                                                                                                                                                                                                                                                               | 做法                                                                                                                      | 适用场景                                                               |
 |-----------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------|
-| 零 `setup()`，入口注册命令  | Neovim 内置 `nvim.undotree`、`nvim.difftool`、`mrcjkb` 系列、[nvim-dap](https://github.com/mfussenegger/nvim-dap/blob/844fb68fb8716fb85e68e133668f4f195ac7aa5f/plugin/dap.lua#L1-L30)                                                                                                  | `plugin/*.lua` 注册命令或 `<Plug>`，回调内再 `require()` 核心模块                                                         | 希望安装后即可调用命令的插件；具体功能可另行配置                       |
+| 零 `setup()`，入口注册命令  | Neovim 内置 `nvim.undotree`、`nvim.difftool`、`mrcjkb` 系列、[guh.nvim](https://github.com/justinmk/guh.nvim/blob/bb67084d8a22ecfe12406c7e9e29b99db382cd6d/plugin/guh.lua#L105-L178)、[nvim-dap](https://github.com/mfussenegger/nvim-dap/blob/844fb68fb8716fb85e68e133668f4f195ac7aa5f/plugin/dap.lua#L1-L30)                                                                                                  | `plugin/*.lua` 注册命令或 `<Plug>`，回调内再 `require()` 核心模块                                                         | 希望安装后即可调用命令的插件；具体功能可另行配置                       |
 | 纯库式按需调用              | [nvim-lint](https://github.com/mfussenegger/nvim-lint/blob/232133d6aac0863e839abd81260c37da4c03f051/lua/lint.lua#L12-L40)                                                                                                                                                              | 不设自动启动入口，用户直接写模块字段（如 `lint.linters_by_ft`）并按需调函数                                               | 框架、运行器、库；调用时机完全由用户事件或按键决定                     |
 | 薄入口 + 可选 `setup(opts)` | [conform.nvim](https://github.com/stevearc/conform.nvim/blob/d016443b1275c990cb7b278777e1129ee403191f/plugin/conform.lua#L1-L3)、[nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter/blob/194492ac65136f5ad94e1815624cc8c2c59851c1/plugin/nvim-treesitter.lua#L1-L37) | `plugin/` 提前注册无副作用命令，`setup(opts)` 仅覆写默认配置或开启可选自动钩子                                            | 默认命令可用，高级自动化（如保存时格式化）由用户显式配置               |
 | 显式 `setup(opts)` 激活     | [mini.nvim](https://github.com/nvim-mini/mini.nvim/blob/074335cd1d1877d67b4458c3b6a149bb606bfe75/lua/mini/diff.lua#L240-L260)、[flash.nvim](https://github.com/folke/flash.nvim)、[snacks.nvim](https://github.com/folke/snacks.nvim)                                                  | 由用户显式调用 `setup(opts)` 才注册事件、高亮与映射；`mini.nvim` 额外支持 `vim.b.<mod>_config` 与 `vim.g/b.<mod>_disable` | 多模块套件（必须 opt-in 选装）或高度依赖配置才决定挂哪些事件的交互框架 |
@@ -98,7 +98,7 @@ lua/liu/dap/init.lua               首次触发调试映射或未定义的 Dap* 
   └─ api.nvim_create_augroup("liu/dap/ui", { clear = true })
 ```
 
-- **运行时发现 + 延迟加载（[lua/liu/dap/init.lua](../lua/liu/dap/init.lua#L1-L11)、[L52-L99](../lua/liu/dap/init.lua#L52-L99)）**：[lua/liu/pack.lua](../lua/liu/pack.lua#L433-L451) 通过调试映射和 `CmdUndefined Dap*` 触发加载。`liu.dap` 把各语言 adapter 拆到 `after/dap/*.lua`，通过 `nvim_get_runtime_file("dap/*.lua", true)` 动态汇总；UI widget 拖到用户调用 `:DapHover` / `:DapScopes` 时再 `require("dap.ui.widgets")`。
+- **运行时发现 + 延迟加载（[lua/liu/dap/init.lua](../lua/liu/dap/init.lua#L1-L11)、[L52-L99](../lua/liu/dap/init.lua#L52-L99)）**：[lua/liu/pack.lua](../lua/liu/pack.lua#L428-L449) 通过调试映射和 `CmdUndefined Dap*` 触发加载。`liu.dap` 把各语言 adapter 拆到 `after/dap/*.lua`，通过 `nvim_get_runtime_file("dap/*.lua", true)` 动态汇总；UI widget 拖到用户调用 `:DapHover` / `:DapScopes` 时再 `require("dap.ui.widgets")`。
 - **单文件自包含工作流（[after/plugin/marksigns.lua](../after/plugin/marksigns.lua#L1-L21)）**：模块私有状态全留在 `local` 表，显式建具名 `augroup` 与 `namespace`，高亮用 `default = true` 并挂 `ColorScheme` 自动重设；轻量文件类型定制则放 [after/ftplugin/python.lua](../after/ftplugin/python.lua#L1-L12) 并把撤销动作拼进 `vim.b.undo_ftplugin`。
 
 ## 5. 作用域、状态与对外接口边界
@@ -117,17 +117,29 @@ lua/liu/dap/init.lua               首次触发调试映射或未定义的 Dap* 
 
 ### 哪些接口要承诺兼容
 
-1. **按键边界**：遵循 `:help lua-plugin-keymaps`——避免自动抢占用户全局按键。优先提供命令、Lua 函数和 `<Plug>(quotelines-toggle)`；用户用一行 `vim.keymap.set('n', '<leader>q', '<Plug>(quotelines-toggle)')` 即可绑定，且插件未装时不会报错。`vim.keymap.set()` 默认非递归（`remap = false`），但 Neovim 对 `<Plug>` 会自动展开；局部映射用 `{ buf = bufnr }`（旧键 `buffer` 在 Neovim 0.13 起软弃用）。
+1. **按键边界**：遵循 `:help lua-plugin-keymaps`——避免自动抢占用户全局按键。优先提供命令、Lua 函数和 `<Plug>(quotelines-toggle)`；用户用一行 `vim.keymap.set('n', '<leader>q', '<Plug>(quotelines-toggle)')` 即可绑定，且插件未装时不会报错。`vim.keymap.set()` 默认非递归（`remap = false`），但 Neovim 对 `<Plug>` 会自动展开；局部映射用 `{ buf = bufnr }`（旧键 `buffer` 在 Neovim 0.13 起软弃用）。若在**自有 UI buffer** 内提供默认局部键位，绑定前先检查 `vim.fn.hasmapto('<Plug>(...)', mode) == 0`，用户重绑任意键时自动跳过默认键，无需再造 `setup({ keymaps = ... })`（[guh.nvim](https://github.com/justinmk/guh.nvim/blob/bb67084d8a22ecfe12406c7e9e29b99db382cd6d/lua/guh/util.lua#L303-L319)）。
 2. **自有 UI buffer 的 `FileType` 时机**：插件自建浮窗或面板 buffer 时，先设好内容、选项和默认局部映射，**最后再设 `vim.bo[buf].filetype = 'quotelines'`**（`:help lua-plugin-config`），这样用户的 `after/ftplugin/quotelines.lua` 才能干净覆盖插件默认值。复杂交互面板也可考虑进程内 LSP 提供 code actions（`:help lua-plugin-ui`）。
 3. **API 边界与弃用**：`lua/<plugin>/init.lua` 导出的函数与配置字段视为公开契约，内部子模块或私有表（如 `H`、`_internal`）在文档中明确标为不稳定。需要变更公开接口时，用 `vim.deprecate()` 与 `---@deprecated` 给出替代方案和移除版本（`:help lua-plugin-versioning`）。
 4. **安全异步与回调**：在 `vim.uv` 回调、定时器或状态栏求值上下文中操作 Neovim API 时，用 `vim.schedule()` / `vim.schedule_wrap()` 切回主循环，并重新检查 `api.nvim_buf_is_valid(buf)` / `api.nvim_win_is_valid(win)`。
 
-## 6. 提交前检查
+## 6. 自定义视图、ANSI 输出与异步反馈的原生模式
+
+做交互视图或外部工具封装时，优先复用 Neovim 原生原语，而不是另造浮窗框架或 ANSI 解析器：
+
+1. **虚拟 buffer 与 URI 寻址（Buffer 即缓存）**：给自有视图命名 `quotelines://<kind>/<id>`，配合 `BufReadCmd` 支持 `:edit` 重载、`bufhidden = 'hide'` 把缓存生命周期交给 Vim（[guh.nvim / plugin/guh.lua](https://github.com/justinmk/guh.nvim/blob/bb67084d8a22ecfe12406c7e9e29b99db382cd6d/plugin/guh.lua#L9-L62)）。视图状态放 `vim.b[buf]` 时，`winbar` / `statusline` 可直接写 Vimscript 表达式（如 `%{b:quotelines.title}`），避免每次重绘做 Lua/Vim 跨界调用。
+2. **用 `nvim_open_term()` 做纯 ANSI 渲染器**：展示带 ANSI 颜色的外部输出（如 CI 日志、CLI 报告）时，用 `vim.system()` 异步采集文本，再对 scratch buffer 调 `nvim_open_term(buf, {})` → `nvim_chan_send(chan, text)` → `chanclose(chan)`（[guh.nvim / pr.lua](https://github.com/justinmk/guh.nvim/blob/bb67084d8a22ecfe12406c7e9e29b99db382cd6d/lua/guh/pr.lua#L303-L310)）。它把采集、清洗、缓存/预加载与渲染解耦，也不必为每份输出维护后台 PTY。若需并发运行多条会发终端查询（DA1/OSC）的 CLI 再按序拼进同一页，可为每个子命令建临时隐藏 `term = true` buffer 应答查询并由 `on_stdout` 截获输出，待前序退出后按序 `nvim_chan_send` 到主 buffer 再销毁临时 buffer（[guh.nvim / util.lua](https://github.com/justinmk/guh.nvim/blob/bb67084d8a22ecfe12406c7e9e29b99db382cd6d/lua/guh/util.lua#L567-L622)）。
+   - **取舍与边界**：`nvim_open_term()` 会把 `buftype` 设为 `'terminal'` 并触发 `TermOpen`，可能撞上用户针对交互式 shell 写的 autocmd（如自动 `startinsert` 或隐藏 statusline）；默认 `'scrollback'`（10000）会截断超长日志，写入前应按需调大；内容按创建时窗宽排版，复制可能带尾随空白。不需要 ANSI 颜色时优先用普通 `buftype = 'nofile'` buffer；需要流式跟踪输出时保持 channel 打开，并在取消或重载时显式 `chanclose()`。
+3. **原生进度、忙碌态与编辑确认流**：异步任务用 `vim.api.nvim_echo(..., { kind = 'progress', id = ... })`（复用 `id` 原地刷新多阶段进度）配合 `vim.bo[buf].busy` 计数增减（`+ 1` / `math.max(0, busy - 1)`，避免覆盖其他插件的忙碌态；见 [guh.nvim / util.lua](https://github.com/justinmk/guh.nvim/blob/bb67084d8a22ecfe12406c7e9e29b99db382cd6d/lua/guh/util.lua#L226-L264) 与本仓库 [lua/liu/lsp/init.lua](../lua/liu/lsp/init.lua#L240-L256)），无需自建悬浮进度条。多行文本输入（评论、提交说明等）可用可编辑 scratch buffer 配合原生 `ZZ` 提交 / `ZQ` 放弃，并在 `winbar` 给出一行提示。
+
+查阅 `:help BufReadCmd`、`:help nvim_open_term()`、`:help nvim_chan_send()`、`:help 'scrollback'`、`:help nvim_echo()`、`:help Progress` 和 `:help 'busy'`。
+
+## 7. 提交前检查
 
 - [ ] 启动路径：`plugin/*.lua` 顶层有没有提前 `require()` 核心模块？用 `nvim --startuptime` 核对启动耗时。
 - [ ] 加载与幂等：`plugin/*.lua` 是否用 `vim.g.loaded_<name> ~= nil` 守卫？`augroup` 用 `{ clear = true }`、`namespace` 具名创建，按 `bufnr` 缓存的状态是否在 `BufWipeout` 清理？
 - [ ] 配置与局部作用域：有没有原地修改 `vim.g.*` / `vim.b.*` 子字段？`ftplugin/` 是否只用 `vim.bo[buf]`、`vim.wo[win][0]`、`{ buf = 0 }`，并安全拼接 `vim.b.undo_ftplugin`？
 - [ ] 按键与样式：是否优先暴露 `<Plug>` / 命令 / Lua 函数而非硬占全局按键？非 `link` 的自定义高亮是否在 `ColorScheme` 事件下重设？
+- [ ] 视图与终端渲染：用 `nvim_open_term()` 展示只读 ANSI 输出时是否评估了 `'scrollback'`、channel 清理与 `buftype=terminal` 副作用？无颜色需求时是否改用普通 `nofile` buffer？
 - [ ] 类型、诊断与文档：公开 API 是否有 LuaCATS 注解与 `doc/<plugin>.txt`？外部依赖与配置校验是否接入 `lua/<plugin>/health.lua` 并通过 `:checkhealth <plugin>`？
 
-本仓库的 Lua 扩展按职责分置在 `after/plugin/*.lua`、`after/ftplugin/*.lua`、`after/lsp/*.lua` 与 `lua/liu/`，详见 [README](../README.md#directory-structure)。上文已安装的第三方插件源码链接固定到 [nvim-pack-lock.json](../nvim-pack-lock.json) 中的提交。
+本仓库的 Lua 扩展按职责分置在 `after/plugin/*.lua`、`after/ftplugin/*.lua`、`after/lsp/*.lua` 与 `lua/liu/`，详见 [README](../README.md#directory-structure)。上文外部插件源码链接均固定到具体提交（已安装插件对应 [nvim-pack-lock.json](../nvim-pack-lock.json)）。

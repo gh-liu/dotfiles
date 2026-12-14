@@ -152,6 +152,9 @@ local function pick_interface(client, bufnr)
 		return vim.print("No type identifier found under cursor")
 	end
 	local pick = require("mini.pick")
+	if _G.MiniPick == nil then
+		pick.setup()
+	end
 	local history = require("liu.picker_history")
 	local params = vim.lsp.util.make_range_params(0, client.offset_encoding)
 	local req_id

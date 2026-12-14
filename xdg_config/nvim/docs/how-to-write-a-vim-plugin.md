@@ -90,7 +90,7 @@ autoload/dispatch/rex.vim          dispatch#rex#handle(request)
                                    └─ s:block_id()         私有
 ```
 
-[配置](../lua/liu/pack.lua#L698-L699)给出 `rex`，[上游调度器](https://github.com/tpope/vim-dispatch/blob/a2ff28abdb2d89725192db5b8562977d392a4d3f/autoload/dispatch.vim#L411-L431)按字符串拼出函数名，Vim 再按函数名找到[本仓库的实现](../autoload/dispatch/rex.vim#L49-L102)。这里有两层约束。
+[配置](../lua/liu/pack.lua#L693-L694)给出 `rex`，[上游调度器](https://github.com/tpope/vim-dispatch/blob/a2ff28abdb2d89725192db5b8562977d392a4d3f/autoload/dispatch.vim#L411-L431)按字符串拼出函数名，Vim 再按函数名找到[本仓库的实现](../autoload/dispatch/rex.vim#L49-L102)。这里有两层约束。
 
 - **Vim 规定** `dispatch#rex#handle()` 对应 `autoload/dispatch/rex.vim`。
 - **Dispatch 规定** 后端入口叫 `handle`，接受一个请求。返回 `0` 时调度器可以继续尝试下一个后端。把它改成 `dispatch#rex#run()` 仍符合 Vim 的路径规则，但调度器找不到它。

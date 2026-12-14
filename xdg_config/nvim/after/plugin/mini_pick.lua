@@ -4,9 +4,38 @@ if vim.g.loaded_mini_pick ~= nil then
 end
 vim.g.loaded_mini_pick = true
 
+local api = vim.api
+local aug_pick = api.nvim_create_augroup("liu/mini_pick", { clear = true })
+
+local function load_pick()
+	local pick = require("mini.pick")
+	if _G.MiniPick == nil then
+		pick.setup()
+	end
+	return pick
+end
+
+local function load_extra()
+	load_pick()
+	local extra = require("mini.extra")
+	if _G.MiniExtra == nil then
+		extra.setup()
+	end
+	return extra
+end
+
+api.nvim_create_autocmd("CmdUndefined", {
+	group = aug_pick,
+	pattern = "Pick",
+	once = true,
+	callback = function()
+		load_extra()
+	end,
+})
+
 local function builtin(name, opts)
 	return function()
-		require("mini.pick").builtin[name](opts, require("liu.picker_history").with_history(name))
+		load_pick().builtin[name](opts, require("liu.picker_history").with_history(name))
 	end
 end
 
@@ -36,12 +65,12 @@ local file_location_source = {
 local function files()
 	local location_opts = { source = file_location_source }
 	local history_opts = require("liu.picker_history").with_history("files")
-	require("mini.pick").builtin.files(nil, vim.tbl_extend("error", location_opts, history_opts))
+	load_pick().builtin.files(nil, vim.tbl_extend("error", location_opts, history_opts))
 end
 
 local function extra(name, opts, id)
 	return function()
-		require("mini.extra").pickers[name](opts, require("liu.picker_history").with_history(id or name))
+		load_extra().pickers[name](opts, require("liu.picker_history").with_history(id or name))
 	end
 end
 
@@ -68,7 +97,7 @@ end
 
 local orig_select = vim.ui.select
 vim.ui.select = function(items, opts, on_choice)
-	local ok, pick = pcall(require, "mini.pick")
+	local ok, pick = pcall(load_pick)
 	if not ok then
 		return orig_select(items, opts, on_choice)
 	end

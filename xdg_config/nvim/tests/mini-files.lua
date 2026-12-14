@@ -13,6 +13,7 @@ end
 
 local plugin = vim.fn.globpath(vim.fn.stdpath("data") .. "/site/pack", "*/opt/mini.nvim", false, true)[1]
 assert(plugin, "Install mini.nvim before running this test")
+vim.opt.runtimepath:prepend(vim.fn.fnamemodify("xdg_config/nvim", ":p"))
 vim.opt.runtimepath:append(plugin)
 vim.opt.jumpoptions:append("view")
 

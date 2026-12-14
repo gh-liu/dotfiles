@@ -11,10 +11,12 @@ vim.fn.stdpath = function(kind)
 end
 local plugin = vim.fn.globpath(original_stdpath("data") .. "/site/pack", "*/opt/mini.nvim", false, true)[1]
 assert(plugin, "Install mini.nvim before running this test")
+vim.opt.runtimepath:prepend(vim.fn.fnamemodify("xdg_config/nvim", ":p"))
 vim.opt.runtimepath:append(plugin)
 
-dofile("xdg_config/nvim/after/plugin/mini_files_bookmarks.lua")
-assert(package.loaded["mini.files"] == nil, "mini_files_bookmarks eagerly required mini.files")
+dofile("xdg_config/nvim/after/plugin/mini_files.lua")
+assert(package.loaded["mini.files"] == nil, "mini_files eagerly required mini.files")
+assert(package.loaded["liu.mini_files"] == nil, "mini_files eagerly required liu.mini_files")
 local MiniFiles = require("mini.files")
 MiniFiles.setup({ mappings = { mark_goto = "`" } })
 local a, b, shared = temporary .. "/alpha", temporary .. "/beta", temporary .. "/shared"

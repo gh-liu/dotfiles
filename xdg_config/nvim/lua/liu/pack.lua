@@ -1,5 +1,5 @@
 -- Plugin declarations and standard configurations (https://echasnovski.com/blog/2026-03-13-a-guide-to-vim-pack).
--- Deep plugin-specific extensions live in after/plugin/ (e.g. fudiff.vim, fustash.vim, mini_files_bookmarks.lua).
+-- Deep plugin-specific extensions live in after/plugin/ (e.g. fudiff.vim, fustash.vim, mini_files.lua).
 
 local api = vim.api
 local function augroup(name)
@@ -137,8 +137,8 @@ api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
 
 --====== mini.nvim {{{
 vim.pack.add({ "https://github.com/nvim-mini/mini.nvim" })
-require("mini.pick").setup()
-require("mini.extra").setup()
+-- mini.pick / mini.extra are lazy-loaded by after/plugin/mini_pick.lua (and after/lsp/gopls.lua).
+-- mini.files is lazy-loaded by after/plugin/mini_files.lua (implementation in lua/liu/mini_files.lua).
 
 package.preload["nvim-web-devicons"] = function()
 	require("mini.icons").mock_nvim_web_devicons()
@@ -237,11 +237,6 @@ do
 	mk.map_multistep({ "i", "s" }, "<S-Tab>", { "blink_prev", "vimsnippet_prev", "pmenu_prev" })
 end
 
--- mini.files (extensions in after/plugin/mini_files.lua & mini_files_bookmarks.lua)
-require("mini.files").setup({
-	mappings = { go_in = "<c-l>", go_out = "", go_in_plus = "", go_out_plus = "<c-h>", mark_set = "m", mark_goto = "`" },
-	options = { use_as_default_explorer = false },
-})
 -- }}}
 
 --====== git (vim-fugitive) {{{
