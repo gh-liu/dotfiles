@@ -1,6 +1,6 @@
 ---
 name: code-writing
-description: Structure non-trivial code changes, module boundaries, and behavior-preserving refactors. Use when decomposing modules, changing shared interfaces, or refactoring existing code, rather than for routine local edits, clarifying ambiguous goals, reading unfamiliar code, diagnosing an unknown root cause, or writing tests alone.
+description: Structure non-trivial code changes. Use when decomposing modules, migrating shared interfaces, or refactoring without changing behavior, rather than making routine edits or writing tests alone.
 metadata:
   kind: strategy
 ---

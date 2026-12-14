@@ -1,6 +1,6 @@
 ---
 name: verifier-building
-description: Build and validate a repeatable verifier, such as an eval, grader, or oracle, that judges candidate solutions against a stated goal. Use when candidate search needs reusable feedback or acceptance relies on an unvalidated proxy, rather than when defining the goal, adding a routine regression check, or comparing design trade-offs.
+description: Build and calibrate a reusable eval, grader, or oracle. Use when validating candidate search feedback or an acceptance proxy, rather than comparing designs or adding regression tests.
 metadata:
   kind: practice
 ---

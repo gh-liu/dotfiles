@@ -1,6 +1,6 @@
 ---
 name: performance-profiling
-description: Profile and optimize software latency, throughput, memory, or resource bottlenecks from reproducible measurements. Use when investigating slow paths, tail-latency spikes, high CPU or memory usage, or verifying a speedup, rather than for functional defects, speculative rewrites without a performance problem, or general code refactoring.
+description: Measure latency, throughput, CPU, and memory bottlenecks. Use when profiling a representative workload, investigating tail latency, or verifying a speedup.
 metadata:
   kind: practice
 ---

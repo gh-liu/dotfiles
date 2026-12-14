@@ -1,6 +1,6 @@
 ---
 name: acceptance-criteria
-description: Define observable, falsifiable acceptance criteria independently of implementation before planning or coding. Use when the problem or goal is known but pass/fail conditions, SLO thresholds, invariants, or failure boundaries are vague or missing, rather than when the underlying problem is still undefined, when writing test code, or when building and calibrating an automated eval harness.
+description: Define observable pass/fail criteria, thresholds, and invariants. Use when the goal is clear but success is ambiguous, rather than writing tests or building a grader.
 metadata:
   kind: strategy
 ---

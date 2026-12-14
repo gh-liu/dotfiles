@@ -1,6 +1,6 @@
 ---
 name: ablation-study
-description: Design or run a matched comparison to isolate a factor's effect or prune a change set to its minimal sufficient edits. Use when removing or replacing a component, setting, input, training choice, or candidate code change to verify whether it is actually needed, rather than when searching for the best overall configuration or checking general functional correctness.
+description: Isolate one factor with matched comparisons. Use when testing whether a component or edit is necessary, including interactions during change-set pruning, rather than tuning for the best configuration.
 metadata:
   kind: practice
 ---

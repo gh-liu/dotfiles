@@ -1,6 +1,6 @@
 ---
 name: visual-explanation
-description: Explain engineering relationships, execution flows, comparisons, changes, or UI behavior with a minimal diagram, table, diff, or screenshot grounded in evidence. Use when asked to diagram or visualize a system, or when a structure, call sequence, state transition, option comparison, code diff, or UI change is clearer visually than in prose, rather than for browser automation or QA tasks.
+description: Explain structures, flows, states, diffs, or UI changes visually. Use when a diagram, table, or screenshot clarifies the answer, rather than for browser automation or QA.
 metadata:
   kind: tactic
 ---

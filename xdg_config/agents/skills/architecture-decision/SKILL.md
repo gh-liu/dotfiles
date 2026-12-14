@@ -1,6 +1,6 @@
 ---
 name: architecture-decision
-description: Consult, draft, or supersede lightweight Architecture Decision Records (ADRs) for long-lived or constraining architectural choices. Use when checking active ADRs before changing conventions, deciding whether a choice warrants an ADR, or writing or updating one, rather than when comparing unsettled design options or writing general technical prose.
+description: Consult, draft, or supersede Architecture Decision Records (ADRs). Use when checking architectural constraints or recording long-lived decisions, rather than choosing between designs.
 metadata:
   kind: tactic
 ---

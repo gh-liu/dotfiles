@@ -9,16 +9,16 @@ Each skill lives in `<name>/SKILL.md`, with optional supporting files under `scr
 ```markdown
 ---
 name: <skill-name>
-description: <What the skill does.> Use when <triggers>, rather than <negative triggers>.
+description: <What the skill does.> Use when <concrete task or decision>.
 metadata:
   kind: <strategy | tactic | practice>
 ---
 ```
 
 - `name`: Spec requirement—match the parent directory name (`1–64` characters, lowercase `a-z`, `0-9`, and internal single hyphens; no leading, trailing, or consecutive hyphens). Repo style—prefer a two-word singular noun or gerund phrase (e.g., `behavior-testing`, `code-reading`, `failure-diagnosis`, `git-commit`), keeping plural only when inherent to the concept or product name (e.g., `design-options`, `gemini-decisions`).
-- `description`: Write a single-line string (`≤ 1024` characters, target `200–400` characters) to stay compatible with lightweight frontmatter parsers (avoid `>` or `|` multi-line block scalars). Wrap the value in double quotes whenever it contains YAML-significant syntax such as `: ` or `# `.
+- `description`: Use a single line (at most 1024 characters). Quote YAML-sensitive text such as `: ` or `# `. Avoid multiline block scalars.
 - `metadata.kind`: Optional spec-compliant `string -> string` governance tag (used for repository audits; not injected into model routing lists). Classify each self-maintained skill as `strategy`, `tactic`, or `practice` under the boundaries below.
-- **Routing formula**: Start with an imperative sentence stating what the skill does, followed by a `Use when ..., rather than ...` sentence stating concrete triggers and negative boundaries without naming other skills.
+- **Routing**: Start with the task, then give concrete triggers in a `Use when ...` sentence. Add an exclusion only to distinguish a likely competing task. Do not name sibling skills or summarize the procedure here.
 
 ## Structure and prose
 
@@ -38,10 +38,10 @@ metadata:
   - `tactic`: Tool/CLI workflows, document/record governance, or communication craft (e.g., `technical-writing`, `visual-explanation`, `architecture-decision`, `git-commit`). Do not duplicate general reasoning principles owned by a `strategy` skill.
   - `practice`: Tightly coupled strategy and execution hygiene for a single closed-loop task (e.g., `behavior-testing`, `ablation-study`, `code-reading`). Allow this only when the tactical hygiene has no standalone reuse outside that strategy and splitting them would risk partial loading; still separate judgment criteria from execution hygiene inside the file.
 - **Cross-skill boundaries**: Keep each skill self-contained and composable without conflicting defaults for the same decision. When a self-maintained skill overlaps with a third-party skill, narrow its scope in `description` via negative triggers rather than editing the third-party skill.
-- **L0 overlap**: Global [AGENTS.md](../AGENTS.md) (L0) already states collaboration rules and engineering principles (such as boundary parsing and explicit failure) and forbids exposing internal process labels. Add only skill-specific mechanics or examples instead of restating them; repeat the process-label reminder only in skills with multi-stage frameworks (such as `problem-modeling`) where the model is prone to echoing section headings (`Step 1`, checklist scores, or framework names).
+- **L0 overlap**: Treat [AGENTS.md](../AGENTS.md) as the source of global collaboration and engineering rules. Keep only skill-specific decisions, mechanics, and counterexamples. Mention internal process labels only where a workflow risks exposing them in the answer.
 
 ## Validation and lifecycle
 
-- **Ablation delta test**: Judge every rule or reference block by whether removing it causes the model to fail on a representative bad case—drop defaults the model already follows and rules already enforced in L0.
+- **Ablation delta test**: Name a representative failure that a rule prevents. Drop rules already covered elsewhere. For routing edits, compare the same requests before and after the change, including adjacent tasks and requests that need no skill.
 - **Counterexample-driven authoring**: When creating or revising a skill, anchor rules to concrete failure modes (e.g., an underspecified design missing SLOs, a solution-leaking problem statement, or an On-CPU profile missing an Off-CPU lock wait) and distill the highest-leverage contrasts (`Instead of X, write Y`) into `## Examples`.
 - **Trigger-driven evolution**: Add a skill only for a recurring real gap rather than to fill a taxonomy table; revise an existing skill when real sessions expose a concrete blind spot, and merge or retire skills whose delta has been absorbed or that stop firing.

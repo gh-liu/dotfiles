@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Review current code, configuration, design docs, plans, diffs, commits, or pull requests for correctness, contract safety, necessity, and test adequacy without modifying files. Use when auditing an implementation, specification, or proposed changes for defects or simpler alternatives, rather than when explaining how code works, diagnosing an unknown runtime failure, or writing tests.
+description: Audit code, config, specs, plans, diffs, commits, or PRs without editing. Use when assessing correctness, risks, necessity, or test gaps, rather than explaining behavior or fixing defects.
 metadata:
   kind: strategy
 ---

@@ -116,8 +116,7 @@ class SkillContractTests(unittest.TestCase):
                 self.assertIsInstance(desc, str)
                 assert isinstance(desc, str)
                 self.assertLessEqual(len(desc), 1024)
-                self.assertIn("Use when ", desc)
-                self.assertIn("rather than ", desc)
+                self.assertRegex(desc, r"\bUse when \S", "describe when the skill applies")
                 for other in all_names:
                     if other != name:
                         self.assertFalse(

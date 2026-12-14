@@ -1,6 +1,6 @@
 ---
 name: behavior-testing
-description: Design, run, and interpret tests and realistic entry-point checks to verify code or configuration behavior. Use when adding or updating tests, checking a fix against the original failure, or showing that a change preserves a contract, rather than when diagnosing an unknown failure cause, isolating a single factor's effect in an experiment, or building a verifier for candidate search.
+description: Verify behavior through tests and real entry points. Use when adding coverage, checking a fix, or validating a contract, rather than diagnosing an unknown cause or building an eval harness.
 metadata:
   kind: practice
 ---

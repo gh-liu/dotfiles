@@ -1,6 +1,6 @@
 ---
 name: problem-stating
-description: State a software problem independently of any proposed implementation before arguing for a fix or design. Use when framing why a defect, deficit, or change matters after the issue is understood, rather than when requirements are still ambiguous, for drafting or polishing general documents, or for git commits and commit messages.
+description: Describe an understood software problem without prescribing a solution. Use when explaining what is wrong and why it matters, rather than discovering requirements or drafting commit messages.
 metadata:
   kind: strategy
 ---
