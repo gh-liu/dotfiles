@@ -2,6 +2,7 @@
 -- NVIM_LOG_FILE=/tmp/nvim.log nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/quickfixtextfunc.lua
 local api = vim.api
 local fn = vim.fn
+vim.opt.runtimepath:prepend("xdg_config/nvim")
 
 local recorded = {}
 local orig_set_extmark = api.nvim_buf_set_extmark
@@ -37,6 +38,7 @@ vim.o.columns = 160
 local orig_vim_fn = vim.fn
 vim.fn = spy_fn
 dofile("xdg_config/nvim/after/plugin/quickfixtextfunc.lua")
+require("liu.qf")
 vim.fn = orig_vim_fn
 
 local function render_qf(what)
@@ -158,6 +160,8 @@ local function run()
 
 	vim.fn = spy_fn
 	vim.g.loaded_quickfixtextfunc = nil
+	package.loaded["liu.qf"] = nil
+	package.loaded["liu.qf.fugitive"] = nil
 	dofile("xdg_config/nvim/after/plugin/quickfixtextfunc.lua")
 	vim.fn = orig_vim_fn
 	recorded = {}

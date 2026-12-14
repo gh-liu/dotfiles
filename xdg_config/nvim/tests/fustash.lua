@@ -84,6 +84,7 @@ local ok, err = pcall(function()
 		local non_git, fugitive_dir, fudiff_path, fustash_path, qftf_path, blocks = ...
 		vim.o.timeoutlen = 5000
 		vim.o.autoread = true
+		vim.opt.runtimepath:prepend(vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(qftf_path))))
 		vim.opt.runtimepath:prepend(fugitive_dir)
 		vim.cmd("runtime! plugin/fugitive.vim")
 		vim.cmd("packadd cfilter")
