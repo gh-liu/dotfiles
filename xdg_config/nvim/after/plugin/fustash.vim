@@ -1,7 +1,10 @@
 " fustash.vim - Unified Quickfix stash workflow for vim-fugitive
-" Commands: :GStashList / :LGStashList
+" Commands: :Gcstash / :Glstash
 " Fugitive status: czl (list), czm (push -m)
 " Stash qf/loclist: cza/czA (apply), czo/czO (pop), czd (drop), czb (branch by SHA), czp (patch), czr (refresh)
+" <Plug> targets: <Plug>(fustash-clist), <Plug>(fustash-llist), <Plug>(fustash-push-message),
+"   <Plug>(fustash-apply-index), <Plug>(fustash-apply), <Plug>(fustash-pop-index), <Plug>(fustash-pop),
+"   <Plug>(fustash-drop), <Plug>(fustash-branch), <Plug>(fustash-patch), <Plug>(fustash-refresh)
 
 if exists('g:loaded_fustash') || !exists('*FugitiveGitDir')
   finish
@@ -17,7 +20,7 @@ function! s:Echo(msg, hl) abort
 endfunction
 
 function! s:GitExecute(dir, args) abort
-  return fugitive#Execute([{'git_dir': a:dir}] + a:args)
+  return FugitiveExecute(a:args, a:dir)
 endfunction
 
 function! s:FormatGitError(res, fallback) abort
@@ -144,7 +147,7 @@ function! s:OpenStashList(loclist) abort
     return s:Echo('no stashes', '')
   endif
   call s:SetList(a:loclist, win_getid(), ' ', {
-        \ 'title': a:loclist ? ':LGStashList' : ':GStashList',
+        \ 'title': a:loclist ? ':Glstash' : ':Gcstash',
         \ 'context': {'fustash': {'dir': dir}},
         \ 'items': items,
         \ })
@@ -163,7 +166,7 @@ function! s:RefreshList(info, dir, ...) abort
   let next_idx = empty(items) ? 0 : min([valid_win ? line('.', a:info.winid) : 1, len(items)])
   let opts = {
         \ 'id': a:info.id,
-        \ 'title': a:info.loclist ? ':LGStashList' : ':GStashList',
+        \ 'title': a:info.loclist ? ':Glstash' : ':Gcstash',
         \ 'context': {'fustash': {'dir': a:dir}},
         \ 'items': items,
         \ }
@@ -192,15 +195,15 @@ endfunction
 function! s:GitCmdPrefix(dir) abort
   let active = FugitiveGitDir()
   if !empty(active) && resolve(active) ==# resolve(a:dir)
-    return 'G '
+    return 'Git '
   endif
   if exists('*FugitiveWorkTree')
     let wt = FugitiveWorkTree(a:dir)
     if !empty(wt)
-      return 'G -C ' . fnameescape(wt) . ' '
+      return 'Git -C ' . fnameescape(wt) . ' '
     endif
   endif
-  return 'G '
+  return 'Git '
 endfunction
 
 function! s:VerifiedStash() abort
@@ -228,8 +231,8 @@ function! s:OpStash(action, with_index) abort
   let args = ['stash', a:action] + (a:with_index ? ['--index'] : []) + [meta.ref]
   let res = s:GitExecute(meta.dir, args)
   silent! checktime
-  if exists('*fugitive#ReloadStatus')
-    silent! call fugitive#ReloadStatus()
+  if exists('*FugitiveDidChange')
+    silent! call FugitiveDidChange(res)
   endif
   if res.exit_status != 0
     return s:Echo(s:FormatGitError(res, 'stash ' . (a:with_index ? a:action . ' --index' : a:action) . ' failed'), 'ErrorMsg')
@@ -272,19 +275,38 @@ endfunction
 
 " Section: Mappings and commands
 
+function! s:UndoBufferMaps(maps) abort
+  let undo = join(map(copy(a:maps), {_, m -> "execute 'silent! " . m[0] . 'unmap <buffer> ' . m[2:] . "'"}), ' | ')
+  let b:undo_ftplugin = exists('b:undo_ftplugin') ? b:undo_ftplugin . ' | ' . undo : undo
+endfunction
+
+nnoremap <silent> <Plug>(fustash-clist) <Cmd>Gcstash<CR>
+nnoremap <silent> <Plug>(fustash-llist) <Cmd>Glstash<CR>
+nnoremap <Plug>(fustash-push-message) :<C-U>Git stash push -m ""<Left>
+nnoremap <silent> <Plug>(fustash-apply-index) <Cmd>call <SID>OpStash('apply', 1)<CR>
+nnoremap <silent> <Plug>(fustash-apply) <Cmd>call <SID>OpStash('apply', 0)<CR>
+nnoremap <silent> <Plug>(fustash-pop-index) <Cmd>call <SID>OpStash('pop', 1)<CR>
+nnoremap <silent> <Plug>(fustash-pop) <Cmd>call <SID>OpStash('pop', 0)<CR>
+nnoremap <silent> <Plug>(fustash-drop) <Cmd>call <SID>OpStash('drop', 0)<CR>
+nnoremap <silent> <Plug>(fustash-branch) <Cmd>call <SID>PrefillBranch()<CR>
+nnoremap <silent> <Plug>(fustash-patch) <Cmd>call <SID>ShowPatch()<CR>
+nnoremap <silent> <Plug>(fustash-refresh) <Cmd>call <SID>RefreshCurrent()<CR>
+
 augroup Fustash
   autocmd!
-  autocmd FileType fugitive nnoremap <silent><buffer> czl <Cmd>GStashList<CR>
-        \| nnoremap <nowait><buffer> czm :<C-U>G stash push -m ""<Left>
-  autocmd FileType qf nnoremap <silent><buffer> cza <Cmd>call <SID>OpStash('apply', 1)<CR>
-        \| nnoremap <silent><buffer> czA <Cmd>call <SID>OpStash('apply', 0)<CR>
-        \| nnoremap <silent><buffer> czo <Cmd>call <SID>OpStash('pop', 1)<CR>
-        \| nnoremap <silent><buffer> czO <Cmd>call <SID>OpStash('pop', 0)<CR>
-        \| nnoremap <silent><buffer> czd <Cmd>call <SID>OpStash('drop', 0)<CR>
-        \| nnoremap <silent><buffer> czb <Cmd>call <SID>PrefillBranch()<CR>
-        \| nnoremap <silent><buffer> czp <Cmd>call <SID>ShowPatch()<CR>
-        \| nnoremap <silent><buffer> czr <Cmd>call <SID>RefreshCurrent()<CR>
+  autocmd FileType fugitive nmap <buffer> czl <Plug>(fustash-clist)
+        \| nmap <nowait><buffer> czm <Plug>(fustash-push-message)
+        \| call <SID>UndoBufferMaps(['n:czl', 'n:czm'])
+  autocmd FileType qf nmap <buffer> cza <Plug>(fustash-apply-index)
+        \| nmap <buffer> czA <Plug>(fustash-apply)
+        \| nmap <buffer> czo <Plug>(fustash-pop-index)
+        \| nmap <buffer> czO <Plug>(fustash-pop)
+        \| nmap <buffer> czd <Plug>(fustash-drop)
+        \| nmap <buffer> czb <Plug>(fustash-branch)
+        \| nmap <buffer> czp <Plug>(fustash-patch)
+        \| nmap <buffer> czr <Plug>(fustash-refresh)
+        \| call <SID>UndoBufferMaps(['n:cza', 'n:czA', 'n:czo', 'n:czO', 'n:czd', 'n:czb', 'n:czp', 'n:czr'])
 augroup END
 
-command! -nargs=0 GStashList call <SID>OpenStashList(0)
-command! -nargs=0 LGStashList call <SID>OpenStashList(1)
+command! -nargs=0 Gcstash call s:OpenStashList(0)
+command! -nargs=0 Glstash call s:OpenStashList(1)

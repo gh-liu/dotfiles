@@ -274,7 +274,7 @@ require("mini.files").setup({
 --   `Ul` runs `:Gllog` with no arguments. Add `-- %` or `-n N` as needed. Use `:0Gllog` for file history with diff peers.
 -- - Conflicts: `Ux<CR>` -> quickfix, then select a file and press `Ud`. Choose the native conflict
 --   if another comparison is available, then confirm with Enter.
--- - Stashes: `czl` in Fugitive status -> select a stash entry -> `Us<CR>`.
+-- - Stashes: `Uz` -> location list, `1Uz` / `czl` in Fugitive status -> quickfix; select a stash entry -> `Us<CR>`.
 --
 -- Native Fugitive: `>REV` opens the current file at REV. `:Gvdiffsplit!` keeps focus and defaults to parent(s), HEAD, index, or a three-way diff.
 -- `:Gvdiffsplit! {rev}` uses the current file path. `:Git blame %` blames the current file; in blame, `~` reblames at the parent, and `CTRL-o` / `CTRL-i` navigate the jumps.
@@ -353,8 +353,9 @@ function! s:CommitField(fmt) abort
 endfunction
 nnoremap <expr> Uc '@_:G commit '.(v:count ? '--no-verify' : '')..' --edit -m '.shellescape(<SID>CommitField('%s')).'<cr>'
 nnoremap Uf :<C-U>G commit --fixup=<C-R>=<SID>CommitField('%h')<CR>
+nmap <expr> Uz v:count ? "\<Plug>(fustash-clist)" : "\<Plug>(fustash-llist)"
 " Uppercase aliases guard stray Shift
-for s:k in split('d q s x l g m b w e r c f')
+for s:k in split('d q s x l g m b w e r c f z')
   execute 'nmap U' . toupper(s:k) . ' U' . s:k
 endfor
 for s:k in ['l', 'b']

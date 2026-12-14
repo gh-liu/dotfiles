@@ -104,19 +104,19 @@ local ok, err = pcall(function()
 	)
 
 	-- 1. fustash.vim must expose commands cleanly without leaking global helper functions.
-	assert(lua("return vim.fn.exists(':GStashList')") == 2, ":GStashList command must exist")
-	assert(lua("return vim.fn.exists(':LGStashList')") == 2, ":LGStashList command must exist")
+	assert(lua("return vim.fn.exists(':Gcstash')") == 2, ":Gcstash command must exist")
+	assert(lua("return vim.fn.exists(':Glstash')") == 2, ":Glstash command must exist")
 	assert(lua("return package.loaded['liu._fustash'] == nil"), "fustash must be pure Vimscript")
 
 	-- 2. Non-git directory and empty stash list must fail/notify cleanly without opening Quickfix.
-	lua("vim.cmd('messages clear'); vim.cmd('GStashList')")
-	assert(lua("return vim.fn.getqflist({ winid = 0 }).winid") == 0, "Non-git GStashList must not open qf")
+	lua("vim.cmd('messages clear'); vim.cmd('Gcstash')")
+	assert(lua("return vim.fn.getqflist({ winid = 0 }).winid") == 0, "Non-git Gcstash must not open qf")
 	local non_git_msg = lua("return vim.fn.execute('messages')")
 	assert(non_git_msg:find("not a git repository", 1, true), "Expected non-git error: " .. non_git_msg)
 
 	lua("local dir, file = ...; vim.cmd.cd(dir); vim.cmd.edit(file)", work, work .. "/app.txt")
-	lua("vim.cmd('messages clear'); vim.cmd('GStashList')")
-	assert(lua("return vim.fn.getqflist({ winid = 0 }).winid") == 0, "Empty GStashList must not open qf")
+	lua("vim.cmd('messages clear'); vim.cmd('Gcstash')")
+	assert(lua("return vim.fn.getqflist({ winid = 0 }).winid") == 0, "Empty Gcstash must not open qf")
 	local empty_msg = lua("return vim.fn.execute('messages')")
 	assert(empty_msg:find("no stashes", 1, true), "Expected empty stash notice: " .. empty_msg)
 
@@ -139,11 +139,11 @@ local ok, err = pcall(function()
 	git({ "stash", "push", "-m", "top\tstash" })
 	local stash_top_sha = git({ "rev-parse", "stash@{0}" })
 
-	-- 3. Fugitive status buffer mappings: czm prefills `G stash push -m ""` with cursor inside quotes, czl opens unified qf.
+	-- 3. Fugitive status buffer mappings: czm prefills `Git stash push -m ""` with cursor inside quotes, czl opens unified qf.
 	lua("vim.cmd('G')")
 	input("czm")
-	assert(lua("return vim.fn.getcmdline()") == 'G stash push -m ""', "czm cmdline mismatch")
-	assert(lua("return vim.fn.getcmdpos()") == 18, "czm cursor must sit inside quotes")
+	assert(lua("return vim.fn.getcmdline()") == 'Git stash push -m ""', "czm cmdline mismatch")
+	assert(lua("return vim.fn.getcmdpos()") == 20, "czm cursor must sit inside quotes")
 	input("<Esc>")
 
 	input("czl")
@@ -159,7 +159,7 @@ local ok, err = pcall(function()
 		}
 	]])
 	assert(qf_info.winid > 0, "czl must open Quickfix window")
-	assert(qf_info.title == ":GStashList", "Expected title :GStashList, got " .. qf_info.title)
+	assert(qf_info.title == ":Gcstash", "Expected title :Gcstash, got " .. qf_info.title)
 	assert(qf_info.count == 3 and qf_info.has_ctx, "Expected 3 stashes with fustash context")
 	assert(qf_info.metas[1].sha == stash_top_sha and qf_info.metas[1].ref == "stash@{0}")
 	assert(qf_info.metas[1].subject:find("top\tstash", 1, true), "Subject must preserve embedded TAB: " .. qf_info.metas[1].subject)
@@ -182,12 +182,24 @@ local ok, err = pcall(function()
 		"Unexpected rendered qf line: " .. qf_line1
 	)
 
-	-- 4. LGStashList opens Location list without clobbering Quickfix stack.
+	-- 4. Glstash and Uz open Location list without clobbering Quickfix stack; 1Uz opens Quickfix.
 	lua("vim.cmd('cclose'); vim.cmd('wincmd p')")
-	lua("vim.cmd('LGStashList')")
+	lua("vim.cmd('Glstash')")
 	local loc_title = lua("return vim.fn.getloclist(0, { title = 0 }).title")
-	assert(loc_title == ":LGStashList", "Expected Location list title :LGStashList, got " .. loc_title)
-	lua("vim.cmd('lclose')")
+	assert(loc_title == ":Glstash", "Expected Location list title :Glstash, got " .. loc_title)
+	lua("vim.cmd('lclose'); vim.fn.setloclist(0, {}, 'f')")
+	input("Uz")
+	assert(lua("return vim.fn.getloclist(0, { title = 0 }).title") == ":Glstash", "Uz must open Location list :Glstash")
+	lua("vim.cmd('lclose'); vim.fn.setloclist(0, {}, 'f')")
+	input("UZ")
+	assert(lua("return vim.fn.getloclist(0, { title = 0 }).title") == ":Glstash", "UZ must alias Uz to Location list :Glstash")
+	lua("vim.cmd('lclose'); vim.fn.setqflist({}, 'f')")
+	input("1Uz")
+	assert(lua("return vim.fn.getqflist({ title = 0 }).title") == ":Gcstash", "1Uz must open Quickfix :Gcstash")
+	lua("vim.cmd('cclose'); vim.fn.setqflist({}, 'f')")
+	input("1UZ")
+	assert(lua("return vim.fn.getqflist({ title = 0 }).title") == ":Gcstash", "1UZ must alias 1Uz to Quickfix :Gcstash")
+	lua("vim.cmd('cclose')")
 
 	-- 5. cza (apply --index) and czA (apply) sync open worktree buffers and index while keeping stash list intact.
 	lua("vim.cmd.edit(...); vim.cmd('copen')", work .. "/app.txt")
@@ -230,10 +242,10 @@ local ok, err = pcall(function()
 	assert(git({ "rev-parse", "stash@{1}" }) == stash_top_sha, "External push must shift the selected stash")
 	local stashes_after_push = git({ "stash", "list", "--format=%H" })
 	assert(
-		lua("return vim.fn.getcmdline()") == "G stash branch  " .. stash_untracked_sha,
+		lua("return vim.fn.getcmdline()") == "Git stash branch  " .. stash_untracked_sha,
 		"czb must pin the selected SHA"
 	)
-	assert(lua("return vim.fn.getcmdpos()") == 16, "czb cursor must sit between `branch ` and SHA")
+	assert(lua("return vim.fn.getcmdpos()") == 18, "czb cursor must sit between `branch ` and SHA")
 	input("from-stash<CR>")
 	assert(git({ "branch", "--show-current" }) == "from-stash", "czb must create and switch to the named branch")
 	assert(vim.fn.readfile(work .. "/app.txt")[2] == "line2-untracked", "Branch must apply the selected stash")
@@ -248,7 +260,7 @@ local ok, err = pcall(function()
 	assert(vim.fn.delete(work .. "/extra_untracked.txt") == 0)
 	git({ "switch", "main" })
 	git({ "stash", "drop", "stash@{0}" })
-	lua("vim.cmd('silent! checktime'); vim.cmd('GStashList')")
+	lua("vim.cmd('silent! checktime'); vim.cmd('Gcstash')")
 
 	-- 7. :Cfilter preserves user_data.fustash so czd still drops the targeted stash and prints recovery SHA.
 	lua("vim.cmd('messages clear'); vim.cmd('Cfilter /with-untracked/')")

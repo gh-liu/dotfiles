@@ -322,9 +322,9 @@ local function run()
 	assert_span(loc_lines, loc_marks, 1, "636dace5", "Number", "Gllog hash")
 	assert_span(loc_lines, loc_marks, 1, "HEAD", "Keyword", "Gllog HEAD")
 
-	-- Full 40-char commit module (e.g. :GStashList) must be shortened to 7 chars.
+	-- Full 40-char commit module (e.g. :Gcstash) must be shortened to 7 chars.
 	lines, marks = render_qf({
-		title = ":GStashList",
+		title = ":Gcstash",
 		items = {
 			{
 				filename = "fugitive:///repo/.git//" .. sha_a,
@@ -337,7 +337,7 @@ local function run()
 		},
 	})
 	assert(lines[1] == "0e6bb05 │ WIP on master: stash test", "Full-SHA commit module must shorten to 7 chars: " .. lines[1])
-	assert_span(lines, marks, 1, "0e6bb05", "Number", "GStashList hash")
+	assert_span(lines, marks, 1, "0e6bb05", "Number", "Gcstash hash")
 
 	-- 6. Truncated and non-truncated prefixes (plain, qualified, and UTF-8) must align separators to the exact same display column.
 	vim.o.columns = 90
