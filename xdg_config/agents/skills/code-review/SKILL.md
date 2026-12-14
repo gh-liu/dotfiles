@@ -11,7 +11,9 @@ Audit the requested target against its stated requirement, surrounding contracts
 
 ## Ground the review in actual state
 
-- For current-state reviews, inspect the target as it exists. For a commit or explicit diff, stop if its diff is empty. For working-tree reviews, include staged, unstaged, and untracked files in scope before deciding there is nothing to review. Trace relevant callers, types, schemas, contracts, dependency manifests, and active project design docs before forming judgments.
+- Review a current-state target as it exists, even without a diff. For an explicit diff, stop if it is empty.
+- For working-tree reviews, report no changes only after checking staged, unstaged, and untracked files in scope.
+- Trace relevant callers, types, schemas, contracts, dependency manifests, and active design decisions before judging impact.
 - Check available build, typecheck, lint, and test results before treating a change as ready, noting missing, failing, or stale checks as review risks rather than assuming they passed.
 
 ## Evaluate correctness, necessity, and testability
@@ -21,8 +23,8 @@ Audit the requested target against its stated requirement, surrounding contracts
 - Flag implicit state machines (scattered booleans or mutually dependent optionals that permit illegal states), hand-mirrored types duplicating a library or schema definition, broad error swallowing that hides invariant violations, and user-facing errors or copy that leak internal implementation details.
 - Apply a necessity check to every substantive change: ask what breaks if it is omitted or replaced with a simpler mechanism already in the codebase, standard library, or existing project dependencies; for stacked or dependent changes, verify each unit on its minimal dependency set before integrated review.
 - Check whether tests exercise the changed observable contract and would actually fail if the defect or regression returned; flag shallow mocks or happy-path-only coverage.
-- For designs, specs, or implementation plans, separate high-altitude review (root problem, reuse, YAGNI, alternatives) from execution readiness (falsifiable, implementation-independent acceptance criteria that reject plausible near-misses, zero unmade design decisions left to the implementer, and an explicit target file boundary).
-- Paraphrase in 3–5 sentences what a non-trivial spec proposes and how the existing system works before listing defects—a wrong paraphrase exposes missing context or broken logic.
+- For a proposal, test whether the problem is real, the assumptions hold, and a simpler alternative would suffice. State your interpretation only if it affects a finding.
+- For a spec, check whether observable criteria reject plausible near-misses. For a plan intended for implementation, also check change boundaries, unresolved design decisions, and how each step will be verified. Do not require file-level details from an early proposal.
 - Ignore style preferences already enforced by linters or formatters, but flag misleading names or abstractions that contradict actual invariants or behavior.
 
 ## Deliver high-signal findings
