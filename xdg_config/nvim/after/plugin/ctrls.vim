@@ -2,6 +2,11 @@
 " <C-s>      Jump between :shell and the previous window (new tab on first use).
 " [N]<C-s>   Open :shell as a horizontal split N lines high in the current tab.
 
+if exists('g:loaded_ctrls')
+  finish
+endif
+let g:loaded_ctrls = 1
+
 let s:term_buf = -1
 let s:prevwid = 0
 

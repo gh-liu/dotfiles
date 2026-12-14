@@ -1,7 +1,8 @@
 " Run Just recipes through vim-dispatch (:Just <recipe> [args] with recipe completion).
-if exists(':Dispatch') != 2
+if exists('g:loaded_just') || exists(':Dispatch') != 2
   finish
 endif
+let g:loaded_just = 1
 
 function! s:CompleteRecipe(arglead, cmdline, cursorpos) abort
   if !executable('just')

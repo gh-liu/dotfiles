@@ -2,6 +2,11 @@
 "   :UndoWipe         clear current buffer's undo + delete its undo files in &undodir
 "   :UndoWipe ++all   delete undo files in the first directory in &undodir
 " :h clear-undo  :h undofile()  :h persistent-undo
+if exists('g:loaded_undo')
+  finish
+endif
+let g:loaded_undo = 1
+
 command! -nargs=? -bar -complete=customlist,s:UndoWipeComplete UndoWipe call s:UndoWipe(<q-args>)
 
 function! s:UndoWipeComplete(a, c, p) abort

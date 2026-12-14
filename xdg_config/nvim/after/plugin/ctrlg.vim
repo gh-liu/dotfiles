@@ -1,4 +1,9 @@
 " Enhanced <C-g>: prints file info + mtime, cwd scope, git branch, session, PID, and nearest top-level line.
+if exists('g:loaded_ctrlg')
+  finish
+endif
+let g:loaded_ctrlg = 1
+
 function! s:CtrlG() abort
   let msg = []
 

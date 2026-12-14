@@ -1,5 +1,10 @@
 " Diff/conflict hunk navigation and textobject (adapted from tpope/vim-unimpaired).
 " Intentionally overrides Neovim 0.13 Visual [n/]n treesitter sibling selection.
+if exists('g:loaded_diff_hunks')
+  finish
+endif
+let g:loaded_diff_hunks = 1
+
 nnoremap <silent> [n :<C-U>call <SID>Context(1)<CR>
 nnoremap <silent> ]n :<C-U>call <SID>Context(0)<CR>
 xnoremap <silent> [n :<C-U>exe 'normal! gv'<Bar>call <SID>Context(1)<CR>

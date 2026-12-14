@@ -2,11 +2,15 @@
 " gz{motion} / gzz / {Visual}gz   :Twrite the lines
 " gZ{motion} / gZZ / {Visual}gZ   send-keys line by line
 " [count] re-prompts the target pane (remembered per buffer in b:tbone_write_pane).
-if !exists(':Twrite') | finish | endif
+if exists('g:loaded_tbone_operators') || exists(':Twrite') != 2
+  finish
+endif
+let g:loaded_tbone_operators = 1
 
 function! s:TboneTarget(count) abort
   let l:target = get(b:, 'tbone_write_pane', '')
   if a:count > 0 || empty(l:target)
+    " vim-tbone exposes commands only; completion and raw send-keys live in autoload/tbone.vim.
     let l:target = input('Twrite target: ', l:target, 'custom,tbone#complete_panes')
     if empty(l:target) | return '' | endif
     let b:tbone_write_pane = l:target
