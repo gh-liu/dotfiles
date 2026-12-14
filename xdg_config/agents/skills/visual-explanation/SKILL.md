@@ -15,8 +15,8 @@ Use a minimal, evidence-grounded diagram, table, diff, or screenshot only when i
 | --- | --- |
 | Which condition changes the path or state? | Pseudocode showing conditions and outcomes. |
 | What contains what? | Text tree for hierarchy and composition. |
-| Who calls whom, and where does the result return? | Mermaid sequence diagram (or compact text/ASCII call flow when unrendered). |
-| How do states transition or data flow? | Mermaid state diagram or flowchart (or text/ASCII flow when unrendered). |
+| Who calls whom, and where does the result return? | Sequence diagram. |
+| How do states transition or data flow? | State diagram or flowchart. |
 | How do options or cases compare across attributes? | Markdown table with parallel columns. |
 | How do metrics vary across inputs or time? | Chart (or compact summary table in plain text) with labeled axes and units. |
 | Which step changed in code or design? | Diff with enough context to locate the change. |
@@ -25,7 +25,7 @@ Use a minimal, evidence-grounded diagram, table, diff, or screenshot only when i
 ## Ground and adapt to the medium
 
 - Mark statically unverified dispatch paths or runtime branches explicitly, and label planned elements so they are never mistaken for current behavior.
-- Match the output medium: use compact text trees, pseudocode, Markdown tables, or simple ASCII flows where Mermaid cannot render, and keep copyable commands or code as plain text.
+- Use Mermaid where supported. Otherwise use compact text trees, pseudocode, Markdown tables, or ASCII flows. Keep copyable commands and code as plain text.
 - When the real app is unavailable for UI explanations, prefer a minimal HTML/SVG prototype where previewable—or a text wireframe in plain-text or read-only sessions—over a generated image; reserve generated images for visual concepts and mark what still needs verification in the real app.
 
 ## Keep the visual minimal

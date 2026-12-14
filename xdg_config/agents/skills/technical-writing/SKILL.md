@@ -22,7 +22,7 @@ Identify who will read the text and what they need to do afterward. When revisin
 
 - Use concrete subjects, active verbs, and one consistent term per concept; preserve exact identifiers, API names, commands, and quotes, expanding unfamiliar abbreviations on first use.
 - Check every claim against available evidence, keeping preconditions, scope, units, and exceptions intact. When revising standalone text without evidence, flag unsupported or ambiguous claims instead of inventing facts, and keep observations, inferences, and recommendations distinct.
-- Calibrate caveats and capability claims against concrete reader decisions: drop blanket disclaimers that change no action, narrow claims to verified evidence, relocate operational warnings to the exact step where a choice happens, and keep only evidence-backed constraints.
+- Drop caveats that change no reader decision. Put concrete warnings immediately before the action they affect.
 
 ## Examples
 

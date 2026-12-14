@@ -26,7 +26,7 @@ Frame ambiguous software engineering requests as bounded, testable problems grou
 ## Specify and communicate outcomes
 
 - Express key requirements as concrete normal, boundary, and failure scenarios (using `Given / When / Then` when helpful) at the observable interface, marking unestablished thresholds or invariants open.
-- Before handoff, distinguish deterministic checks from semantic checks: verify directly that a cited test exists, then read its assertions to judge whether they support the claimed behavior.
+- If a test is cited as evidence of an existing guarantee, check what it actually asserts, not just its name.
 - Stop modeling once remaining unknowns have safe defaults or an explicit validation plan. Respond in natural language with only the elements needed for the next decision, keeping process labels (`Step 1`, checklist scores, framework names) out of the response.
 - Create or edit documentation files only when requested or required by repository conventions, updating an existing document or one consolidated file rather than splitting boilerplate specs.
 
