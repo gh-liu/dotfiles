@@ -70,8 +70,8 @@ local function lookup_commit_ref(ref_cache, dir, sha)
 	end
 	local refs = ref_cache[dir]
 	if refs == nil then
-		if fn.exists("*FugitiveRepoRefs") == 1 then
-			local ok, res = pcall(fn.FugitiveRepoRefs, dir)
+		if fn.exists("*FudiffRepoRefs") == 1 then
+			local ok, res = pcall(fn.FudiffRepoRefs, dir)
 			refs = (ok and type(res) == "table") and res or false
 		else
 			refs = false

@@ -148,12 +148,12 @@ local ok, err = pcall(function()
 	)
 
 	-- 1. 1Ub / 1UB must not register '1' as a Normal-mode mapping prefix,
-	-- and fudiff.vim must export only FugitiveQfDiffTarget() and FugitiveRepoRefs().
+	-- and fudiff.vim must export only FudiffQfDiffTarget() and FudiffRepoRefs().
 	assert(lua("return vim.fn.maparg('1Ub', 'n')") == "", "1Ub must not be mapped separately")
 	assert(lua("return vim.fn.maparg('1UB', 'n')") == "", "1UB must not be mapped separately")
 	assert(lua("return vim.fn.mapcheck('1', 'n')") == "", "Digit 1 must not be a Normal-mode prefix")
-	assert(lua("return vim.fn.exists('*FugitiveQfDiffTarget')") == 1, "FugitiveQfDiffTarget must exist")
-	assert(lua("return vim.fn.exists('*FugitiveRepoRefs')") == 1, "FugitiveRepoRefs must exist")
+	assert(lua("return vim.fn.exists('*FudiffQfDiffTarget')") == 1, "FudiffQfDiffTarget must exist")
+	assert(lua("return vim.fn.exists('*FudiffRepoRefs')") == 1, "FudiffRepoRefs must exist")
 	assert(lua("return vim.fn.exists(':Fudiff')") == 0, ":Fudiff command must not exist")
 	assert(lua("return vim.fn.exists('*FugitiveQfReviewContext')") == 0, "FugitiveQfReviewContext must not be global")
 	assert(lua("return vim.fn.exists('*FugitiveQfDiffOpen')") == 0, "FugitiveQfDiffOpen must not be global")
@@ -174,31 +174,31 @@ local ok, err = pcall(function()
 		vim.cmd('tab split')
 		vim.cmd('G! difftool --name-status HEAD')
 		vim.cmd('cfirst')
-		local peer = f.FugitiveQfDiffTarget()
+		local peer = f.FudiffQfDiffTarget()
 		assert(peer ~= '')
 		vim.cmd('0G! difftool --name-status')
 		vim.cmd('Lfilter /no-such-entry/')
 		vim.cmd('lclose')
 		vim.cmd('cclose')
-		assert(f.FugitiveQfDiffTarget() == peer, 'Empty LL must allow the existing QF')
+		assert(f.FudiffQfDiffTarget() == peer, 'Empty LL must allow the existing QF')
 		for _, split in ipairs({'split', 'tab split'}) do
 			vim.cmd(split)
-			assert(f.FugitiveQfDiffTarget() == peer, split .. ': copied empty LL masked QF')
+			assert(f.FudiffQfDiffTarget() == peer, split .. ': copied empty LL masked QF')
 			vim.cmd('close')
 		end
 		vim.cmd('tab split')
 		vim.cmd('G! difftool --name-status')
 		vim.cmd('tabclose')
-		assert(f.FugitiveQfDiffTarget():find('//0/', 1, true))
+		assert(f.FudiffQfDiffTarget():find('//0/', 1, true))
 		vim.cmd('colder')
 		for _ = 1, vim.o.chistory + 1 do vim.cmd('Cfilter /new/') end
-		assert(f.FugitiveQfDiffTarget() == peer, 'Filtered historical peer must still work')
+		assert(f.FudiffQfDiffTarget() == peer, 'Filtered historical peer must still work')
 		local item = f.getqflist()[1]
 		item.user_data = {fugitive_peer=item.user_data.fugitive_peer}
 		f.setqflist({{bufnr=f.bufadd('other.txt'), lnum=1}, item}, ' ')
-		assert(f.FugitiveQfDiffTarget() == '', 'Do not search non-current rows')
+		assert(f.FudiffQfDiffTarget() == '', 'Do not search non-current rows')
 		f.setqflist({}, 'a', {idx=2})
-		assert(f.FugitiveQfDiffTarget() == peer, 'A peer needs no origin metadata')
+		assert(f.FudiffQfDiffTarget() == peer, 'A peer needs no origin metadata')
 		vim.cmd('Gclog!')
 		vim.cmd('Gllog!')
 		vim.cmd('lclose')
@@ -226,7 +226,7 @@ local ok, err = pcall(function()
 		vim.cmd('cfirst')
 		-- Drop the entire queued command before CmdlineEnter.
 		vim.keymap.set('n', 'Z', function()
-			vim.fn.FugitiveQfDiffTarget('invoke')
+			vim.fn.FudiffQfDiffTarget('invoke')
 			while vim.fn.getchar(0) ~= 0 do end
 		end, {buffer=true})
 	]])
@@ -238,7 +238,7 @@ local ok, err = pcall(function()
 		-- Abort and immediately replay against another peer, with no idle gap.
 		vim.api.nvim_create_autocmd('CmdlineEnter', {once=true, callback=function()
 			while vim.fn.getchar(0) ~= 0 do end
-			local replay = ":G! difftool --name-status\r:cfirst\r:call FugitiveQfDiffTarget('repeat')\r"
+			local replay = ":G! difftool --name-status\r:cfirst\r:call FudiffQfDiffTarget('repeat')\r"
 			vim.api.nvim_feedkeys(string.char(27) .. replay, 'ni', false)
 		end})
 	]])
@@ -264,7 +264,7 @@ local ok, err = pcall(function()
 		assert(#diff_wins() == 0, "Interrupted Ud must not open a diff")
 		assert_no_pending_hooks()
 		if key == 3 then
-			lua("vim.cmd('G! difftool --name-status'); vim.cmd('cfirst'); vim.fn.FugitiveQfDiffTarget('repeat')")
+			lua("vim.cmd('G! difftool --name-status'); vim.cmd('cfirst'); vim.fn.FudiffQfDiffTarget('repeat')")
 			assert(#diff_wins() == 2, "First replay after interruption must succeed")
 			input("Uq")
 			lua("vim.cmd('G! difftool --name-status HEAD'); vim.cmd('cfirst')")
@@ -356,7 +356,7 @@ local ok, err = pcall(function()
 		vim.cmd("tab split")
 	]])
 	local qf_before = lua("return vim.fn.getqflist({ id = 0, idx = 0, items = 1 })")
-	local qf_peer = lua("return vim.fn.FugitiveQfDiffTarget()")
+	local qf_peer = lua("return vim.fn.FudiffQfDiffTarget()")
 	assert(qf_peer:find(c3_sha, 1, true), "Quickfix must initially point to HEAD")
 	input("Us HEAD<CR>")
 	lua("vim.cmd('lfirst')")
@@ -373,7 +373,7 @@ local ok, err = pcall(function()
 	input("Uq")
 
 	input("Us")
-	assert(lua("return vim.fn.getcmdline()") == "0G! difftool --name-status ", "Us must prefill location-list difftool")
+	assert(lua("return vim.fn.getcmdline()") == "0Git! difftool --name-status ", "Us must prefill location-list difftool")
 	input("<CR>")
 	local original_loc_id = lua("return vim.fn.getloclist(0, { id = 0 }).id")
 	assert(original_loc_id > 0, "Us must populate location list")
@@ -424,7 +424,7 @@ local ok, err = pcall(function()
 		input("Uq")
 	end
 	lua("vim.fn.setloclist(0, {}, ' ', { items = {{ bufnr = vim.api.nvim_get_current_buf(), lnum = 1 }} })")
-	assert(lua("return vim.fn.FugitiveQfDiffTarget()") == qf_peer, "Non-review LL must not mask quickfix")
+	assert(lua("return vim.fn.FudiffQfDiffTarget()") == qf_peer, "Non-review LL must not mask quickfix")
 	lua("vim.cmd('lolder'); vim.cmd('lfirst')")
 	lua("vim.cmd('Lfilter /no-such-review-entry/')")
 	for _, mapping in ipairs({ "Ud", "@:", "@@" }) do
@@ -467,7 +467,7 @@ local ok, err = pcall(function()
 	input("Uq")
 	assert(vim.deep_equal(lua("return vim.fn.getqflist({ id = 0, idx = 0, items = 1 })"), qf_before), "Location review must leave quickfix unchanged")
 	lua("vim.cmd('tabclose')")
-	assert(lua("return vim.fn.FugitiveQfDiffTarget()") == qf_peer, "Other windows must keep using quickfix")
+	assert(lua("return vim.fn.FudiffQfDiffTarget()") == qf_peer, "Other windows must keep using quickfix")
 
 	-- 3. Unstaged (INDEX->WORKTREE) and staged (commit->INDEX) diffs + DiffFlag.
 	lua("vim.cmd('G difftool --name-status')")
@@ -524,7 +524,7 @@ local ok, err = pcall(function()
 	input("Ud")
 	assert(lua("return vim.fn.getcmdline()") == "Gvdiffsplit! ", "Ud without peer must prefill :Gvdiffsplit! ")
 	input("<Esc>")
-	assert(lua("return vim.fn.getreg(':')"):find("FugitiveQfDiffTarget('repeat')", 1, true), "Ud without peer must not clobber @: before <CR>")
+	assert(lua("return vim.fn.getreg(':')"):find("FudiffQfDiffTarget('repeat')", 1, true), "Ud without peer must not clobber @: before <CR>")
 	input("@:")
 	assert(#diff_wins() == 0 and lua("return vim.fn.getcmdline()") == "Gvdiffsplit! ", "@: without a peer must prefill without opening the native diff")
 	input("<CR>")
@@ -538,7 +538,7 @@ local ok, err = pcall(function()
 	lua("vim.api.nvim_win_set_cursor(0, { 1, 0 })")
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. empty_tree .. ".." .. root_sha,
+		lua("return vim.fn.getcmdline()") == "Git! difftool --name-status " .. empty_tree .. ".." .. root_sha,
 		"qf Normal Us on root commit must diff from empty tree"
 	)
 	input("<Esc>")
@@ -546,7 +546,7 @@ local ok, err = pcall(function()
 	lua("vim.api.nvim_win_set_cursor(0, { 2, 0 })")
 	input("VjUs")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. root_sha .. ".." .. c3_sha,
+		lua("return vim.fn.getcmdline()") == "Git! difftool --name-status " .. root_sha .. ".." .. c3_sha,
 		"qf Visual Us forward must include oldest selected commit"
 	)
 	input("<Esc>")
@@ -554,7 +554,7 @@ local ok, err = pcall(function()
 	lua("vim.api.nvim_win_set_cursor(0, { 3, 0 })")
 	input("VkUs")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. root_sha .. ".." .. c3_sha,
+		lua("return vim.fn.getcmdline()") == "Git! difftool --name-status " .. root_sha .. ".." .. c3_sha,
 		"qf Visual Us reverse must normalize oldest..newest and include oldest"
 	)
 	input("<Esc>")
@@ -573,7 +573,7 @@ local ok, err = pcall(function()
 	]], work, c3_sha, side_sha)
 	input("VjUs")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. c3_sha .. ".." .. side_sha,
+		lua("return vim.fn.getcmdline()") == "Git! difftool --name-status " .. c3_sha .. ".." .. side_sha,
 		"Diverged Visual Us must preserve selection order"
 	)
 	input("<Esc>")
@@ -583,13 +583,13 @@ local ok, err = pcall(function()
 	lua("vim.cmd('Gedit ' .. ...)", root_sha)
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. empty_tree .. ".." .. root_sha,
+		lua("return vim.fn.getcmdline()") == "0Git! difftool --name-status " .. empty_tree .. ".." .. root_sha,
 		"FugitiveCommit Us on root commit must use empty tree base in the location list"
 	)
 	input("<Esc>")
 	input("1Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. empty_tree .. ".." .. root_sha,
+		lua("return vim.fn.getcmdline()") == "Git! difftool --name-status " .. empty_tree .. ".." .. root_sha,
 		"1Us in a commit buffer must target quickfix"
 	)
 	input("<Esc>")
@@ -597,7 +597,7 @@ local ok, err = pcall(function()
 	lua("vim.cmd('Gedit ' .. ...)", root_sha .. ":" .. vim.fn.fnameescape(old_rel))
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. empty_tree .. ".." .. root_sha,
+		lua("return vim.fn.getcmdline()") == "0Git! difftool --name-status " .. empty_tree .. ".." .. root_sha,
 		"FugitiveBlob Us on root commit must use empty tree base in the location list"
 	)
 	input("<Esc>")
@@ -675,13 +675,13 @@ local ok, err = pcall(function()
 
 	lua("vim.cmd('G difftool --name-status ' .. ...)", root_sha .. ".." .. c2_sha)
 	lua("vim.cmd('Cfilter /new/'); vim.cmd('cfirst')")
-	local peer_filtered = lua("return vim.fn.FugitiveQfDiffTarget()")
+	local peer_filtered = lua("return vim.fn.FudiffQfDiffTarget()")
 	assert(peer_filtered ~= "", "Filtered qf must retain peer")
 	lua("vim.cmd('colder'); vim.cmd('cfirst')")
-	local peer_older = lua("return vim.fn.FugitiveQfDiffTarget()")
+	local peer_older = lua("return vim.fn.FudiffQfDiffTarget()")
 	assert(peer_older ~= "", "colder qf must retain peer")
 	lua("vim.cmd('cnewer'); vim.cmd('cfirst')")
-	local peer_newer = lua("return vim.fn.FugitiveQfDiffTarget()")
+	local peer_newer = lua("return vim.fn.FudiffQfDiffTarget()")
 	assert(peer_newer == peer_filtered, "cnewer qf must restore filtered peer")
 
 	-- 12. Added (A), deleted (D), special chars (%, $, !, [, ]), and merge commits.
@@ -729,10 +729,10 @@ local ok, err = pcall(function()
 		input("Uq")
 	end
 
-	-- Ud records dynamic FugitiveQfDiffTarget() execution in @:, so @: and @@ re-resolve peers across files and refresh when in diff mode.
+	-- Ud records dynamic FudiffQfDiffTarget() execution in @:, so @: and @@ re-resolve peers across files and refresh when in diff mode.
 	lua("vim.cmd('cfirst')")
 	input("Ud")
-	assert(lua("return vim.fn.getreg(':')"):find("FugitiveQfDiffTarget('repeat')", 1, true), "Auto-opened Ud must store a dynamic command in @:")
+	assert(lua("return vim.fn.getreg(':')"):find("FudiffQfDiffTarget('repeat')", 1, true), "Auto-opened Ud must store a dynamic command in @:")
 	local dw1 = diff_wins()
 	assert(#dw1 == 2, "Expected 2 diff windows for item 1 via Ud")
 	input("Uq")
@@ -761,7 +761,7 @@ local ok, err = pcall(function()
 	lua("vim.cmd('Gedit ' .. ...)", merge_sha)
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. c5_sha .. ".." .. merge_sha,
+		lua("return vim.fn.getcmdline()") == "0Git! difftool --name-status " .. c5_sha .. ".." .. merge_sha,
 		"Merge commit Us must diff against first parent in the location list"
 	)
 	input("<Esc>")
@@ -770,7 +770,7 @@ local ok, err = pcall(function()
 	git({ "tag", "-a", "review-tag", "-m", "review tag", c5_sha })
 	lua("vim.cmd('Gedit review-tag')")
 	assert(lua("return vim.b.fugitive_type") == "tag", "Gedit must open the tag object")
-	for _, route in ipairs({ { "Us", "0G!" }, { "1Us", "G!" } }) do
+	for _, route in ipairs({ { "Us", "0Git!" }, { "1Us", "Git!" } }) do
 		input(route[1])
 		assert(lua("return vim.fn.getcmdline()") == route[2] .. " difftool --name-status " .. c4_sha .. ".." .. c5_sha, route[1] .. " must use the tagged commit and its parent")
 		input("<Esc>")
@@ -781,14 +781,14 @@ local ok, err = pcall(function()
 	lua("vim.api.nvim_win_set_cursor(0, { 1, 0 })")
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. c3_sha .. ".." .. c4_sha,
+		lua("return vim.fn.getcmdline()") == "0Git! difftool --name-status " .. c3_sha .. ".." .. c4_sha,
 		"Location list Normal Us must resolve commit range in the location list"
 	)
 	input("<Esc>")
 	lua("vim.api.nvim_win_set_cursor(0, { 1, 0 })")
 	input("VjUs")
 	assert(
-		lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. c3_sha .. ".." .. c5_sha,
+		lua("return vim.fn.getcmdline()") == "0Git! difftool --name-status " .. c3_sha .. ".." .. c5_sha,
 		"Location list Visual Us must include oldest selected commit"
 	)
 	input("<Esc>")
@@ -807,7 +807,7 @@ local ok, err = pcall(function()
 	lua("vim.api.nvim_win_set_cursor(0, { 2, 0 })")
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. merge_sha .. ".." .. wt_sha,
+		lua("return vim.fn.getcmdline()") == "Git! difftool --name-status " .. merge_sha .. ".." .. wt_sha,
 		"Linked worktree qf Normal Us must succeed when cwd is main repo"
 	)
 	input("<CR>")
@@ -855,7 +855,7 @@ local ok, err = pcall(function()
 	assert(inactive_msg:find("active repository", 1, true), "Inactive-repo qf Us must warn: " .. inactive_msg)
 	lua("vim.cmd('cclose')")
 
-	-- Cross-worktree INDEX <-> WORKTREE must be rejected by both FugitiveQfDiffTarget and DiffFlag.
+	-- Cross-worktree INDEX <-> WORKTREE must be rejected by both FudiffQfDiffTarget and DiffFlag.
 	lua([[
 		local work, wt = ...
 		local wt_stage = "fugitive://" .. work .. "/.git/worktrees/worktree-side//0/added_later.txt"
@@ -869,7 +869,7 @@ local ok, err = pcall(function()
 			items = { { filename = wt_stage, lnum = 1, valid = 1, user_data = { fugitive_peer = main_file } } },
 		})
 		vim.cmd("cfirst")
-		assert(vim.fn.FugitiveQfDiffTarget() == "", "wt stage item must reject main worktree peer")
+		assert(vim.fn.FudiffQfDiffTarget() == "", "wt stage item must reject main worktree peer")
 
 		-- Forward direction: wt worktree item + main stage peer.
 		vim.cmd.edit(wt_file)
@@ -877,7 +877,7 @@ local ok, err = pcall(function()
 			items = { { filename = wt_file, lnum = 1, valid = 1, user_data = { fugitive_peer = main_stage } } },
 		})
 		vim.cmd("cfirst")
-		assert(vim.fn.FugitiveQfDiffTarget() == "", "wt worktree item must reject main stage peer")
+		assert(vim.fn.FudiffQfDiffTarget() == "", "wt worktree item must reject main stage peer")
 
 		-- DiffFlag must not label wt INDEX paired with main WORKTREE.
 		vim.cmd("tabnew")
@@ -895,7 +895,7 @@ local ok, err = pcall(function()
 	lua("vim.cmd('Gedit ' .. ...)", c5_sha)
 	input("US")
 	assert(
-		lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. c4_sha .. ".." .. c5_sha,
+		lua("return vim.fn.getcmdline()") == "0Git! difftool --name-status " .. c4_sha .. ".." .. c5_sha,
 		"FugitiveCommit US must prefill parent..commit difftool in the location list"
 	)
 	input("<Esc>")
@@ -909,7 +909,7 @@ local ok, err = pcall(function()
 	]])
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status ",
+		lua("return vim.fn.getcmdline()") == "Git! difftool --name-status ",
 		"Normal Us on bufnr==0 line must fall back to empty difftool cmdline instead of alternate buffer"
 	)
 	input("<Esc>")
@@ -935,7 +935,7 @@ local ok, err = pcall(function()
 	assert(vim.deep_equal(lua("return vim.fn.getqflist({ id = 0, idx = 0, items = 1 })"), log_qf_before), "Loclist log must not change quickfix")
 	lua("vim.cmd('lopen')")
 	input("Us")
-	assert(lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. c4_sha .. ".." .. c5_sha, "Filtered loclist log must still allow commit selection")
+	assert(lua("return vim.fn.getcmdline()") == "0Git! difftool --name-status " .. c4_sha .. ".." .. c5_sha, "Filtered loclist log must still allow commit selection")
 	input("<Esc>")
 	local input_log_id = lua("return vim.fn.getloclist(0, { id = 0 }).id")
 	input("1Us<CR>")
@@ -1000,7 +1000,7 @@ local ok, err = pcall(function()
 				items = { { filename = target_uri, lnum = 1, valid = 1, user_data = ud } },
 			})
 			vim.cmd("cfirst")
-			assert(vim.fn.FugitiveQfDiffTarget() == "", "Invalid/cross-repo peer must be rejected: " .. vim.inspect(ud))
+			assert(vim.fn.FudiffQfDiffTarget() == "", "Invalid/cross-repo peer must be rejected: " .. vim.inspect(ud))
 		end
 
 		-- Authoritative qf.context mismatch / cleared entry must block stale user_data and clear it on PersistDifftoolPeers.
@@ -1009,12 +1009,12 @@ local ok, err = pcall(function()
 			items = { { filename = target_uri, lnum = 1, valid = 1, user_data = { keep = 1, fugitive_peer = valid_peer } } },
 		})
 		vim.cmd("cfirst")
-		assert(vim.fn.FugitiveQfDiffTarget() ~= "", "Matching authoritative context must resolve peer")
+		assert(vim.fn.FudiffQfDiffTarget() ~= "", "Matching authoritative context must resolve peer")
 
 		-- Clear context diff (e.g., became a 2-parent merge or non-diff item) while stale user_data remains.
 		local q = vim.fn.getqflist({ id = 0, idx = 0, items = 1 })
 		vim.fn.setqflist({}, "r", { id = q.id, idx = q.idx, context = { items = { {} } }, items = q.items })
-		assert(vim.fn.FugitiveQfDiffTarget() == "", "Stale user_data must not override cleared authoritative context")
+		assert(vim.fn.FudiffQfDiffTarget() == "", "Stale user_data must not override cleared authoritative context")
 		vim.cmd("doautocmd QuickFixCmdPost cfugitive-difftool")
 		local refreshed = vim.fn.getqflist({ items = 1 }).items[1]
 		assert(refreshed.user_data.keep == 1 and refreshed.user_data.fugitive_peer == nil,
@@ -1034,7 +1034,7 @@ local ok, err = pcall(function()
 			context = { items = { { diff = { { filename = valid_peer } } }, {} } },
 			items = { { filename = target_uri, lnum = 1, valid = 1, user_data = { fugitive_peer = valid_peer } } },
 		})
-		assert(vim.fn.FugitiveQfDiffTarget() == "", "Context length mismatch must reject stale peer")
+		assert(vim.fn.FudiffQfDiffTarget() == "", "Context length mismatch must reject stale peer")
 		vim.cmd("doautocmd QuickFixCmdPost cfugitive-difftool")
 		local cleared = vim.fn.getqflist({ items = 1 }).items[1]
 		assert(cleared.user_data == nil,
@@ -1117,12 +1117,12 @@ local ok, err = pcall(function()
 	for i = 1, #conflict_qf do
 		lua("vim.cmd('cc ' .. ...)", i)
 		assert(
-			lua("return vim.fn.FugitiveQfDiffTarget()") == "",
+			lua("return vim.fn.FudiffQfDiffTarget()") == "",
 			"Unmerged difftool item " .. i .. " (" .. conflict_qf[i].text .. ") must not resolve a broken //0/ peer"
 		)
 	end
 	lua("vim.cmd('G difftool --name-status --cached'); vim.cmd('cfirst')")
-	assert(lua("return vim.fn.FugitiveQfDiffTarget()") == "", "Unmerged --cached item must not resolve a single peer")
+	assert(lua("return vim.fn.FudiffQfDiffTarget()") == "", "Unmerged --cached item must not resolve a single peer")
 
 	-- Conflict stages :1/:2/:3 must be rejected as single 2-way peers even in synthetic qf metadata.
 	lua([[
@@ -1134,13 +1134,13 @@ local ok, err = pcall(function()
 				items = { { filename = r .. "/both.txt", lnum = 1, valid = 1, user_data = { fugitive_peer = peer } } },
 			})
 			vim.cmd("cfirst")
-			assert(vim.fn.FugitiveQfDiffTarget() == "", "Conflict stage :" .. stage .. " must not be accepted as a single 2-way peer")
+			assert(vim.fn.FudiffQfDiffTarget() == "", "Conflict stage :" .. stage .. " must not be accepted as a single 2-way peer")
 		end
 	]], conflict_repo)
 
 	for _, mapping in ipairs({ "1US", "2Us" }) do
 		input(mapping)
-		assert(lua("return vim.fn.getcmdline()") == "G! difftool --name-status ", mapping .. " must prefill quickfix difftool")
+		assert(lua("return vim.fn.getcmdline()") == "Git! difftool --name-status ", mapping .. " must prefill quickfix difftool")
 		input("<Esc>")
 	end
 	input("UX")
@@ -1150,32 +1150,32 @@ local ok, err = pcall(function()
 	-- Ordinary and native comparisons for the same target are distinct choices.
 	local conflict_head = git({ "rev-parse", "HEAD" }, conflict_repo)
 	lua("vim.cmd('0G! difftool --name-status HEAD'); vim.cmd('lfirst'); vim.cmd('lclose')")
-	assert(lua("return vim.fn.FugitiveQfDiffTarget()"):find(conflict_head, 1, true))
+	assert(lua("return vim.fn.FudiffQfDiffTarget()"):find(conflict_head, 1, true))
 	lua([[
 		vim.cmd('G! mergetool --raw')
 		vim.cmd('cfirst')
-		assert(vim.fn.FugitiveQfDiffTarget() == '', 'Raw conflict must compete with local peer')
+		assert(vim.fn.FudiffQfDiffTarget() == '', 'Raw conflict must compete with local peer')
 		vim.cmd('Cfilter /both/')
-		assert(vim.fn.FugitiveQfDiffTarget() == '', 'Filtered raw conflict must remain selectable')
+		assert(vim.fn.FudiffQfDiffTarget() == '', 'Filtered raw conflict must remain selectable')
 		vim.cmd('G! difftool --name-status')
 		local rows = vim.fn.getqflist()
 		assert(rows[1].text == 'U')
 		rows[1].user_data = nil
 		vim.fn.setqflist(rows, 'r')
 		vim.cmd('cfirst')
-		assert(vim.fn.FugitiveQfDiffTarget() == '', 'Context-only U must compete with the local peer')
+		assert(vim.fn.FudiffQfDiffTarget() == '', 'Context-only U must compete with the local peer')
 		vim.cmd('G! difftool --name-status')
 		vim.cmd('Cfilter /both/')
 		local seen = {}
 		for i, item in ipairs(vim.fn.getqflist()) do
 			vim.cmd('cc ' .. i)
 			seen[item.text] = true
-			assert(vim.fn.FugitiveQfDiffTarget() == '', 'Ambiguous U/M must not return a peer: ' .. item.text)
+			assert(vim.fn.FudiffQfDiffTarget() == '', 'Ambiguous U/M must not return a peer: ' .. item.text)
 		end
 		assert(seen.U and seen.M, 'Expected both U and M rows')
 		vim.cmd('0G! difftool --name-status HEAD')
 		vim.cmd('lfirst')
-		assert(vim.fn.FugitiveQfDiffTarget() == '', 'Order must not break a tie')
+		assert(vim.fn.FudiffQfDiffTarget() == '', 'Order must not break a tie')
 		vim.cmd('lclose')
 	]])
 	local old_command = lua("return vim.fn.getreg(':')")
@@ -1215,7 +1215,7 @@ local ok, err = pcall(function()
 	local mt_items = lua("return vim.fn.getqflist({ items = 1 }).items")
 	assert(#mt_items == 2, "Expected 2 file-level conflict entries from G mergetool --name-status, got " .. #mt_items)
 	lua("vim.cmd('Cfilter /both/'); vim.cmd('cfirst')")
-	assert(lua("return vim.fn.FugitiveQfDiffTarget()") == "", "Native conflicts do not expose a two-way peer")
+	assert(lua("return vim.fn.FudiffQfDiffTarget()") == "", "Native conflicts do not expose a two-way peer")
 	input("Ud")
 	assert(lua("return vim.fn.getcmdline()") == "Gvdiffsplit! ", "Two native choices must coalesce")
 	input("<Esc>")
@@ -1364,10 +1364,10 @@ local ok, err = pcall(function()
 	local sl_narrow = open_ref_diff(r2, r4)
 	assert(sl_narrow:find("[origin/feat→main]", 1, true), "60-col DiffFlag must compact arrow: " .. sl_narrow)
 	lua("vim.o.columns = 160")
-	local repo_refs = lua("return vim.fn.FugitiveRepoRefs(...)", ref_repo .. "/.git")
-	assert(repo_refs[r4].name == "main" and repo_refs[r4].kind == "branch", "FugitiveRepoRefs r4 mismatch: " .. vim.inspect(repo_refs[r4]))
-	assert(repo_refs[r3].name == "v3-ann" and repo_refs[r3].kind == "tag", "FugitiveRepoRefs r3 mismatch: " .. vim.inspect(repo_refs[r3]))
-	assert(repo_refs[r2].name == "origin/feat" and repo_refs[r2].kind == "remote", "FugitiveRepoRefs r2 mismatch: " .. vim.inspect(repo_refs[r2]))
+	local repo_refs = lua("return vim.fn.FudiffRepoRefs(...)", ref_repo .. "/.git")
+	assert(repo_refs[r4].name == "main" and repo_refs[r4].kind == "branch", "FudiffRepoRefs r4 mismatch: " .. vim.inspect(repo_refs[r4]))
+	assert(repo_refs[r3].name == "v3-ann" and repo_refs[r3].kind == "tag", "FudiffRepoRefs r3 mismatch: " .. vim.inspect(repo_refs[r3]))
+	assert(repo_refs[r2].name == "origin/feat" and repo_refs[r2].kind == "remote", "FudiffRepoRefs r2 mismatch: " .. vim.inspect(repo_refs[r2]))
 
 	-- Non-tip r1 falls back to short SHA; annotated tag v3-ann peels to r3 and beats origin/r3.
 	local sl_nontip_tag = open_ref_diff(r1, r3)
@@ -1602,7 +1602,7 @@ local ok, err = pcall(function()
 	-- while :0Gclog (which also persists fugitive_peer) still prefills commit ranges.
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status ",
+		lua("return vim.fn.getcmdline()") == "Git! difftool --name-status ",
 		"Filtered difftool qf Normal Us must prefill blank difftool cmdline, got: " .. lua("return vim.fn.getcmdline()")
 	)
 	input("<Esc>")
@@ -1623,7 +1623,7 @@ local ok, err = pcall(function()
 	]], work, c4_sha, c5_sha)
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status ",
+		lua("return vim.fn.getcmdline()") == "Git! difftool --name-status ",
 		"Difftool qf Normal Us must prefill blank difftool cmdline, got: " .. lua("return vim.fn.getcmdline()")
 	)
 	input("<Esc>")
@@ -1645,7 +1645,7 @@ local ok, err = pcall(function()
 	]], work .. "/" .. special_rel)
 	input("Us")
 	assert(
-		lua("return vim.fn.getcmdline()") == "G! difftool --name-status " .. c4_sha .. ".." .. c5_sha,
+		lua("return vim.fn.getcmdline()") == "Git! difftool --name-status " .. c4_sha .. ".." .. c5_sha,
 		"0Gclog qf Normal Us must still prefill commit range, got: " .. lua("return vim.fn.getcmdline()")
 	)
 	input("<Esc>")

@@ -602,7 +602,7 @@ local function run()
 		[sha_long] = { name = "feature/very-long-branch-name-for-truncation", kind = "branch" },
 	}
 	vim.cmd([[
-		function! FugitiveRepoRefs(dir) abort
+		function! FudiffRepoRefs(dir) abort
 			let g:_ref_calls += 1
 			return a:dir ==# '/repo/.git' ? g:_mock_refs : {}
 		endfunction
@@ -624,9 +624,9 @@ local function run()
 	vim.cmd("redraw!")
 	lines = api.nvim_buf_get_lines(api.nvim_get_current_buf(), 0, -1, false)
 	marks = recorded
-	assert(vim.g._ref_calls == 1, "FugitiveRepoRefs must be memoized per render (4 items -> 1 call), got " .. vim.g._ref_calls)
+	assert(vim.g._ref_calls == 1, "FudiffRepoRefs must be memoized per render (4 items -> 1 call), got " .. vim.g._ref_calls)
 	vim.cmd("redraw!")
-	assert(vim.g._ref_calls == 1, "Cached redraw must not re-query FugitiveRepoRefs, got " .. vim.g._ref_calls)
+	assert(vim.g._ref_calls == 1, "Cached redraw must not re-query FudiffRepoRefs, got " .. vim.g._ref_calls)
 	vim.cmd("cclose")
 	assert(lines[1] == "M  main(0e6bb05):apis/mod.go", "Unexpected branch ref line: " .. lines[1])
 	assert(lines[2] == "A  v1.0(aaaaaaa):apis/tag.go", "Unexpected tag ref line: " .. lines[2])
@@ -712,7 +712,7 @@ local function run()
 		},
 	})
 	assert(vim.startswith(lines[1], "0e6bb05:apis/mod.go │"), "Gclog must not duplicate ref in prefix: " .. lines[1])
-	vim.cmd("delfunction FugitiveRepoRefs")
+	vim.cmd("delfunction FudiffRepoRefs")
 	vim.g._ref_calls, vim.g._mock_refs = nil, nil
 
 	print("All quickfixtextfunc tests passed")

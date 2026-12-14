@@ -11,6 +11,9 @@
 " Read comparisons: Flagship shows Git objects and the current position
 " of a matching list entry. Two-way diffs highlight the comparison base.
 "
+" Public API: FudiffQfDiffTarget([mode]) resolves/opens the current review diff
+" peer; FudiffRepoRefs(dir) returns cached branch/tag/remote/stash ref labels.
+"
 " See lua/liu/pack.lua for key bindings and review workflows.
 
 if exists('g:loaded_fudiff') || !exists('*FugitiveGitDir')
@@ -21,6 +24,14 @@ let s:sid = expand('<SID>')
 let s:sha_pat = '^\%(\x\{40}\|\x\{64}\)'
 
 " Section: Shared repository and list helpers
+
+function! s:ParseFugitive(path) abort
+  try
+    return FugitiveParse(a:path)
+  catch /^fugitive:/
+    return ['', '']
+  endtry
+endfunction
 
 function! s:RepoId(dir) abort
   return empty(a:dir) ? '' : resolve(FugitiveCommonDir(a:dir))
@@ -51,14 +62,13 @@ function! s:QfCommit(items, lnum) abort
   if name !~# '^fugitive://'
     return ['', '']
   endif
-  let [object, dir] = fugitive#Parse(name)
+  let [object, dir] = s:ParseFugitive(name)
   let hash = matchstr(object, s:sha_pat . '\ze\%(:\|$\)')
   return empty(hash) || empty(dir) ? ['', ''] : [hash, dir]
 endfunction
 
 function! s:ReviewBase(commit, dir) abort
-  let prefix = [{'git_dir': a:dir}]
-  let object = fugitive#Execute(prefix + ['cat-file', 'commit', a:commit])
+  let object = FugitiveExecute(['cat-file', 'commit', a:commit], a:dir)
   if object.exit_status != 0
     return ''
   endif
@@ -69,7 +79,7 @@ function! s:ReviewBase(commit, dir) abort
       break
     endif
   endfor
-  let tree = fugitive#Execute(prefix + ['hash-object', '-t', 'tree', '--stdin'])
+  let tree = FugitiveExecute(['hash-object', '-t', 'tree', '--stdin'], a:dir)
   return tree.exit_status == 0 ? get(tree.stdout, 0, '') : ''
 endfunction
 
@@ -93,14 +103,14 @@ function! s:DifftoolListPrefix() abort
 endfunction
 
 function! s:CommitDifftoolCmd() abort
-  let cmd = ":\<C-U>" . s:DifftoolListPrefix() . 'G! difftool --name-status '
-  let [object, dir] = fugitive#Parse(@%)
+  let cmd = ":\<C-U>" . s:DifftoolListPrefix() . 'Git! difftool --name-status '
+  let [object, dir] = s:ParseFugitive(@%)
   let commit = matchstr(object, s:sha_pat . '\ze\%(:\|$\)')
   if empty(commit) || empty(dir)
     return cmd
   endif
   if get(b:, 'fugitive_type', '') ==# 'tag'
-    let result = fugitive#Execute([{'git_dir': dir}, 'rev-parse', '--verify', commit . '^{commit}'])
+    let result = FugitiveExecute(['rev-parse', '--verify', commit . '^{commit}'], dir)
     if result.exit_status != 0
       return s:RangeError('tag does not point to a commit', 0)
     endif
@@ -111,7 +121,7 @@ function! s:CommitDifftoolCmd() abort
 endfunction
 
 function! s:QfDifftoolCmd(visual) abort
-  let cmd = ":\<C-U>" . s:DifftoolListPrefix() . 'G! difftool --name-status '
+  let cmd = ":\<C-U>" . s:DifftoolListPrefix() . 'Git! difftool --name-status '
   let is_loc = getwininfo(win_getid())[0].loclist
   let list = is_loc ? getloclist(0, {'title': 1, 'items': 1}) : getqflist({'title': 1, 'items': 1})
   if s:IsDifftoolTitle(get(list, 'title', ''))
@@ -130,9 +140,9 @@ function! s:QfDifftoolCmd(visual) abort
     return s:RangeError('selected commits do not belong to the active repository', a:visual)
   endif
   if first !=# last
-    let forward = fugitive#Execute([{'git_dir': first_dir}, 'merge-base', '--is-ancestor', first, last]).exit_status
+    let forward = FugitiveExecute(['merge-base', '--is-ancestor', first, last], first_dir).exit_status
     if forward == 1
-      let reverse = fugitive#Execute([{'git_dir': first_dir}, 'merge-base', '--is-ancestor', last, first]).exit_status
+      let reverse = FugitiveExecute(['merge-base', '--is-ancestor', last, first], first_dir).exit_status
       if reverse == 0
         let [first, last] = [last, first]
       elseif reverse == 1
@@ -155,7 +165,7 @@ function! s:ParsePeer(peer) abort
     return ['', '']
   endif
   if a:peer =~# '^fugitive://'
-    let [object, dir] = fugitive#Parse(a:peer)
+    let [object, dir] = s:ParseFugitive(a:peer)
     if empty(dir)
       return ['', '']
     elseif object =~# s:sha_pat . ':.'
@@ -328,7 +338,7 @@ function! s:ReviewEntry(owner, bufnr) abort
   if empty(item_dir)
     return {}
   endif
-  let item_is_commit = item_name =~# '^fugitive://' && fugitive#Parse(item_name)[0] =~# s:sha_pat . ':.'
+  let item_is_commit = item_name =~# '^fugitive://' && s:ParseFugitive(item_name)[0] =~# s:sha_pat . ':.'
   let same_repo = peer_kind ==# 'stage' || (peer_kind ==# 'worktree' && !item_is_commit)
         \ ? resolve(item_dir) ==# resolve(peer_dir)
         \ : s:RepoId(item_dir) ==# s:RepoId(peer_dir)
@@ -336,11 +346,11 @@ function! s:ReviewEntry(owner, bufnr) abort
     return {}
   endif
   if peer_kind ==# 'stage'
-    let [peer_object, _] = fugitive#Parse(peer)
-    if fugitive#Execute([{'git_dir': peer_dir}, 'rev-parse', '-q', '--verify', peer_object]).exit_status != 0
+    let [peer_object, _] = s:ParseFugitive(peer)
+    if FugitiveExecute(['rev-parse', '-q', '--verify', peer_object], peer_dir).exit_status != 0
       " M can accompany U during a conflict; verify the actual index.
       let path = peer_object[3:]
-      let stages = fugitive#Execute([{'git_dir': peer_dir}, '--literal-pathspecs', 'ls-files', '-u', '--', path])
+      let stages = FugitiveExecute(['--literal-pathspecs', 'ls-files', '-u', '--', path], peer_dir)
       if stages.exit_status || empty(stages.stdout)
         return {}
       endif
@@ -373,7 +383,7 @@ function! s:PeerLabel(entry) abort
   if peer !~# '^fugitive://'
     return 'WORKTREE  ' . strtrans(peer)
   endif
-  let [object, _] = fugitive#Parse(peer)
+  let [object, _] = s:ParseFugitive(peer)
   if object =~# '^:0:'
     return 'INDEX  ' . strtrans(object[3:])
   endif
@@ -410,7 +420,7 @@ endfunction
 
 " The typeahead queue is shared across windows.
 let s:pending = {}
-let s:repeat_cmd = "call FugitiveQfDiffTarget('repeat')"
+let s:repeat_cmd = "call FudiffQfDiffTarget('repeat')"
 
 " Only watch for interruption while the queued command is outstanding.
 " SafeState covers discarded typeahead; an aborted command line can be
@@ -425,7 +435,7 @@ function! s:TakePending() abort
   return pending
 endfunction
 
-function! FugitiveQfDiffTarget(...) abort
+function! FudiffQfDiffTarget(...) abort
   if !a:0
     let choices = s:ReviewChoices()
     return len(choices) == 1 && !choices[0].unmerged ? fnameescape(choices[0].peer) : ''
@@ -500,11 +510,11 @@ function! s:RepoRefs(dir) abort
 
   let best = {}
   let has_head_branch = 0
-  let res = fugitive#Execute([
-        \ {'git_dir': a:dir}, 'for-each-ref',
+  let res = FugitiveExecute([
+        \ 'for-each-ref',
         \ '--format=%(HEAD)%09%(objectname)%09%(*objectname)%09%(symref)%09%(refname)',
         \ 'refs/heads', 'refs/tags', 'refs/remotes', 'refs/stash',
-        \ ])
+        \ ], a:dir)
   if res.exit_status == 0
     for line in res.stdout
       let parts = split(line, "\t", 1)
@@ -536,7 +546,7 @@ function! s:RepoRefs(dir) abort
   endif
 
   if !has_head_branch
-    let head_res = fugitive#Execute([{'git_dir': a:dir}, 'rev-parse', '-q', '--verify', 'HEAD^{commit}'])
+    let head_res = FugitiveExecute(['rev-parse', '-q', '--verify', 'HEAD^{commit}'], a:dir)
     let head_sha = head_res.exit_status == 0 ? get(head_res.stdout, 0, '') : ''
     if head_sha =~# s:sha_pat . '$' && (!has_key(best, head_sha) || 5 < best[head_sha][0])
       let best[head_sha] = [5, {'name': 'HEAD', 'kind': 'head'}]
@@ -548,7 +558,7 @@ function! s:RepoRefs(dir) abort
   return refs
 endfunction
 
-function! FugitiveRepoRefs(dir) abort
+function! FudiffRepoRefs(dir) abort
   return type(a:dir) == v:t_string && !empty(a:dir) ? s:RepoRefs(a:dir) : {}
 endfunction
 
@@ -568,7 +578,7 @@ function! s:DiffPanes(exclude_winid, with_labels) abort
     let dir = getbufvar(bufnr, 'git_dir', '')
     let [kind, rev, label] = ['', '', '']
     if name =~# '^fugitive://'
-      let [object, parsed_dir] = fugitive#Parse(name)
+      let [object, parsed_dir] = s:ParseFugitive(name)
       let rev = matchstr(object, '^\%(\x\{40}\|\x\{64}\|:[0-3]\)\ze:.')
       let side_dir = empty(dir) ? parsed_dir : dir
       let side_repo = empty(rev) ? '' : s:RepoId(side_dir)

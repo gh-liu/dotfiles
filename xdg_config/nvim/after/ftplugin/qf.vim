@@ -8,10 +8,10 @@ function! s:FormatDiffSide(name) abort
     let match = matchlist(a:name, '^fugitive://\(.\+\)//\(\x\+\)/.\+$')
     if !empty(match) && index([40, 64], strlen(match[2])) >= 0
       let ref = ''
-      if exists('*FugitiveRepoRefs')
+      if exists('*FudiffRepoRefs')
         let dir = substitute(match[1], '%\(\x\x\)', '\=printf("%c", str2nr(submatch(1), 16))', 'g')
         try
-          let refs = FugitiveRepoRefs(dir)
+          let refs = FudiffRepoRefs(dir)
           let entry = type(refs) == v:t_dict ? get(refs, match[2], {}) : {}
           let ref = type(entry) == v:t_dict ? get(entry, 'name', '') : ''
         catch

@@ -296,6 +296,11 @@ function! s:ToggleStatus() abort
 endfunction
 nnoremap <silent> g<Space> <Cmd>call <SID>ToggleStatus()<CR>
 
+function! s:UndoBufferMaps(maps) abort
+  let undo = join(map(copy(a:maps), {_, m -> "execute 'silent! " . m[0] . 'unmap <buffer> ' . m[2:] . "'"}), ' | ')
+  let b:undo_ftplugin = exists('b:undo_ftplugin') ? b:undo_ftplugin . ' | ' . undo : undo
+endfunction
+
 augroup liu_fugitive
   autocmd!
   autocmd FileType fugitive nmap <silent><buffer><nowait> gq :<C-U>execute winnr('$') != 1 ? 'quit' : tabpagenr('$') != 1 ? 'bprevious' : 'bdelete'<CR>
@@ -318,6 +323,7 @@ augroup liu_fugitive
   autocmd FileType qf nmap <buffer> Us <Plug>(fudiff-qf-difftool)
 	\| xmap <buffer> Us <Plug>(fudiff-qf-difftool)
 	\| xmap <buffer> US Us
+	\| call <SID>UndoBufferMaps(['n:Us', 'x:Us', 'x:US'])
   autocmd User FugitiveCommit,FugitiveBlob,FugitiveTag nmap <buffer> Us <Plug>(fudiff-commit-difftool)
 augroup END
 
@@ -327,9 +333,9 @@ let g:fugitive_summary_format = '%as %<(10,trunc)%an %s%d'
 nnoremap <expr> Ud !v:count && &diff
       \ ? '<Cmd>diffupdate<Bar>echo "diff updated"<CR>'
       \ : v:count ? ':<C-U>Gvdiffsplit! @~' . v:count
-      \ : exists('*FugitiveQfDiffTarget') ? '<Cmd>call FugitiveQfDiffTarget("invoke")<CR>' : ':<C-U>Gvdiffsplit! '
+      \ : exists('*FudiffQfDiffTarget') ? '<Cmd>call FudiffQfDiffTarget("invoke")<CR>' : ':<C-U>Gvdiffsplit! '
 nnoremap <silent> Uq <cmd>call fugitive#DiffClose()<cr>
-nnoremap <expr> Us ':<C-U>' . (v:count ? '' : '0') . 'G! difftool --name-status '
+nnoremap <expr> Us ':<C-U>' . (v:count ? '' : '0') . 'Git! difftool --name-status '
 nnoremap Ux :<C-U>G mergetool --name-status<Space>
 nnoremap <expr> Ul v:count ? ':<C-U>Gclog ' : ':<C-U>Gllog '
 xnoremap Ul :Gllog!<cr>
