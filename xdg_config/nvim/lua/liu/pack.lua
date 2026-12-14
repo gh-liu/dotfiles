@@ -268,7 +268,7 @@ require("mini.files").setup({
 -- - Re-review: `1Us <last_sha>..origin/feat<CR>` for new commits, or `:G range-diff origin/master...<old> origin/master...origin/feat` after a rebase.
 --
 -- Other entry points:
--- - Log: `Ul` / Visual `Ul` -> location list; `1Ul` + `-S` / `-G` -> quickfix. `Ug` opens the graph.
+-- - Log: `Ul` / Visual `Ul` -> location list; any Normal-mode count -> quickfix (e.g. `1Ul` + `-S` / `-G`). `Ug` opens the graph.
 --   `Ul` runs `:Gllog` with no arguments. Add `-- %` or `-n N` as needed. Use `:0Gllog` for file history with diff peers.
 -- - Conflicts: `Ux<CR>` -> quickfix, then choose a file and press `Ud<CR>` for the native three-way diff.
 -- - Stashes: `czl` in Fugitive status -> select a stash entry -> `Us<CR>`.
@@ -328,7 +328,7 @@ nnoremap <expr> Ud !v:count && &diff
 nnoremap <silent> Uq <cmd>call fugitive#DiffClose()<cr>
 nnoremap <expr> Us ':<C-U>' . (v:count ? '' : '0') . 'G! difftool --name-status '
 nnoremap Ux :<C-U>G mergetool --name-status<Space>
-nnoremap <expr> Ul v:count ? ':<C-U>Gclog ' . (v:count > 1 ? '-n ' . v:count . ' ' : '') : ':<C-U>Gllog '
+nnoremap <expr> Ul v:count ? ':<C-U>Gclog ' : ':<C-U>Gllog '
 xnoremap Ul :Gllog!<cr>
 nnoremap <expr> Ug ':<C-U>G log --graph --pretty="%h%d %s  %aN (%cr)" --date=relative -n ' . (v:count ? v:count : 200) . ' '
 nnoremap Um :<C-U>G log --pretty="%h%d %s  %aN (%cr)" --date=relative -L :<C-r><C-w>:<C-r>=fnameescape(empty(FugitivePath(@%, '', resolve(FugitiveGitDir()))) ? expand('%') : FugitivePath(@%, '', resolve(FugitiveGitDir())))<cr>

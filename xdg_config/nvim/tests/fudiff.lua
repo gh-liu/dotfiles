@@ -814,7 +814,7 @@ local ok, err = pcall(function()
 	input("-S 'special v2'<CR>")
 	assert(lua("return vim.fn.getqflist({ title = 0, size = 0 }).size") > 0, "1Ul -S must produce quickfix results")
 	input("3Ul")
-	assert(lua("return vim.fn.getcmdline()") == "Gclog -n 3 ", "3Ul must limit repository history in quickfix")
+	assert(lua("return vim.fn.getcmdline()") == "Gclog ", "3Ul must select quickfix without limiting repository history")
 	input("<Esc>")
 	lua("vim.cmd('tabclose')")
 
