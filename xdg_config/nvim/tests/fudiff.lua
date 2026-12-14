@@ -622,7 +622,17 @@ local ok, err = pcall(function()
 	)
 	input("<Esc>")
 
-	-- 13. Location lists ( :Gllog ) serve as commit selection inputs and keep writing to the location list.
+	-- Annotated tags use the peeled commit and preserve both output routes.
+	git({ "tag", "-a", "review-tag", "-m", "review tag", c5_sha })
+	lua("vim.cmd('Gedit review-tag')")
+	assert(lua("return vim.b.fugitive_type") == "tag", "Gedit must open the tag object")
+	for _, route in ipairs({ { "Us", "0G!" }, { "1Us", "G!" } }) do
+		input(route[1])
+		assert(lua("return vim.fn.getcmdline()") == route[2] .. " difftool --name-status " .. c4_sha .. ".." .. c5_sha, route[1] .. " must use the tagged commit and its parent")
+		input("<Esc>")
+	end
+
+	-- 13. Location lists (:Gllog) serve as commit selection inputs and keep writing to the location list.
 	lua("local f, r = ...; vim.cmd.edit(f); vim.cmd('Gllog --reverse ' .. r); vim.cmd('lopen')", work .. "/" .. special_rel, c3_sha .. ".." .. c5_sha)
 	lua("vim.api.nvim_win_set_cursor(0, { 1, 0 })")
 	input("Us")
@@ -765,7 +775,8 @@ local ok, err = pcall(function()
 	assert(lua("return vim.fn.mode()") == "n", "Visual Us on non-file lines must exit Visual mode")
 	lua("vim.cmd('cclose')")
 
-	-- Location-list log entries keep their peer through filtering without becoming difftool entries.
+	-- Repository history supports filtering and commit selection without changing quickfix.
+	local special_uri_rel = special_rel:gsub("%%", "%%25")
 	local log_qf_before = lua("return vim.fn.getqflist({ id = 0, idx = 0, items = 1 })")
 	lua("vim.cmd('tabnew'); vim.cmd.edit(vim.fn.fnameescape(...))", work .. "/" .. special_rel)
 	input("Ul")
@@ -782,10 +793,21 @@ local ok, err = pcall(function()
 	input("Us")
 	assert(lua("return vim.fn.getcmdline()") == "0G! difftool --name-status " .. c4_sha .. ".." .. c5_sha, "Filtered loclist log must still allow commit selection")
 	input("<Esc>")
+	local input_log_id = lua("return vim.fn.getloclist(0, { id = 0 }).id")
+	input("1Us<CR>")
+	assert(lua("return vim.fn.getloclist(0, { id = 0 }).id") == input_log_id, "1Us must leave the input loclist intact")
+	lua("vim.cmd('Cfilter /a%b/'); vim.cmd('cfirst')")
+	input("Ud")
+	local cross_list_wins = diff_wins()
+	assert(#cross_list_wins == 2, "1Us from a loclist must open its quickfix peer via Ud, got " .. vim.inspect(cross_list_wins))
+	assert(cross_list_wins[1]:find(c4_sha .. "/", 1, true), "Quickfix review must use the selected commit's parent, got " .. vim.inspect(cross_list_wins))
+	assert(cross_list_wins[2]:find(c5_sha .. "/", 1, true), "Quickfix review must use the selected commit")
+	input("Uq")
+	local review_qf = lua("return vim.fn.getqflist({ id = 0, idx = 0, items = 1 })")
 	lua("vim.cmd('lclose'); vim.cmd.edit(vim.fn.fnameescape(...))", work .. "/" .. special_rel)
 	input("VUL")
 	assert(lua("return vim.fn.getloclist(0, { title = 0 }).title"):find("Gllog", 1, true), "Visual UL must open selection history in loclist")
-	assert(vim.deep_equal(lua("return vim.fn.getqflist({ id = 0, idx = 0, items = 1 })"), log_qf_before), "Visual UL must not change quickfix")
+	assert(vim.deep_equal(lua("return vim.fn.getqflist({ id = 0, idx = 0, items = 1 })"), review_qf), "Visual UL must not change quickfix")
 	lua("vim.cmd('lclose')")
 	input("1Ul")
 	assert(lua("return vim.fn.getcmdline()") == "Gclog ", "1Ul must preserve the repository search entry point")
@@ -796,8 +818,22 @@ local ok, err = pcall(function()
 	input("<Esc>")
 	lua("vim.cmd('tabclose')")
 
+	-- Explicit file history keeps its peer through filtering in both list types.
+	lua("vim.cmd.edit(vim.fn.fnameescape(...)); vim.cmd('0Gllog'); vim.cmd('Lfilter /edit special/'); vim.cmd('lfirst')", work .. "/" .. special_rel)
+	for _, history in ipairs({ "", "lolder", "lnewer" }) do
+		if history ~= "" then
+			lua("vim.cmd(...); vim.cmd('lfirst')", history)
+		end
+		input("Ud")
+		local wins = diff_wins()
+		assert(#wins == 2, "Ud must open a file-history loclist peer after filtering or changing history")
+		assert(wins[1]:find(c4_sha .. "/" .. special_uri_rel, 1, true), "File history must use the parent commit")
+		assert(wins[2]:find(c5_sha .. "/" .. special_uri_rel, 1, true), "File history must use the selected commit")
+		input("Uq")
+	end
+	lua("vim.cmd('lclose')")
+
 	-- 0Gclog peer persistence via cfugitive-log must survive :Cfilter and auto-open via Ud.
-	local special_uri_rel = special_rel:gsub("%%", "%%25")
 	lua("vim.cmd.edit(vim.fn.fnameescape(...)); vim.cmd('0Gclog'); vim.cmd('Cfilter /edit special/'); vim.cmd('cfirst')", work .. "/" .. special_rel)
 	input("Ud")
 	local log_wins = diff_wins()

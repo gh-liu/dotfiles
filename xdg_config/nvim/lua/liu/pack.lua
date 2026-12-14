@@ -249,7 +249,7 @@ require("mini.files").setup({
 --
 -- 1. `Us` without a count writes to a location list; any count, e.g. `1Us<CR>`, writes to quickfix.
 --    In a file window, that gives `Us<CR>` (unstaged), `Us --cached<CR>` (staged), or `Us HEAD<CR>` (all changes against HEAD).
---    The same rule holds in commit/blob buffers and log lists, where `Us` also infers the commit range.
+--    The same rule holds in commit/blob/tag buffers and log lists, where `Us` also infers the commit range.
 --    A quickfix window has no location list of its own, so `Us` there always writes to quickfix.
 -- 2. In either list, `cf` / `cF` filter in/out and `[f` / `]f` switch list history.
 --    Select an entry, or use `:lfirst` (location list) / `:cfirst` (quickfix).
@@ -259,16 +259,17 @@ require("mini.files").setup({
 --    In diff mode `Ud` refreshes alignment; `[count]Ud` instead prefills `@~count`.
 --
 -- Review commits and PRs:
--- - Single commit: `Us<CR>` in a commit/blob buffer or on a log entry. Use `za` in the commit buffer for its inline patch.
+-- - Single commit: `Us<CR>` in a commit/blob/tag buffer or on a log entry. Use `za` in the commit buffer for its inline patch.
 -- - Whole PR without checkout: fetch, then `1Us origin/master...origin/feat<CR>` (three dots compare against the merge base, quickfix).
 -- - Per-commit review: `1Ul origin/master..origin/feat<CR>` lists PR commits. Select one or a Visual range, then `Us<CR>`.
 --   Related commits include the oldest selected commit's changes; diverged commits compare the endpoints in selection order.
---   Commit selection writes to the list you pressed `Us` in, so `[f` returns to the input commits.
+--   With `Us`, `[f` returns to the input commits in the same list. From a location list,
+--   `1Us` sends changes to quickfix and leaves the commit list active in its own stack.
 -- - Re-review: `1Us <last_sha>..origin/feat<CR>` for new commits, or `:G range-diff origin/master...<old> origin/master...origin/feat` after a rebase.
 --
 -- Other entry points:
 -- - Log: `Ul` / Visual `Ul` -> location list; `1Ul` + `-S` / `-G` -> quickfix. `Ug` opens the graph.
---   `Ul` runs `:Gllog` with no arguments; add a path (`Ul -- %<CR>`) or `-n N` as needed.
+--   `Ul` runs `:Gllog` with no arguments. Add `-- %` or `-n N` as needed. Use `:0Gllog` for file history with diff peers.
 -- - Conflicts: `Ux<CR>` -> quickfix, then choose a file and press `Ud<CR>` for the native three-way diff.
 -- - Stashes: `czl` in Fugitive status -> select a stash entry -> `Us<CR>`.
 --
@@ -314,7 +315,7 @@ augroup liu_fugitive
   autocmd FileType qf nmap <buffer> Us <Plug>(fudiff-qf-difftool)
 	\| xmap <buffer> Us <Plug>(fudiff-qf-difftool)
 	\| xmap <buffer> US Us
-  autocmd User FugitiveCommit,FugitiveBlob nmap <buffer> Us <Plug>(fudiff-commit-difftool)
+  autocmd User FugitiveCommit,FugitiveBlob,FugitiveTag nmap <buffer> Us <Plug>(fudiff-commit-difftool)
 augroup END
 
 let g:fugitive_summary_format = '%as %<(10,trunc)%an %s%d'

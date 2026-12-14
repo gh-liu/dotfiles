@@ -1,7 +1,7 @@
 " fudiff.vim - Review Git changes from Fugitive lists
 "
 " Build comparisons: <Plug>(fudiff-commit-difftool) prefills :Git difftool
-" for the commit behind a commit or blob buffer. <Plug>(fudiff-qf-difftool)
+" for the commit behind a commit, blob, or tag buffer. <Plug>(fudiff-qf-difftool)
 " prefills it from one commit or a Visual range in either list type.
 "
 " Open comparisons: keep the diff peer on log and difftool entries so
@@ -141,8 +141,11 @@ endfunction
 function! s:OnReviewList(event) abort
   call s:ClearRefCache()
   " A missing local peer must not silently hand the review back to quickfix.
-  let w:fudiff_loclist = a:event =~# '^l'
-  call s:PersistDifftoolPeers(w:fudiff_loclist ? win_getid() : 0)
+  let local = a:event =~# '^l'
+  let win = getloclist(0, {'filewinid': 0}).filewinid
+  let owner = win ? win : win_getid()
+  call setwinvar(owner, 'fudiff_loclist', local)
+  call s:PersistDifftoolPeers(local ? owner : 0)
 endfunction
 
 function! s:IsDifftoolItem(item) abort
@@ -361,6 +364,13 @@ function! s:CommitDifftoolCmd() abort
   let commit = matchstr(object, s:sha_pat . '\ze\%(:\|$\)')
   if empty(commit) || empty(dir)
     return cmd
+  endif
+  if get(b:, 'fugitive_type', '') ==# 'tag'
+    let result = fugitive#Execute([{'git_dir': dir}, 'rev-parse', '--verify', commit . '^{commit}'])
+    if result.exit_status != 0
+      return s:RangeError('tag does not point to a commit', 0)
+    endif
+    let commit = result.stdout[0]
   endif
   let base = s:ReviewBase(commit, dir)
   return empty(base) ? s:RangeError('could not resolve the comparison base', 0) : cmd . base . '..' . commit
