@@ -22,11 +22,135 @@ let g:loaded_fudiff = 1
 let s:sid = expand('<SID>')
 let s:sha_pat = '^\%(\x\{40}\|\x\{64}\)'
 
-" Section: Repository and peer paths
+" Section: Shared repository and list helpers
 
 function! s:RepoId(dir) abort
   return empty(a:dir) ? '' : resolve(FugitiveCommonDir(a:dir))
 endfunction
+
+function! s:IsDifftoolTitle(title) abort
+  return type(a:title) == v:t_string && a:title =~# '^:Git\s\+.*\<\%(difftool\|mergetool\)\>'
+endfunction
+
+function! s:IsDifftoolItem(item) abort
+  let data = get(a:item, 'user_data', v:null)
+  return type(data) == v:t_dict && get(data, 'fugitive_difftool', 0)
+endfunction
+
+function! s:ReadList(winid, what) abort
+  return a:winid ? getloclist(a:winid, a:what) : getqflist(a:what)
+endfunction
+
+" Section: Build comparisons
+
+function! s:QfCommit(items, lnum) abort
+  let item = get(a:items, a:lnum - 1, {})
+  if s:IsDifftoolItem(item)
+    return ['', '']
+  endif
+  let bufnr = get(item, 'bufnr', 0)
+  let name = bufnr > 0 ? bufname(bufnr) : ''
+  if name !~# '^fugitive://'
+    return ['', '']
+  endif
+  let [object, dir] = fugitive#Parse(name)
+  let hash = matchstr(object, s:sha_pat . '\ze\%(:\|$\)')
+  return empty(hash) || empty(dir) ? ['', ''] : [hash, dir]
+endfunction
+
+function! s:ReviewBase(commit, dir) abort
+  let prefix = [{'git_dir': a:dir}]
+  let object = fugitive#Execute(prefix + ['cat-file', 'commit', a:commit])
+  if object.exit_status != 0
+    return ''
+  endif
+  for line in object.stdout
+    if line =~# '^parent '
+      return line[7:]
+    elseif empty(line)
+      break
+    endif
+  endfor
+  let tree = fugitive#Execute(prefix + ['hash-object', '-t', 'tree', '--stdin'])
+  return tree.exit_status == 0 ? get(tree.stdout, 0, '') : ''
+endfunction
+
+function! s:EchoRangeError(message) abort
+  echohl WarningMsg | echomsg 'fudiff: ' . a:message | echohl None
+endfunction
+
+function! s:RangeError(message, visual) abort
+  return (a:visual ? "\<Esc>" : '') . "\<Cmd>call " . s:sid . 'EchoRangeError(' . string(a:message) . ")\<CR>"
+endfunction
+
+" [count] selects quickfix. With no count, a file window uses its own
+" location list and a location-list window uses its filewinid owner.
+" A quickfix window has no filewinid. Keep its results in quickfix so Ud
+" can find them from the file window and [f can return to the input list.
+function! s:DifftoolListPrefix() abort
+  if v:count || (&buftype ==# 'quickfix' && !getloclist(0, {'filewinid': 0}).filewinid)
+    return ''
+  endif
+  return '0'
+endfunction
+
+function! s:CommitDifftoolCmd() abort
+  let cmd = ":\<C-U>" . s:DifftoolListPrefix() . 'G! difftool --name-status '
+  let [object, dir] = fugitive#Parse(@%)
+  let commit = matchstr(object, s:sha_pat . '\ze\%(:\|$\)')
+  if empty(commit) || empty(dir)
+    return cmd
+  endif
+  if get(b:, 'fugitive_type', '') ==# 'tag'
+    let result = fugitive#Execute([{'git_dir': dir}, 'rev-parse', '--verify', commit . '^{commit}'])
+    if result.exit_status != 0
+      return s:RangeError('tag does not point to a commit', 0)
+    endif
+    let commit = result.stdout[0]
+  endif
+  let base = s:ReviewBase(commit, dir)
+  return empty(base) ? s:RangeError('could not resolve the comparison base', 0) : cmd . base . '..' . commit
+endfunction
+
+function! s:QfDifftoolCmd(visual) abort
+  let cmd = ":\<C-U>" . s:DifftoolListPrefix() . 'G! difftool --name-status '
+  let is_loc = getwininfo(win_getid())[0].loclist
+  let list = is_loc ? getloclist(0, {'title': 1, 'items': 1}) : getqflist({'title': 1, 'items': 1})
+  if s:IsDifftoolTitle(get(list, 'title', ''))
+    return a:visual ? s:RangeError('select commits at both ends of the range', 1) : cmd
+  endif
+  let items = get(list, 'items', [])
+  let [first, first_dir] = s:QfCommit(items, a:visual ? line('v') : line('.'))
+  let [last, last_dir] = a:visual ? s:QfCommit(items, line('.')) : [first, first_dir]
+  if empty(first) || empty(last)
+    return a:visual ? s:RangeError('select commits at both ends of the range', 1) : cmd
+  endif
+  let repo = s:RepoId(first_dir)
+  if empty(repo) || repo !=# s:RepoId(last_dir)
+    return s:RangeError('selected commits belong to different repositories', a:visual)
+  elseif repo !=# s:RepoId(FugitiveGitDir())
+    return s:RangeError('selected commits do not belong to the active repository', a:visual)
+  endif
+  if first !=# last
+    let forward = fugitive#Execute([{'git_dir': first_dir}, 'merge-base', '--is-ancestor', first, last]).exit_status
+    if forward == 1
+      let reverse = fugitive#Execute([{'git_dir': first_dir}, 'merge-base', '--is-ancestor', last, first]).exit_status
+      if reverse == 0
+        let [first, last] = [last, first]
+      elseif reverse == 1
+        return cmd . first . '..' . last
+      else
+        return s:RangeError('could not determine commit ancestry', a:visual)
+      endif
+    elseif forward != 0
+      return s:RangeError('could not determine commit ancestry', a:visual)
+    endif
+  endif
+  let base = s:ReviewBase(first, first_dir)
+  return empty(base) ? s:RangeError('could not resolve the comparison base', a:visual) : cmd . base . '..' . last
+endfunction
+
+" Section: Open and repeat comparisons
 
 function! s:ParsePeer(peer) abort
   if type(a:peer) != v:t_string || a:peer =~# '[\r\n]'
@@ -48,8 +172,6 @@ function! s:ParsePeer(peer) abort
   return ['', '']
 endfunction
 
-" Section: Quickfix and location lists
-
 function! s:ContextPeer(entry) abort
   let diff = type(a:entry) == v:t_dict ? get(a:entry, 'diff', []) : []
   if type(diff) != v:t_list || len(diff) != 1 || type(diff[0]) != v:t_dict || get(diff[0], 'text', '') ==# 'U'
@@ -57,10 +179,6 @@ function! s:ContextPeer(entry) abort
   endif
   let peer = get(diff[0], 'filename', '')
   return type(peer) == v:t_string ? peer : ''
-endfunction
-
-function! s:IsDifftoolTitle(title) abort
-  return type(a:title) == v:t_string && a:title =~# '^:Git\s\+.*\<\%(difftool\|mergetool\)\>'
 endfunction
 
 function! s:ClearStaleMeta(item) abort
@@ -75,10 +193,6 @@ function! s:ClearStaleMeta(item) abort
     let a:item.user_data = cleaned
   endif
   return 1
-endfunction
-
-function! s:ReadList(winid, what) abort
-  return a:winid ? getloclist(a:winid, a:what) : getqflist(a:what)
 endfunction
 
 function! s:PersistDifftoolPeers(winid) abort
@@ -146,11 +260,6 @@ function! s:OnReviewList(event) abort
   let owner = win ? win : win_getid()
   call setwinvar(owner, 'fudiff_loclist', local)
   call s:PersistDifftoolPeers(local ? owner : 0)
-endfunction
-
-function! s:IsDifftoolItem(item) abort
-  let data = get(a:item, 'user_data', v:null)
-  return type(data) == v:t_dict && get(data, 'fugitive_difftool', 0)
 endfunction
 
 function! s:ReviewSnapshot(owner) abort
@@ -227,8 +336,6 @@ function! s:ReviewChoices() abort
   endif
   return choices
 endfunction
-
-" Section: Opening and repeating a review diff
 
 function! s:PeerLabel(peer) abort
   if a:peer !~# '^fugitive://'
@@ -307,114 +414,7 @@ function! FugitiveQfDiffTarget(...) abort
   endif
 endfunction
 
-" Section: Difftool command lines
-
-function! s:QfCommit(items, lnum) abort
-  let item = get(a:items, a:lnum - 1, {})
-  if s:IsDifftoolItem(item)
-    return ['', '']
-  endif
-  let bufnr = get(item, 'bufnr', 0)
-  let name = bufnr > 0 ? bufname(bufnr) : ''
-  if name !~# '^fugitive://'
-    return ['', '']
-  endif
-  let [object, dir] = fugitive#Parse(name)
-  let hash = matchstr(object, s:sha_pat . '\ze\%(:\|$\)')
-  return empty(hash) || empty(dir) ? ['', ''] : [hash, dir]
-endfunction
-
-function! s:ReviewBase(commit, dir) abort
-  let prefix = [{'git_dir': a:dir}]
-  let object = fugitive#Execute(prefix + ['cat-file', 'commit', a:commit])
-  if object.exit_status != 0
-    return ''
-  endif
-  for line in object.stdout
-    if line =~# '^parent '
-      return line[7:]
-    elseif empty(line)
-      break
-    endif
-  endfor
-  let tree = fugitive#Execute(prefix + ['hash-object', '-t', 'tree', '--stdin'])
-  return tree.exit_status == 0 ? get(tree.stdout, 0, '') : ''
-endfunction
-
-function! s:EchoRangeError(message) abort
-  echohl WarningMsg | echomsg 'fudiff: ' . a:message | echohl None
-endfunction
-
-function! s:RangeError(message, visual) abort
-  return (a:visual ? "\<Esc>" : '') . "\<Cmd>call " . s:sid . 'EchoRangeError(' . string(a:message) . ")\<CR>"
-endfunction
-
-" [count] selects quickfix; no count selects this window's location list.
-" Quickfix windows own no location list, so they keep writing to quickfix.
-function! s:DifftoolListPrefix() abort
-  if v:count || (&buftype ==# 'quickfix' && !getloclist(0, {'filewinid': 0}).filewinid)
-    return ''
-  endif
-  return '0'
-endfunction
-
-function! s:CommitDifftoolCmd() abort
-  let cmd = ":\<C-U>" . s:DifftoolListPrefix() . 'G! difftool --name-status '
-  let [object, dir] = fugitive#Parse(@%)
-  let commit = matchstr(object, s:sha_pat . '\ze\%(:\|$\)')
-  if empty(commit) || empty(dir)
-    return cmd
-  endif
-  if get(b:, 'fugitive_type', '') ==# 'tag'
-    let result = fugitive#Execute([{'git_dir': dir}, 'rev-parse', '--verify', commit . '^{commit}'])
-    if result.exit_status != 0
-      return s:RangeError('tag does not point to a commit', 0)
-    endif
-    let commit = result.stdout[0]
-  endif
-  let base = s:ReviewBase(commit, dir)
-  return empty(base) ? s:RangeError('could not resolve the comparison base', 0) : cmd . base . '..' . commit
-endfunction
-
-function! s:QfDifftoolCmd(visual) abort
-  let cmd = ":\<C-U>" . s:DifftoolListPrefix() . 'G! difftool --name-status '
-  let is_loc = getwininfo(win_getid())[0].loclist
-  let list = is_loc ? getloclist(0, {'title': 1, 'items': 1}) : getqflist({'title': 1, 'items': 1})
-  if s:IsDifftoolTitle(get(list, 'title', ''))
-    return a:visual ? s:RangeError('select commits at both ends of the range', 1) : cmd
-  endif
-  let items = get(list, 'items', [])
-  let [first, first_dir] = s:QfCommit(items, a:visual ? line('v') : line('.'))
-  let [last, last_dir] = a:visual ? s:QfCommit(items, line('.')) : [first, first_dir]
-  if empty(first) || empty(last)
-    return a:visual ? s:RangeError('select commits at both ends of the range', 1) : cmd
-  endif
-  let repo = s:RepoId(first_dir)
-  if empty(repo) || repo !=# s:RepoId(last_dir)
-    return s:RangeError('selected commits belong to different repositories', a:visual)
-  elseif repo !=# s:RepoId(FugitiveGitDir())
-    return s:RangeError('selected commits do not belong to the active repository', a:visual)
-  endif
-  if first !=# last
-    let forward = fugitive#Execute([{'git_dir': first_dir}, 'merge-base', '--is-ancestor', first, last]).exit_status
-    if forward == 1
-      let reverse = fugitive#Execute([{'git_dir': first_dir}, 'merge-base', '--is-ancestor', last, first]).exit_status
-      if reverse == 0
-        let [first, last] = [last, first]
-      elseif reverse == 1
-        return cmd . first . '..' . last
-      else
-        return s:RangeError('could not determine commit ancestry', a:visual)
-      endif
-    elseif forward != 0
-      return s:RangeError('could not determine commit ancestry', a:visual)
-    endif
-  endif
-  let base = s:ReviewBase(first, first_dir)
-  return empty(base) ? s:RangeError('could not resolve the comparison base', a:visual) : cmd . base . '..' . last
-endfunction
-
-" Section: Diff labels and window highlights
+" Section: Display comparisons
 
 let s:stage_labels = {':0': 'INDEX', ':1': 'BASE', ':2': 'TARGET', ':3': 'MERGE'}
 let s:ref_cache = {}
