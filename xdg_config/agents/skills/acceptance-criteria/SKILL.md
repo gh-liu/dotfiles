@@ -40,6 +40,6 @@ Translate a known problem or goal into falsifiable, implementation-independent p
 
 **Safety + liveness for hot reload.** Instead of *"Support hot config reload"*, write *"All healthy nodes converge to the latest config version within 5 seconds of publish (liveness), and an out-of-order older version never overwrites a newer version (safety; near-miss: eventual convergence that briefly reverts to an older version during retry must fail)."*
 
-**Outcome over mechanism for deduplication.** Instead of *"Store processed message IDs in Redis with a 24h TTL"*, write *"Redelivering the same event ID concurrently or after a worker restart produces the business side effect at most once within the 24-hour dedup window."*
+**Outcome over mechanism for deduplication.** Instead of *"Store processed message IDs in Redis with a 24h TTL"*, write *"A valid event eventually produces its business effect. Concurrent retries or redelivery after a worker restart must not repeat that effect for the same event ID within the 24-hour deduplication window."*
 
 References: Tom Gilb, *Competitive Engineering*; Suzanne Robertson and James Robertson, *Mastering the Requirements Process*; Len Bass, Paul Clements, and Rick Kazman, *Software Architecture in Practice*; Gojko Adzic, *Specification by Example*; Bowen Alpern and Fred B. Schneider, *Recognizing Safety and Liveness* (Distributed Computing 1987).
