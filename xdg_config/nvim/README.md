@@ -24,6 +24,13 @@ Requires Nvim `v0.13.0`
 2. https://www.moolenaar.net/habits_2007.pdf
 3. https://www.youtube.com/watch?v=p6K4iIMlouI
 
+## Build Neovim by using zig
+
+```bash
+cd ~/tools/neovim
+zig build install -Doptimize=ReleaseFast --prefix "$HOME/.local" # 需要 zig >= 0.17.0
+```
+
 ## How I Use NVim
 
 - **Command > Map**: 优先用命令而非映射（可发现、可脚本化、可组合）
