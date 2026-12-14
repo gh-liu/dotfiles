@@ -15,7 +15,7 @@
   ],
   "packages": [],
   "oracle": {
-    "model": "openai-codex/gpt-6.2-astra",
+    "model": "openai-codex/gpt-6.3-astra",
     "thinkingLevel": "xhigh"
   },
   "defaultProvider": "openai-codex",
