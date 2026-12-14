@@ -6,7 +6,8 @@ argument-hint: "[changes, git ref, or path]"
 Review: ${@:-the latest code changes in the current session or current working tree}
 
 Strategy:
-- Use the latest effective requirement or contract in the current session as the review baseline. For a path or current-state target (including design docs or plans), inspect it as it exists; for changes, a commit, or a diff, inspect the selected diff and report and stop if it is empty.
+- Use the latest effective requirement or contract in the current session as the review baseline. Inspect paths, current code, and plans as they exist.
+- For a commit or explicit diff, report and stop if the selected diff is empty. For working-tree changes, report and stop only if there are no staged, unstaged, or untracked changes in scope.
 - Check available verification results (build, typecheck, lint, tests) before treating a change as ready.
 - Evaluate correctness, contract safety, necessity, simpler alternatives, and test adequacy against the baseline.
 

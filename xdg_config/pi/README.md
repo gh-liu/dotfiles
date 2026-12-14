@@ -101,7 +101,7 @@ Boundary: <Side-effect and authority limits for this action.>
 - **入口前置条件与缺失目标分级护栏**：在 `Strategy:` 开头明确前提不满足时的阻断动作，防止模型在前提未就绪时自行脑补、越权拍板或盲目改文件：
   - **强上游依赖或写操作阶段**（`/score` 需候选方案、`/plan` 与 `/implement` 需已敲定方向/方案、`/test` 需待测目标）：前置条件缺失时**明确拒绝并停止（`refuse and stop`）**，不自行编造方案、替用户选型或猜着改代码/测试。
   - **开放分析/取证入口**（`/explore`、`/diagnose`）：未传参且会话中无具体问题、现象或对象时，**询问目标并停止（`ask for one and stop`）**。
-  - **空输入检查入口**（`/review`、`/report`、`/reflect`）：目标 diff 为空，或无已完成工作/事件证据可核验时**报告并停止（`report that and stop`）**。
+  - **空输入检查入口**（`/review`、`/report`、`/reflect`）：指定 diff 为空、范围内无工作区变更（含未跟踪文件），或无已完成工作/事件证据可核验时**报告并停止（`report that and stop`）**。
   - **状态压缩入口**（`/restate`）：不中断，将缺失或模糊项显式列为未决问题而非自行推断。
 - **统一模板结构，聚焦单一能力**：每个模板只描述当前动作，以 `Boundary:` 结束。跨阶段授权遵循 [AGENTS.md](../agents/AGENTS.md) 的「阶段授权」约定。
   1. **任务目标（首句）**：首词即命令名（首字母大写），明确动作并绑定默认目标（`${@:-...}`）。命令名单独作动词时语义须与 `Boundary:` 一致：仅不够精确时在其后加限定短语（如 `Score and compare:`）；与边界冲突时改命令名（如隐含「修复」的 `debug` 改为只读的 `diagnose`）。

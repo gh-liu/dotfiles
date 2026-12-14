@@ -11,7 +11,7 @@ Audit the requested target against its stated requirement, surrounding contracts
 
 ## Ground the review in actual state
 
-- For current-state reviews, inspect the target as it exists. For change reviews, inspect the selected diff and stop if it is empty. Trace relevant callers, types, schemas, contracts, dependency manifests, and active project design docs before forming judgments.
+- For current-state reviews, inspect the target as it exists. For a commit or explicit diff, stop if its diff is empty. For working-tree reviews, include staged, unstaged, and untracked files in scope before deciding there is nothing to review. Trace relevant callers, types, schemas, contracts, dependency manifests, and active project design docs before forming judgments.
 - Check available build, typecheck, lint, and test results before treating a change as ready, noting missing, failing, or stale checks as review risks rather than assuming they passed.
 
 ## Evaluate correctness, necessity, and testability
