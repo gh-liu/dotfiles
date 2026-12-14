@@ -15,4 +15,4 @@ Output:
 - Flag assumptions or open questions that could change the outcome, scope, or acceptance criteria. If the task is unclear, say what is missing rather than guessing.
 - Mention progress only when it changes what remains to be done.
 
-Boundary: Read-only. Use the conversation and cited references only. Do not start a new investigation, plan, or implement changes.
+Boundary: Read-only. Use only the conversation and cited references. Clarify what you understand without judging the merits, investigating further, planning, or implementing changes.
