@@ -37,29 +37,49 @@ local function is_current_terminal(buf)
 		and vim.bo[buf].buftype == "terminal"
 end
 
-api.nvim_create_autocmd({ "BufEnter", "TermOpen" }, {
-	group = aug_term,
-	callback = function(ev)
-		if not is_current_terminal(ev.buf) then
-			return
-		end
-		if ev.event == "TermOpen" then
-			vim.wo[0][0].signcolumn = "auto"
-			vim.cmd.startinsert()
-		end
+local function restore_laststatus()
+	if laststatus_save ~= nil then
+		vim.o.laststatus = laststatus_save
+		laststatus_save = nil
+	end
+end
+
+local function sync_terminal_chrome(buf)
+	if not is_current_terminal(buf) then
+		return restore_laststatus()
+	end
+	if vim.fn.winnr("$") == 1 then
 		if vim.o.laststatus ~= 0 then
 			laststatus_save = vim.o.laststatus
 			vim.o.laststatus = 0
 		end
+	else
+		restore_laststatus()
+		vim.wo[0][0].statusline = " "
+	end
+end
+
+api.nvim_create_autocmd({ "BufEnter", "TermOpen", "WinEnter" }, {
+	group = aug_term,
+	callback = function(ev)
+		if ev.event == "TermOpen" and is_current_terminal(ev.buf) then
+			vim.wo[0][0].signcolumn = "auto"
+			vim.cmd.startinsert()
+		end
+		sync_terminal_chrome(ev.buf)
 	end,
+})
+
+api.nvim_create_autocmd("WinNew", {
+	group = aug_term,
+	callback = restore_laststatus,
 })
 
 api.nvim_create_autocmd("BufLeave", {
 	group = aug_term,
 	callback = function(ev)
-		if is_current_terminal(ev.buf) and laststatus_save ~= nil then
-			vim.o.laststatus = laststatus_save
-			laststatus_save = nil
+		if is_current_terminal(ev.buf) then
+			restore_laststatus()
 		end
 	end,
 })

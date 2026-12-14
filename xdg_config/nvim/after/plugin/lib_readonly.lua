@@ -26,6 +26,7 @@ local function apply_if_readonly(buf, rules)
 	if bufname == "" then
 		return
 	end
+	bufname = vim.uv.fs_realpath(bufname) or bufname
 	for _, rule in ipairs(rules or readonly_rules) do
 		if matches_rule(bufname, rule) then
 			vim.bo[buf].readonly = true
@@ -39,6 +40,7 @@ local function register_rule(prefix, ext, trigger_buf)
 	if not prefix or prefix == "" then
 		return
 	end
+	prefix = vim.uv.fs_realpath(prefix) or prefix
 	if not vim.endswith(prefix, "/") then
 		prefix = prefix .. "/"
 	end

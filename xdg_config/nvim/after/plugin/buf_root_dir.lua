@@ -30,7 +30,8 @@ end
 -- Section: Window-local directory navigation
 
 vim.keymap.set("n", "cdc", function()
-	local dir = vim.fn.expand("%:p:h")
+	local name = vim.api.nvim_buf_get_name(0)
+	local dir = name ~= "" and vim.fs.dirname(name) or ""
 	if dir ~= "" and vim.fn.isdirectory(dir) == 1 then
 		vim.cmd.lcd(dir)
 	end
