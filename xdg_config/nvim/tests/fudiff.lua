@@ -240,6 +240,55 @@ local ok, err = pcall(function()
 	input("Uq")
 	lua("vim.cmd('tabclose')")
 
+	-- Interrupt after selection but before the queued command executes.
+	lua("vim.cmd('tab split'); vim.cmd('G! difftool --name-status HEAD'); vim.cmd('cfirst')")
+	for _, key in ipairs({ 3, 27 }) do
+		lua(
+			[[
+			local key = ...
+			vim.api.nvim_create_autocmd('CmdlineEnter', {once=true, callback=function()
+				while vim.fn.getchar(0) ~= 0 do end
+				vim.api.nvim_feedkeys(string.char(key), 'ni', false)
+			end})
+		]],
+			key
+		)
+		input("Ud")
+		assert(#diff_wins() == 0, "Interrupted Ud must not open a diff")
+		if key == 3 then
+			lua("vim.cmd('G! difftool --name-status'); vim.cmd('cfirst'); vim.fn.FugitiveQfDiffTarget('repeat')")
+			assert(#diff_wins() == 2, "First replay after interruption must succeed")
+			input("Uq")
+			lua("vim.cmd('G! difftool --name-status HEAD'); vim.cmd('cfirst')")
+		else
+			lua("vim.cmd('0G! difftool --name-status'); vim.cmd('lfirst')")
+			input("@:2<CR>")
+			local wins = diff_wins()
+			assert(#wins == 2 and wins[1]:find("//0/", 1, true), "Replay must ask again even if the old peer is valid")
+			input("Uq")
+		end
+	end
+	lua("vim.cmd('tabclose')")
+
+	-- A queued selection belongs to the initiating window only.
+	local origin_win = lua([[
+		vim.cmd('tab split')
+		vim.cmd('G! difftool --name-status HEAD')
+		vim.cmd('cfirst')
+		vim.cmd('cclose')
+		vim.cmd('vsplit')
+		vim.api.nvim_create_autocmd('CmdlineLeave', {once=true, callback=function()
+			vim.cmd('wincmd w')
+		end})
+		return vim.api.nvim_get_current_win()
+	]])
+	input("Ud")
+	assert(origin_win ~= lua("return vim.api.nvim_get_current_win()") and #diff_wins() == 0)
+	input("@:")
+	assert(#diff_wins() == 2, "Normal replay must work in the new window")
+	input("Uq")
+	lua("vim.cmd('tabclose')")
+
 	-- 2. 1Us opens quickfix without jumping; filtered renames still auto-open via Ud.
 	lua("vim.cmd.edit(vim.fn.fnameescape(...)); vim.api.nvim_win_set_cursor(0, { 2, 2 })", work .. "/" .. new_rel)
 	local start_view = lua("return { vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(0) }")

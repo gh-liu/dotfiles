@@ -423,10 +423,20 @@ function! s:ResolveReviewDiff() abort
   return {'action': 'open', 'candidate': choice}
 endfunction
 
+" The typeahead queue is shared across windows. Consume its selection once
+" or discard it if command-line entry aborts or input returns to idle.
+let s:pending = {}
+let s:repeat_cmd = "call FugitiveQfDiffTarget('repeat')"
+
 function! FugitiveQfDiffTarget(...) abort
   if !a:0
     let choices = s:ReviewChoices()
     return len(choices) == 1 ? fnameescape(choices[0].peer) : ''
+  endif
+  let pending = s:pending
+  let s:pending = {}
+  if !empty(pending) && pending.win != win_getid()
+    return
   endif
   if &diff
     diffupdate
@@ -437,15 +447,15 @@ function! FugitiveQfDiffTarget(...) abort
     let result = s:ResolveReviewDiff()
     if result.action ==# 'open'
       " Record a dynamic command in @: only after a successful selection.
-      let w:fudiff_pending = result.candidate
-      call feedkeys(":call FugitiveQfDiffTarget('repeat')\<CR>", 'nti')
+      let s:pending = {'win': win_getid(), 'choice': result.candidate}
+      call feedkeys(':' . s:repeat_cmd . "\<CR>", 'nti')
     elseif result.action ==# 'prompt-native'
       call feedkeys(':Gvdiffsplit! ', 'ni')
     endif
     return
   endif
-  if exists('w:fudiff_pending')
-    let choice = remove(w:, 'fudiff_pending')
+  if !empty(pending)
+    let choice = pending.choice
     let result = index(s:ReviewChoices(), choice) >= 0 ? {'action': 'open', 'candidate': choice} : {'action': 'cancel'}
   else
     let result = s:ResolveReviewDiff()
@@ -786,6 +796,8 @@ augroup Fudiff
   autocmd!
   autocmd QuickFixCmdPre lfugitive-difftool,lfugitive-log call <SID>BeginLocalReview()
   autocmd WinNew * call <SID>InheritWindow()
+  autocmd SafeState * if !empty(s:pending) | let s:pending = {} | endif
+  autocmd CmdlineLeave : if !empty(s:pending) && (v:event.abort || getcmdline() !=# s:repeat_cmd) | let s:pending = {} | endif
   autocmd QuickFixCmdPost cfugitive-difftool,lfugitive-difftool,cfugitive-log,lfugitive-log call <SID>OnReviewList(expand('<amatch>'))
   autocmd User FugitiveChanged call <SID>ClearRefCache()
   autocmd FocusGained,ShellCmdPost * call <SID>ClearRefCache()
