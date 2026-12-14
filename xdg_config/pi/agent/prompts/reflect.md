@@ -16,5 +16,3 @@ Output:
 - Note misses of already-covered rules or tests and any stale `LESSONS.md` entries ready to retire (omit if none).
 
 Boundary: Read-only; do not edit `LESSONS.md`, rules, skills, tests, or git history without explicit confirmation.
-
-Continuation: Stop with the reflection report and promotion proposals. Apply edits to `LESSONS.md`, guard tests, or rules only after explicit user confirmation.

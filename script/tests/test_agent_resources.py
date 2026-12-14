@@ -161,19 +161,22 @@ class SkillContractTests(unittest.TestCase):
 class PromptContractTests(unittest.TestCase):
     def assert_prompt_sections(self, body: str) -> None:
         sections = re.split(r"^(Strategy:$|Output:$|Boundary: |Continuation: )", body, flags=re.M)
-        self.assertEqual(sections[1::2], ["Strategy:", "Output:", "Boundary: ", "Continuation: "])
+        self.assertEqual(sections[1::2], ["Strategy:", "Output:", "Boundary: "])
         self.assertTrue(all(part.strip() for part in sections[::2]), "empty prompt section")
-        boundary = sections[sections.index("Boundary: ") + 1].rstrip()
+        boundary = sections[-1].rstrip()
         self.assertRegex(boundary, r"^\S[^\n]*$", "Boundary must fit on its labeled line")
 
     def test_rejects_incomplete_or_misordered_task_rules(self) -> None:
         prefix = "Review: target\n\nStrategy:\n- Inspect.\n\nOutput:\n- Findings.\n\n"
+        self.assert_prompt_sections(prefix + "Boundary: Read only.")
         for ending in (
-            "Boundary: Read only.",
+            "",
+            "Boundary: ",
+            "Boundary: Read only.\nSecond line.",
+            "Boundary: Read only.\nStrategy:\n- Inspect.",
+            "Boundary: Read only.\nBoundary: Edit.",
             "Continuation: Stop.\nBoundary: Read only.",
-            "Boundary: Read only.\nSecond line.\nContinuation: Stop.",
-            "Boundary: Read only.\nContinuation: ",
-            "Boundary: Read only.\nContinuation: Stop.\nContinuation: Proceed.",
+            "Boundary: Read only.\n\nContinuation: Proceed.",
         ):
             with self.subTest(ending=ending), self.assertRaises(AssertionError):
                 self.assert_prompt_sections(prefix + ending)

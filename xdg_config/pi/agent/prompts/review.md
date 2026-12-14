@@ -16,5 +16,3 @@ Output:
 - Note any existing docs or shared contracts that must be updated if the change or proposed fix alters an interface or invariant (omit if none).
 
 Boundary: Read-only for this step; do not modify files or run auto-fixers.
-
-Continuation: If the user requested fixes as well as review, apply and verify findings with a clear, in-scope correction. Report the remaining findings without editing.

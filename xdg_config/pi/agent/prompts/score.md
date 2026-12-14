@@ -17,5 +17,3 @@ Output:
 - If required evidence or a required decision model is unavailable, or a scoring call fails, leave missing scores blank and skip totals and recommendation.
 
 Boundary: Recommend only; do not modify files or implement an option.
-
-Continuation: If the user requested a plan for the winner of an agreed selection rule, proceed to planning only when the scores yield a unique winner. A recommendation alone does not settle the choice.

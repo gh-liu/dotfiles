@@ -16,7 +16,7 @@ Distinguish competing causes of a failure using falsifying evidence before propo
 
 ## Falsify competing hypotheses
 
-- Enumerate the plausible causes consistent with current evidence, then run the smallest read-only check whose outcome rules out at least one hypothesis before adding temporary probes (remove any temporary instrumentation afterward).
+- List plausible causes, then run the smallest read-only check that can rule one out. If a temporary probe requires edits, propose it instead of applying it in a read-only task. When edits are authorized, remove only your own instrumentation afterward.
 - Discard hypotheses contradicted by evidence rather than patching them with unverified assumptions.
 - For intermittent or timing-sensitive failures, treat a single non-reproducing run as inconclusive rather than falsification.
 

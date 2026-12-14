@@ -21,7 +21,7 @@ Design and run tests that catch real regressions while staying resilient to vali
 
 - Assert observable outcomes—return values, state transitions, persisted records, or external effects—across normal, boundary, and error paths, verifying that error handlers and fault orderings leave no unintended side effects.
 - For a reproducible bug, run the regression test before and after the fix (or against unpatched behavior) to confirm it fails on the defect and passes with the fix.
-- For new critical invariants or guard logic, confirm test sensitivity with a quick mutation check (temporarily disable or invert the guarded branch, verify the new test fails for the expected reason, then restore it).
+- For new critical invariants, check that the test fails for the expected reason against an unpatched baseline or, when production edits are authorized, an isolated copy with the guard disabled or inverted. If neither check is in scope, report the unverified sensitivity.
 - Before editing poorly tested legacy code whose intended behavior is unclear—and when tests are in scope—add a characterization test pinning down current behavior.
 - Verify invariants across states and versions: test writing new formats and reading legacy fixtures for persistence or protocol changes, using table-driven or property-based checks for round-trip, idempotence, or ordering invariants when appropriate.
 
