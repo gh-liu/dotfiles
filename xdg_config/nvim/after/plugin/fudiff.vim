@@ -423,18 +423,29 @@ function! s:ResolveReviewDiff() abort
   return {'action': 'open', 'candidate': choice}
 endfunction
 
-" The typeahead queue is shared across windows. Consume its selection once
-" or discard it if command-line entry aborts or input returns to idle.
+" The typeahead queue is shared across windows.
 let s:pending = {}
 let s:repeat_cmd = "call FugitiveQfDiffTarget('repeat')"
+
+" Only watch for interruption while the queued command is outstanding.
+" SafeState covers discarded typeahead; an aborted command line can be
+" followed by another command before the editor becomes idle.
+function! s:TakePending() abort
+  let pending = s:pending
+  if !empty(pending)
+    let s:pending = {}
+    autocmd! Fudiff SafeState *
+    autocmd! Fudiff CmdlineLeave :
+  endif
+  return pending
+endfunction
 
 function! FugitiveQfDiffTarget(...) abort
   if !a:0
     let choices = s:ReviewChoices()
     return len(choices) == 1 ? fnameescape(choices[0].peer) : ''
   endif
-  let pending = s:pending
-  let s:pending = {}
+  let pending = s:TakePending()
   if !empty(pending) && pending.win != win_getid()
     return
   endif
@@ -448,6 +459,8 @@ function! FugitiveQfDiffTarget(...) abort
     if result.action ==# 'open'
       " Record a dynamic command in @: only after a successful selection.
       let s:pending = {'win': win_getid(), 'choice': result.candidate}
+      autocmd Fudiff SafeState * call <SID>TakePending()
+      autocmd Fudiff CmdlineLeave : if v:event.abort || getcmdline() !=# s:repeat_cmd | call <SID>TakePending() | endif
       call feedkeys(':' . s:repeat_cmd . "\<CR>", 'nti')
     elseif result.action ==# 'prompt-native'
       call feedkeys(':Gvdiffsplit! ', 'ni')
@@ -706,6 +719,9 @@ function! s:HasDiffBg(group) abort
 endfunction
 
 function! s:SyncDiffWinHighlight(...) abort
+  if exists('w:fudiff_active') && w:fudiff_active.bufnr != bufnr()
+    unlet w:fudiff_active
+  endif
   let exclude = a:0 ? a:1 : 0
   if exclude
     silent! call remove(s:old_hl_wins, exclude)
@@ -796,14 +812,11 @@ augroup Fudiff
   autocmd!
   autocmd QuickFixCmdPre lfugitive-difftool,lfugitive-log call <SID>BeginLocalReview()
   autocmd WinNew * call <SID>InheritWindow()
-  autocmd SafeState * if !empty(s:pending) | let s:pending = {} | endif
-  autocmd CmdlineLeave : if !empty(s:pending) && (v:event.abort || getcmdline() !=# s:repeat_cmd) | let s:pending = {} | endif
   autocmd QuickFixCmdPost cfugitive-difftool,lfugitive-difftool,cfugitive-log,lfugitive-log call <SID>OnReviewList(expand('<amatch>'))
   autocmd User FugitiveChanged call <SID>ClearRefCache()
   autocmd FocusGained,ShellCmdPost * call <SID>ClearRefCache()
   autocmd OptionSet diff call <SID>OnDiffOption()
-  autocmd BufWinEnter * if exists('w:fudiff_active') && w:fudiff_active.bufnr != bufnr() | unlet w:fudiff_active | endif
-  autocmd BufWinEnter,WinEnter,TabEnter,ColorScheme * call <SID>SyncDiffWinHighlight()
+  autocmd BufWinEnter,WinEnter,ColorScheme * call <SID>SyncDiffWinHighlight()
   autocmd User FugitiveObject,FugitiveStageBlob call <SID>SyncDiffWinHighlight()
   autocmd WinClosed * call <SID>SyncDiffWinHighlight(str2nr(expand('<amatch>')))
   autocmd User Flags call Hoist('window', '%{%' . s:sid . 'DiffFlag()%}')

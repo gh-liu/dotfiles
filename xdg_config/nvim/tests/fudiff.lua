@@ -240,8 +240,44 @@ local ok, err = pcall(function()
 	input("Uq")
 	lua("vim.cmd('tabclose')")
 
+	-- Pending cleanup must not run on unrelated command lines or idle events.
+	local function assert_no_pending_hooks()
+		lua([[
+			for _, hook in ipairs(vim.api.nvim_get_autocmds({group='Fudiff'})) do
+				assert(hook.event ~= 'SafeState' and hook.event ~= 'CmdlineLeave', hook.event .. ' still armed')
+			end
+		]])
+	end
+	assert_no_pending_hooks()
+	lua([[
+		vim.cmd('tab split')
+		vim.cmd('G! difftool --name-status HEAD')
+		vim.cmd('cfirst')
+		-- Drop the entire queued command before CmdlineEnter.
+		vim.keymap.set('n', 'Z', function()
+			vim.fn.FugitiveQfDiffTarget('invoke')
+			while vim.fn.getchar(0) ~= 0 do end
+		end, {buffer=true})
+	]])
+	input("Z")
+	assert(#diff_wins() == 0)
+	assert_no_pending_hooks()
+	lua([[
+		vim.keymap.del('n', 'Z', {buffer=true})
+		-- Abort and immediately replay against another peer, with no idle gap.
+		vim.api.nvim_create_autocmd('CmdlineEnter', {once=true, callback=function()
+			while vim.fn.getchar(0) ~= 0 do end
+			local replay = ":G! difftool --name-status\r:cfirst\r:call FugitiveQfDiffTarget('repeat')\r"
+			vim.api.nvim_feedkeys(string.char(27) .. replay, 'ni', false)
+		end})
+	]])
+	input("Ud")
+	assert(#diff_wins() == 2, "An immediate replay must not consume an aborted selection")
+	input("Uq")
+	assert_no_pending_hooks()
+	lua("vim.cmd('G! difftool --name-status HEAD'); vim.cmd('cfirst')")
+
 	-- Interrupt after selection but before the queued command executes.
-	lua("vim.cmd('tab split'); vim.cmd('G! difftool --name-status HEAD'); vim.cmd('cfirst')")
 	for _, key in ipairs({ 3, 27 }) do
 		lua(
 			[[
@@ -255,6 +291,7 @@ local ok, err = pcall(function()
 		)
 		input("Ud")
 		assert(#diff_wins() == 0, "Interrupted Ud must not open a diff")
+		assert_no_pending_hooks()
 		if key == 3 then
 			lua("vim.cmd('G! difftool --name-status'); vim.cmd('cfirst'); vim.fn.FugitiveQfDiffTarget('repeat')")
 			assert(#diff_wins() == 2, "First replay after interruption must succeed")
@@ -284,6 +321,7 @@ local ok, err = pcall(function()
 	]])
 	input("Ud")
 	assert(origin_win ~= lua("return vim.api.nvim_get_current_win()") and #diff_wins() == 0)
+	assert_no_pending_hooks()
 	input("@:")
 	assert(#diff_wins() == 2, "Normal replay must work in the new window")
 	input("Uq")
@@ -1373,6 +1411,7 @@ local ok, err = pcall(function()
 	)
 	input("Ud")
 	lua("vim.cmd('wincmd x'); vim.cmd('wincmd w')")
+	assert_no_pending_hooks()
 	local swapped = diff_winhls()
 	assert(#swapped == 2 and swapped[2].name:find(r1, 1, true))
 	assert(swapped[2].whl:find("DiffAdd:DiffDeleteLine", 1, true), "Highlight must follow review origin")
