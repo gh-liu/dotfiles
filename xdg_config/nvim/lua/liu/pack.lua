@@ -256,6 +256,8 @@ require("mini.files").setup({
 -- 3. `Ud` opens the diff. Use `]c` / `[c` for hunks, then `Uq` to close.
 --    Move to the next entry with `]l` (also `]e`) or `]q`, then use `@:` / `Ud` again.
 --    If both lists offer different peers, choose one. With no peer, confirm the prefilled native diff.
+--    When a local review loses its peer, only a newer quickfix review (even from another tab)
+--    can take over. Filtering or revisiting an older list does not make it new.
 --    In diff mode `Ud` refreshes alignment; `[count]Ud` instead prefills `@~count`.
 --
 -- Review commits and PRs:

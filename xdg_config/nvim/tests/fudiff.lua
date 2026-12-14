@@ -168,6 +168,78 @@ local ok, err = pcall(function()
 	assert(lua("return vim.fn.maparg('<Plug>(fudiff-qf-difftool)', 'x')") ~= "", "<Plug>(fudiff-qf-difftool) Visual must exist")
 	assert(lua("return vim.fn.maparg('<Plug>(fudiff-commit-difftool)', 'n')") ~= "", "<Plug>(fudiff-commit-difftool) must exist")
 
+	-- Creation order, not the position or ID of a filtered list, controls fallback.
+	lua([[
+		local f = vim.fn
+		vim.cmd('tab split')
+		local function qid() return f.getqflist({id=0}).id end
+		local function lid() return f.getloclist(0,{id=0}).id end
+		local function eligible() return f.FugitiveQfDiffTarget() ~= '' end
+		local q = 'G! difftool --name-status HEAD'
+		local l = '0' .. q
+		local empty = 'Lfilter /no-such-entry/'
+		vim.cmd(q)
+		vim.cmd('cfirst')
+		local first = qid()
+		vim.cmd(l)
+		local baseline = lid()
+		vim.cmd(empty)
+		vim.cmd('lclose')
+		assert(first < baseline and not eligible(), 'New local review must protect against old quickfix')
+		vim.cmd('cclose')
+		for _, split in ipairs({'split', 'vsplit', 'tab split', 'tabnew'}) do
+			local buf = f.bufnr()
+			vim.cmd(split)
+			if f.bufnr() ~= buf then vim.cmd.buffer(buf) end
+			assert(lid() > baseline and not eligible(), split .. ': copied empty LL lost protection')
+			vim.cmd('close')
+		end
+		local owner, file = f.win_getid(), f.bufnr()
+		for _, split in ipairs({'split', 'tab split'}) do
+			f.win_gotoid(owner)
+			vim.cmd('lopen')
+			vim.cmd(split)
+			vim.cmd.buffer(file)
+			assert(lid() > baseline and not eligible(), split .. ': LL display lost owner baseline')
+			vim.cmd('close')
+		end
+		f.win_gotoid(owner)
+		vim.cmd('lclose')
+		vim.cmd('tab split')
+		vim.cmd(q)
+		vim.cmd(l)
+		vim.cmd(empty)
+		assert(not eligible(), 'Child must advance its own local baseline')
+		vim.cmd('tabclose')
+		assert(qid() > baseline and eligible(), 'New global review must participate across tabs')
+		vim.cmd('colder')
+		vim.cmd('cfirst')
+		for _ = 1, vim.o.chistory + 1 do vim.cmd('Cfilter /new/') end
+		assert(qid() > baseline and not eligible(), 'Filtering old QF cannot make it new')
+		vim.cmd(q)
+		for _ = 1, vim.o.chistory + 1 do vim.cmd('Cfilter /new/') end
+		assert(eligible(), 'Filtering new QF must preserve its origin')
+		vim.cmd(l)
+		vim.cmd('lolder')
+		vim.cmd(empty)
+		assert(not eligible(), 'Truncating LL history must not lower protection')
+		vim.cmd('lclose')
+		local item = f.getqflist()[1]
+		item.user_data = {fugitive_peer=item.user_data.fugitive_peer}
+		f.setqflist({item}, ' ')
+		assert(not eligible(), 'Unknown origin must not override local protection')
+		vim.cmd('Gclog!')
+		vim.cmd('Gllog!')
+		vim.cmd('lclose')
+		vim.cmd('copen')
+	]])
+	input("Us<CR>")
+	lua("vim.cmd('cfirst')")
+	input("Ud")
+	assert(#diff_wins() == 2, "A new review created in quickfix must reach the file window")
+	input("Uq")
+	lua("vim.cmd('tabclose')")
+
 	-- 2. 1Us opens quickfix without jumping; filtered renames still auto-open via Ud.
 	lua("vim.cmd.edit(vim.fn.fnameescape(...)); vim.api.nvim_win_set_cursor(0, { 2, 2 })", work .. "/" .. new_rel)
 	local start_view = lua("return { vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(0) }")
@@ -876,6 +948,14 @@ local ok, err = pcall(function()
 		assert(refreshed.user_data.keep == 1 and refreshed.user_data.fugitive_peer == nil,
 			"PersistDifftoolPeers must clear stale fugitive_peer while preserving other user_data keys")
 
+		vim.fn.setqflist({}, 'r', {id=q.id, context={items='broken'}, items=q.items})
+		vim.cmd('doautocmd QuickFixCmdPost cfugitive-difftool')
+		vim.cmd('Cfilter /a%b/')
+		local filtered = vim.fn.getqflist()
+		assert(#filtered == 1 and filtered[1].user_data.keep == 1)
+		assert(not filtered[1].user_data.fugitive_peer, 'Filter revived invalid context peer')
+		vim.cmd('colder')
+
 		-- Context length mismatch must also block and clear stale user_data.
 		vim.fn.setqflist({}, "r", {
 			id = q.id, idx = q.idx,
@@ -997,6 +1077,30 @@ local ok, err = pcall(function()
 		}} })
 		assert(vim.fn.FugitiveQfDiffTarget() ~= '', 'Competing loclist must have a valid two-way peer')
 	]], conflict_repo, conflict_head)
+
+	-- A newer conflict takes priority even on the M row with a missing stage 0.
+	lua([[
+		vim.cmd('G! difftool --name-status')
+		local rows = vim.fn.getqflist()
+		assert(rows[1].text == 'U')
+		rows[1].user_data = nil
+		vim.fn.setqflist(rows, 'r')
+		vim.cmd('cfirst')
+		assert(vim.fn.FugitiveQfDiffTarget() == '', 'Context-only U must prefer native conflict')
+		vim.cmd('G! difftool --name-status')
+		vim.cmd('Cfilter /both/')
+		local seen = {}
+		for i, item in ipairs(vim.fn.getqflist()) do
+			vim.cmd('cc ' .. i)
+			seen[item.text] = true
+			assert(vim.fn.FugitiveQfDiffTarget() == '', 'Local peer stole conflict ' .. item.text)
+		end
+		assert(seen.U and seen.M, 'Expected both U and M rows')
+		vim.cmd('0G! difftool --name-status HEAD')
+		vim.cmd('lfirst')
+		assert(vim.fn.FugitiveQfDiffTarget() ~= '', 'Old QF conflict blocked newer LL')
+		vim.cmd('lclose')
+	]])
 
 	-- Ux<CR> + :Cfilter -> Ud<CR> opens native 3-way diff, DiffFlag shows [TARGET|WORKTREE|MERGE], Ud refreshes, Uq closes.
 	input("Ux")
@@ -1202,6 +1306,75 @@ local ok, err = pcall(function()
 		assert(st.bg == sl.bg and sd.bg == sl.bg, "StatusLineTitle/StatusLineDim must share StatusLine bg")
 		assert(not sf.bold and st.bold, "StatusLineFugitive must not over-bold so StatusLineTitle stands out")
 	]], repo_root .. "/xdg_config/nvim")
+
+	-- An explicit review has a direction even after exchanging the panes.
+	lua(
+		[[
+		local repo, first, last = ...
+		vim.cmd('tabnew')
+		vim.cmd.cd(repo)
+		vim.cmd.edit(repo .. '/file.txt')
+		vim.cmd('G! difftool --name-status ' .. first .. '..' .. last)
+		vim.cmd('cfirst')
+		vim.cmd('cclose')
+	]],
+		ref_repo,
+		r1,
+		r2
+	)
+	input("Ud")
+	lua("vim.cmd('wincmd x'); vim.cmd('wincmd w')")
+	local swapped = diff_winhls()
+	assert(#swapped == 2 and swapped[2].name:find(r1, 1, true))
+	assert(swapped[2].whl:find("DiffAdd:DiffDeleteLine", 1, true), "Highlight must follow review origin")
+	assert(not swapped[1].whl:find("DiffDeleteLine", 1, true))
+	assert(eval_statusline().str:find("1/1", 1, true))
+	lua(
+		[[
+		local first, last = ...
+		vim.cmd('tabnew')
+		vim.cmd.edit('file.txt')
+		vim.cmd('G! difftool --name-status ' .. last .. '..' .. first)
+		vim.cmd('cfirst')
+		vim.cmd('cclose')
+	]],
+		r1,
+		r2
+	)
+	input("Ud")
+	local reverse = diff_winhls()
+	assert(#reverse == 2)
+	for _, pane in ipairs(reverse) do
+		local old = pane.whl:find("DiffAdd:DiffDeleteLine", 1, true) ~= nil
+		assert(old == (pane.name:find(r2, 1, true) ~= nil), "Direction must be independent per tab")
+	end
+	input("Uq")
+	lua(
+		[[
+		local first, last = ...
+		vim.cmd('G! difftool --name-status ' .. first .. '..' .. last)
+		vim.cmd('tabclose')
+	]],
+		r1,
+		r2
+	)
+	assert(vim.deep_equal(swapped, diff_winhls()), "Other tab must not change existing highlights")
+	assert(not eval_statusline().str:find("1/1", 1, true), "Unrelated list stole progress")
+	lua([[
+		vim.cmd('wincmd l')
+		vim.cmd('split')
+		assert(not vim.wo.winhighlight:find('DiffDeleteLine'), 'Inherited deletion highlight leaked')
+		vim.cmd('close')
+		vim.opt_local.winhighlight:append('CursorLine:Title')
+		vim.cmd('diffoff!')
+		assert(vim.wo.winhighlight:find('CursorLine:Title'), 'Third-party mapping lost')
+		vim.wo.winhighlight = 'DiffAdd:DiffDeleteLine'
+		local other = vim.api.nvim_get_current_win()
+		vim.cmd('wincmd w')
+		vim.cmd('diffthis')
+		assert(vim.wo[other].winhighlight == 'DiffAdd:DiffDeleteLine', 'Unowned mapping lost')
+		vim.cmd('tabclose')
+	]])
 
 	-- 2-way commit -> commit: left (r1) gets old-side deletion remap + keeps StatusLineFugitive; right (r2) stays normal.
 	lua([[

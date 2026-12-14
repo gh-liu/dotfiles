@@ -8,7 +8,15 @@
 " :Cfilter, :Lfilter, and list history preserve it. Ud and @:/@@ resolve
 " peers from the current entries, ask when the two lists disagree, and
 " wait for confirmation of the native diff when no peer is available.
-" A location-list review that loses its peer does not borrow from quickfix.
+" A missing local peer may fall back only to a newer quickfix review.
+"
+" Vim and Neovim currently share one increasing ID counter across QF and LL.
+" Ordering is not an API guarantee; recheck it on upgrades. Compare original IDs,
+" not the newer IDs assigned by filtering or copying a location list.
+" For an original quickfix list with valid Fugitive context but no stored
+" origin, use its own ID. :Cfilter drops that context, so a peer alone
+" cannot establish creation order. If a local review lost its peer and
+" the quickfix origin is unknown, prefill :Gvdiffsplit! for confirmation.
 "
 " Read comparisons: Flagship shows the diff sides, Git refs, and progress
 " from the selected list. Two-way diffs highlight the older side.
@@ -183,10 +191,13 @@ endfunction
 
 function! s:ClearStaleMeta(item) abort
   let data = get(a:item, 'user_data', v:null)
-  if type(data) != v:t_dict || (!has_key(data, 'fugitive_peer') && !has_key(data, 'fugitive_difftool'))
+  if type(data) != v:t_dict
     return 0
   endif
-  let cleaned = filter(copy(data), 'v:key !=# "fugitive_peer" && v:key !=# "fugitive_difftool"')
+  let cleaned = filter(copy(data), 'index(["fugitive_peer", "fugitive_difftool", "fudiff_origin_id"], v:key) < 0')
+  if len(cleaned) == len(data)
+    return 0
+  endif
   if empty(cleaned)
     call remove(a:item, 'user_data')
   else
@@ -195,16 +206,25 @@ function! s:ClearStaleMeta(item) abort
   return 1
 endfunction
 
+" Only absence (as after :Cfilter) permits falling back to item metadata.
+function! s:ReviewContexts(list) abort
+  if type(a:list.context) != v:t_dict || !has_key(a:list.context, 'items')
+    return v:null
+  endif
+  let rows = a:list.context.items
+  return type(rows) == v:t_list && len(rows) == len(a:list.items) ? rows : v:false
+endfunction
+
 function! s:PersistDifftoolPeers(winid) abort
   " :Cfilter and :Lfilter keep item user_data, but not the list context.
   let list = s:ReadList(a:winid, {'id': 0, 'idx': 0, 'title': 1, 'context': 1, 'items': 1})
-  let contexts = type(list.context) == v:t_dict ? get(list.context, 'items', v:null) : v:null
-  if type(contexts) != v:t_list
+  let contexts = s:ReviewContexts(list)
+  if contexts is v:null
     return
   endif
   let is_difftool = s:IsDifftoolTitle(get(list, 'title', ''))
   let changed = 0
-  if len(contexts) != len(list.items)
+  if contexts is v:false
     for item in list.items
       let changed = s:ClearStaleMeta(item) || changed
     endfor
@@ -226,6 +246,8 @@ function! s:PersistDifftoolPeers(winid) abort
       else
         let next = copy(raw)
       endif
+      " Keep the original ID even for unmerged tools without a single peer.
+      let next.fudiff_origin_id = get(next, 'fudiff_origin_id', list.id)
       if !empty(peer)
         let next.fugitive_peer = peer
       else
@@ -252,43 +274,70 @@ function! s:PersistDifftoolPeers(winid) abort
   endif
 endfunction
 
+function! s:LocalOwner() abort
+  let win = getloclist(0, {'filewinid': 0}).filewinid
+  return win ? win : win_getid()
+endfunction
+
+" Fugitive creates the list before Pre. Replaying Post or browsing history
+" must never advance the baseline, even for an empty or copied list.
+function! s:BeginLocalReview() abort
+  let owner = s:LocalOwner()
+  let id = getloclist(owner, {'id': 0}).id
+  call setwinvar(owner, 'fudiff_last_local_id', max([id, getwinvar(owner, 'fudiff_last_local_id', 0)]))
+endfunction
+
 function! s:OnReviewList(event) abort
   call s:ClearRefCache()
-  " A missing local peer must not silently hand the review back to quickfix.
-  let local = a:event =~# '^l'
-  let win = getloclist(0, {'filewinid': 0}).filewinid
-  let owner = win ? win : win_getid()
-  call setwinvar(owner, 'fudiff_loclist', local)
-  call s:PersistDifftoolPeers(local ? owner : 0)
+  call s:PersistDifftoolPeers(a:event =~# '^l' ? s:LocalOwner() : 0)
 endfunction
 
 function! s:ReviewSnapshot(owner) abort
-  return s:ReadList(a:owner, {'idx': 0, 'context': 1, 'items': 1})
+  return s:ReadList(a:owner, {'id': 0, 'idx': 0, 'context': 1, 'items': 1})
 endfunction
 
-function! s:SnapshotPeer(list, bufnr) abort
+function! s:Origin(item, fallback) abort
+  let data = get(a:item, 'user_data', v:null)
+  let id = type(data) == v:t_dict ? get(data, 'fudiff_origin_id', a:fallback) : a:fallback
+  return type(id) == v:t_number && id > 0 ? id : 0
+endfunction
+
+function! s:SnapshotEntry(list, owner, bufnr) abort
   let idx = a:list.idx - 1
   let item = idx >= 0 ? get(a:list.items, idx, {}) : {}
   if !get(item, 'valid', 0) || item.bufnr != a:bufnr
-    return ''
+    return {}
   endif
-  let context = a:list.context
-  if type(context) == v:t_dict && has_key(context, 'items')
-    if type(context.items) != v:t_list || len(context.items) != len(a:list.items)
-      return ''
-    endif
-    return s:ContextPeer(context.items[idx])
+  let contexts = s:ReviewContexts(a:list)
+  if contexts is v:false
+    return {}
+  elseif contexts is v:null
+    let data = get(item, 'user_data', v:null)
+    let peer = type(data) == v:t_dict ? get(data, 'fugitive_peer', '') : ''
+    let unmerged = item.text ==# 'U' && s:IsDifftoolItem(item)
+  else
+    let row = contexts[idx]
+    let peer = s:ContextPeer(row)
+    let sides = type(row) == v:t_dict ? get(row, 'diff', []) : []
+    let unmerged = item.text ==# 'U' && type(sides) == v:t_list && !empty(sides)
+          \ && type(sides[0]) == v:t_dict && (len(sides) > 1 || get(sides[0], 'text', '') ==# 'U')
   endif
-  let data = get(item, 'user_data', v:null)
-  let peer = type(data) == v:t_dict ? get(data, 'fugitive_peer', '') : ''
-  return type(peer) == v:t_string ? peer : ''
+  " An original QF retains its context; copied LLs cannot use their new ID.
+  let origin = s:Origin(item, !a:owner && contexts isnot v:null ? a:list.id : 0)
+  return {'owner': a:owner, 'bufnr': a:bufnr, 'origin': origin, 'id': a:list.id,
+        \ 'idx': a:list.idx, 'peer': type(peer) == v:t_string ? peer : '',
+        \ 'unmerged': unmerged}
 endfunction
 
-function! s:ReviewPeer(owner, bufnr) abort
-  let peer = s:SnapshotPeer(s:ReviewSnapshot(a:owner), a:bufnr)
+function! s:ReviewEntry(owner, bufnr) abort
+  let entry = s:SnapshotEntry(s:ReviewSnapshot(a:owner), a:owner, a:bufnr)
+  if empty(entry) || entry.unmerged
+    return entry
+  endif
+  let peer = entry.peer
   let [peer_kind, peer_dir] = s:ParsePeer(peer)
   if empty(peer_dir)
-    return ''
+    return {}
   endif
   let item_name = bufname(a:bufnr)
   let item_dir = getbufvar(a:bufnr, 'git_dir', '')
@@ -296,45 +345,43 @@ function! s:ReviewPeer(owner, bufnr) abort
     let item_dir = FugitiveExtractGitDir(item_name)
   endif
   if empty(item_dir)
-    return ''
+    return {}
   endif
   let item_is_commit = item_name =~# '^fugitive://' && fugitive#Parse(item_name)[0] =~# s:sha_pat . ':.'
   let same_repo = peer_kind ==# 'stage' || (peer_kind ==# 'worktree' && !item_is_commit)
         \ ? resolve(item_dir) ==# resolve(peer_dir)
         \ : s:RepoId(item_dir) ==# s:RepoId(peer_dir)
   if !same_repo
-    return ''
+    return {}
   endif
   if peer_kind ==# 'stage'
     let [peer_object, _] = fugitive#Parse(peer)
     if fugitive#Execute([{'git_dir': peer_dir}, 'rev-parse', '-q', '--verify', peer_object]).exit_status != 0
-      return ''
+      " M can accompany U during a conflict; verify the actual index.
+      let path = peer_object[3:]
+      let stages = fugitive#Execute([{'git_dir': peer_dir}, '--literal-pathspecs', 'ls-files', '-u', '--', path])
+      if stages.exit_status || empty(stages.stdout)
+        return {}
+      endif
+      let entry.unmerged = 1
     endif
   endif
-  return peer
+  return entry
 endfunction
 
 function! s:ReviewChoices() abort
   let win = win_getid()
   let buf = bufnr('')
-  let local = s:ReviewPeer(win, buf)
-  let qf = empty(local) && get(w:, 'fudiff_loclist', 0) ? '' : s:ReviewPeer(0, buf)
-  if empty(qf) && !empty(local) && !get(w:, 'fudiff_loclist', 0)
-    let idx = getqflist({'idx': 0}).idx
-    let item = idx > 0 ? get(getqflist({'idx': idx, 'items': 1}).items, 0, {}) : {}
-    if get(item, 'valid', 0) && item.bufnr == buf && item.text ==# 'U' && s:IsDifftoolItem(item)
-      " An unmerged tool entry requests Fugitive's native multi-way diff.
-      return []
-    endif
+  let local = s:ReviewEntry(win, buf)
+  let qf = s:ReviewEntry(0, buf)
+  " Two ordinary peers always participate. A conflict instead requests
+  " native diff, so it must compete by source just like a missing peer.
+  if empty(local) || empty(qf) || local.unmerged || qf.unmerged
+    let baseline = get(w:, 'fudiff_last_local_id', 0)
+    let selected = !empty(qf) && (!baseline || qf.origin > baseline) ? qf : local
+    return empty(selected) || selected.unmerged ? [] : [selected]
   endif
-  let choices = []
-  if !empty(qf)
-    call add(choices, {'owner': 0, 'peer': qf, 'bufnr': buf})
-  endif
-  if !empty(local) && local !=# qf
-    call add(choices, {'owner': win, 'peer': local, 'bufnr': buf})
-  endif
-  return choices
+  return local.peer ==# qf.peer ? [qf] : [qf, local]
 endfunction
 
 function! s:PeerLabel(peer) abort
@@ -407,7 +454,9 @@ function! FugitiveQfDiffTarget(...) abort
     let win = win_getid()
     execute 'Gvdiffsplit! ' . fnameescape(result.candidate.peer)
     if getwinvar(win, '&diff')
+      let result.candidate.peer_bufnr = bufnr(result.candidate.peer)
       call setwinvar(win, 'fudiff_active', result.candidate)
+      call s:SyncDiffWinHighlight()
     endif
   elseif result.action ==# 'prompt-native'
     call feedkeys(':Gvdiffsplit! ', 'ni')
@@ -558,6 +607,16 @@ endfunction
 
 let s:kind_rank = {'commit': 1, 'stage': 2, 'worktree': 3}
 
+function! s:ActiveComparison(panes) abort
+  for pane in a:panes
+    let active = getwinvar(pane.winid, 'fudiff_active', {})
+    if get(active, 'bufnr', 0) == winbufnr(pane.winid)
+      return active
+    endif
+  endfor
+  return {}
+endfunction
+
 function! s:OldDiffWinId(panes) abort
   if len(a:panes) != 2
     return 0
@@ -567,21 +626,67 @@ function! s:OldDiffWinId(panes) abort
     return 0
   endif
   let [r0, r1] = [s:kind_rank[p0.kind], s:kind_rank[p1.kind]]
-  return r0 != r1 ? (r0 < r1 ? p0.winid : p1.winid) : (p0.kind ==# 'commit' ? p0.winid : 0)
+  if r0 != r1
+    return r0 < r1 ? p0.winid : p1.winid
+  elseif p0.kind !=# 'commit'
+    return 0
+  endif
+  let active = s:ActiveComparison(a:panes)
+  return !empty(active) && winbufnr(p1.winid) == active.peer_bufnr ? p1.winid : p0.winid
 endfunction
 
 function! s:SetOldSideWinHighlight(winid, enable) abort
+  if !a:enable && !has_key(s:old_hl_wins, a:winid)
+    return
+  endif
   let cur = getwinvar(a:winid, '&winhighlight', '')
-  let entries = filter(split(cur, ','), '!empty(v:val) && index(s:old_side_hl, v:val) < 0')
+  let entries = split(cur, ',')
+  let owned = get(s:old_hl_wins, a:winid, [])
   if a:enable
-    call extend(entries, s:old_side_hl)
-    let s:old_hl_wins[a:winid] = 1
+    call filter(owned, 'index(entries, v:val) >= 0')
+    for mapping in s:old_side_hl
+      if match(entries, '^' . matchstr(mapping, '^[^:]*:')) < 0
+        call add(entries, mapping)
+        call add(owned, mapping)
+      endif
+    endfor
+    let s:old_hl_wins[a:winid] = owned
   else
-    silent! call remove(s:old_hl_wins, a:winid)
+    call filter(entries, 'index(owned, v:val) < 0')
+    call remove(s:old_hl_wins, a:winid)
   endif
   let updated = join(entries, ',')
   if updated !=# cur
     call setwinvar(a:winid, '&winhighlight', updated)
+  endif
+endfunction
+
+" A split copies the LL stack and winhighlight, but not window variables.
+" At WinNew the source is the previous window, or the last tab's current one.
+function! s:InheritWindow() abort
+  let new_tab = winnr('$') == 1
+  let tab = new_tab ? tabpagenr('#') : tabpagenr()
+  let nr = new_tab ? tabpagewinnr(tab) : winnr('#')
+  let parent = win_getid(nr, tab)
+  if !parent || parent == win_getid()
+    return
+  endif
+  if get(getloclist(0, {'id': 0}), 'id', 0)
+    " filewinid cannot resolve an LL display's owner across tabs. Only
+    " the owner shares its list ID; ordinary splits get distinct IDs.
+    if getwininfo(parent)[0].loclist
+      let id = getloclist(parent, {'id': 0}).id
+      for win in gettabinfo(tab)[0].windows
+        if win != parent && get(getloclist(win, {'id': 0}), 'id', 0) == id
+          let nr = win_id2tabwin(win)[1]
+          break
+        endif
+      endfor
+    endif
+    let w:fudiff_last_local_id = gettabwinvar(tab, nr, 'fudiff_last_local_id', 0)
+  endif
+  if has_key(s:old_hl_wins, parent)
+    let s:old_hl_wins[win_getid()] = copy(s:old_hl_wins[parent])
   endif
 endfunction
 
@@ -616,22 +721,18 @@ function! s:SyncDiffWinHighlight(...) abort
 endfunction
 
 function! s:ReviewProgress(panes) abort
-  let active = {}
-  let local_review = 0
-  for pane in a:panes
-    let local_review = local_review || getwinvar(pane.winid, 'fudiff_loclist', 0)
-    let choice = getwinvar(pane.winid, 'fudiff_active', {})
-    if get(choice, 'bufnr', 0) == winbufnr(pane.winid)
-      let active = choice
-      break
-    endif
-  endfor
+  let active = s:ActiveComparison(a:panes)
   if !empty(active)
+    if empty(filter(copy(a:panes), 'winbufnr(v:val.winid) == active.peer_bufnr'))
+      return ''
+    endif
     let list = s:ReviewSnapshot(active.owner)
-    return s:SnapshotPeer(list, active.bufnr) ==# active.peer ? list.idx . '/' . len(list.items) : ''
-  endif
-  if local_review
-    return ''
+    let current = s:SnapshotEntry(list, active.owner, active.bufnr)
+    if empty(current) || current.unmerged || current.peer !=# active.peer
+      return ''
+    endif
+    let same = active.origin ? current.origin == active.origin : current.id == active.id
+    return same ? list.idx . '/' . len(list.items) : ''
   endif
   let qf = getqflist({'idx': 0, 'size': 0})
   if qf.idx < 1 || qf.idx > qf.size
@@ -643,6 +744,10 @@ function! s:ReviewProgress(panes) abort
   endif
   for pane in a:panes
     if winbufnr(pane.winid) == item.bufnr
+      let baseline = getwinvar(pane.winid, 'fudiff_last_local_id', 0)
+      if baseline && s:Origin(item, 0) <= baseline
+        return ''
+      endif
       return qf.idx . '/' . qf.size
     endif
   endfor
@@ -679,10 +784,13 @@ nnoremap <expr> <Plug>(fudiff-commit-difftool) <SID>CommitDifftoolCmd()
 
 augroup Fudiff
   autocmd!
+  autocmd QuickFixCmdPre lfugitive-difftool,lfugitive-log call <SID>BeginLocalReview()
+  autocmd WinNew * call <SID>InheritWindow()
   autocmd QuickFixCmdPost cfugitive-difftool,lfugitive-difftool,cfugitive-log,lfugitive-log call <SID>OnReviewList(expand('<amatch>'))
   autocmd User FugitiveChanged call <SID>ClearRefCache()
   autocmd FocusGained,ShellCmdPost * call <SID>ClearRefCache()
   autocmd OptionSet diff call <SID>OnDiffOption()
+  autocmd BufWinEnter * if exists('w:fudiff_active') && w:fudiff_active.bufnr != bufnr() | unlet w:fudiff_active | endif
   autocmd BufWinEnter,WinEnter,TabEnter,ColorScheme * call <SID>SyncDiffWinHighlight()
   autocmd User FugitiveObject,FugitiveStageBlob call <SID>SyncDiffWinHighlight()
   autocmd WinClosed * call <SID>SyncDiffWinHighlight(str2nr(expand('<amatch>')))
