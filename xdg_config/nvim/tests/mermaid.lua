@@ -1,6 +1,7 @@
 -- Run from the Neovim config directory:
 -- nvim --headless -u NONE -i NONE -l tests/mermaid.lua
 local root = vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))
+vim.opt.runtimepath:prepend(root)
 local api = vim.api
 local namespace = api.nvim_create_namespace("liu/mermaid")
 vim.cmd.source(root .. "/after/plugin/mermaid.lua")

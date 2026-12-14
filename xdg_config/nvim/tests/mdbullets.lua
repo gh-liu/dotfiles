@@ -1,6 +1,7 @@
 -- nvim --headless -u NONE -i NONE -n -l xdg_config/nvim/tests/mdbullets.lua
 local api = vim.api
 local root = vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))
+vim.opt.runtimepath:prepend(root)
 vim.cmd.source(root .. "/after/plugin/mdbullets.lua")
 
 local function open_list(lines)
