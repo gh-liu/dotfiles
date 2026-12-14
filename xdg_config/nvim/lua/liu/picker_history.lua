@@ -3,6 +3,7 @@ local pick = require("mini.pick")
 local entries = {}
 local ids = {}
 local cursor, draft
+local initialized = false
 local back_prefix = "liu_history_back_"
 local history_dir = vim.fn.stdpath("state") .. "/liu/picker-history"
 local history_limit = 1000
@@ -124,6 +125,9 @@ local function move_to_end()
 end
 
 function M.with_history(id, opts)
+	if not initialized then
+		M.setup()
+	end
 	assert(id:match("^[%w_]+$"), "Invalid picker history ID")
 	local back = back_prefix .. id
 	ids[back] = id
@@ -164,6 +168,7 @@ function M.with_history(id, opts)
 end
 
 function M.setup()
+	initialized = true
 	local group = vim.api.nvim_create_augroup("liu/picker_history", { clear = true })
 	vim.api.nvim_create_autocmd("User", {
 		group = group,

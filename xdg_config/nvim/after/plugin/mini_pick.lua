@@ -1,13 +1,12 @@
 -- Project pickers, keymaps, and persistent query history.
-local pick = require("mini.pick")
-local mini_extra = require("mini.extra")
-local history = require("liu.picker_history")
-
-history.setup()
+if vim.g.loaded_mini_pick ~= nil then
+	return
+end
+vim.g.loaded_mini_pick = true
 
 local function builtin(name, opts)
 	return function()
-		pick.builtin[name](opts, history.with_history(name))
+		require("mini.pick").builtin[name](opts, require("liu.picker_history").with_history(name))
 	end
 end
 
@@ -21,9 +20,10 @@ local file_location_source = {
 	match = function(items, inds, query)
 		-- Keep the same matches when ':' is typed before the line number.
 		local path = split_file_query(query)
-		return pick.default_match(items, inds, path and vim.fn.split(path, "\\zs") or query)
+		return require("mini.pick").default_match(items, inds, path and vim.fn.split(path, "\\zs") or query)
 	end,
 	choose = function(item)
+		local pick = require("mini.pick")
 		local _, line = split_file_query(pick.get_picker_query())
 		local lnum = tonumber(line)
 		if lnum and lnum > 0 then
@@ -35,13 +35,13 @@ local file_location_source = {
 
 local function files()
 	local location_opts = { source = file_location_source }
-	local history_opts = history.with_history("files")
-	pick.builtin.files(nil, vim.tbl_extend("error", location_opts, history_opts))
+	local history_opts = require("liu.picker_history").with_history("files")
+	require("mini.pick").builtin.files(nil, vim.tbl_extend("error", location_opts, history_opts))
 end
 
 local function extra(name, opts, id)
 	return function()
-		mini_extra.pickers[name](opts, history.with_history(id or name))
+		require("mini.extra").pickers[name](opts, require("liu.picker_history").with_history(id or name))
 	end
 end
 
@@ -66,8 +66,13 @@ end
 
 -- Section: Use the picker for selection prompts
 
+local orig_select = vim.ui.select
 vim.ui.select = function(items, opts, on_choice)
+	local ok, pick = pcall(require, "mini.pick")
+	if not ok then
+		return orig_select(items, opts, on_choice)
+	end
 	return pick.ui_select(items, opts or {}, function(choice, index)
 		on_choice(choice, index)
-	end, history.with_history("ui_select"))
+	end, require("liu.picker_history").with_history("ui_select"))
 end
