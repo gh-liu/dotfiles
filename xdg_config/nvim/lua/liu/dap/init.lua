@@ -1,10 +1,12 @@
 local api, dap = vim.api, require("dap")
+local output = require("liu.dap.output")
 
 for _, file in ipairs(api.nvim_get_runtime_file("dap/*.lua", true)) do
 	dofile(file)
 end
 
 dap.defaults.fallback.switchbuf = "usetab,uselast"
+output.setup(dap)
 dap.providers.configs["g:dap_configurations"] = function(bufnr)
 	local g = vim.g.dap_configurations
 	return type(g) == "table" and g[vim.bo[bufnr].filetype] or {}
@@ -78,6 +80,14 @@ for name, fn in pairs({
 }) do
 	api.nvim_create_user_command(name, fn, { nargs = 0 })
 end
+api.nvim_create_user_command("DapOutput", function(opts)
+	if opts.bang then
+		output.clear()
+		return
+	end
+	local wincmd = opts.mods ~= "" and (opts.mods .. " split") or nil
+	output.toggle(wincmd)
+end, { nargs = 0, bang = true, desc = "Toggle DAP ANSI output window (! clears)" })
 
 local aug = api.nvim_create_augroup("liu/dap/ui", { clear = true })
 api.nvim_create_autocmd("FileType", {
