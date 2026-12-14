@@ -1,18 +1,18 @@
 ---
-description: Restate current task status, constraints, decisions, and open questions
+description: Restate your understanding of the task so the user can correct assumptions and scope
 argument-hint: "[task or topic]"
 ---
 
-Restate the status of: ${@:-the current task in this session}
+Restate your understanding of: ${@:-the current task in this session}
 
 Strategy:
-- Capture the latest effective state rather than a chronological recap.
-- Separate confirmed facts and agreed decisions from unverified assumptions or proposals; surface missing or ambiguous items as open questions instead of inferring them.
+- Use the latest instructions and corrections for this task, not a chronological recap.
+- Distinguish confirmed requirements and decisions from your assumptions and unaccepted proposals.
 
 Output:
-- Desired outcome, acceptance criteria, and explicit non-goals.
-- Hard constraints and existing contracts that must hold.
-- Completed work, remaining work, and agreed decisions.
-- Unresolved questions affecting scope or direction (omit if none).
+- In your own words, state the intended outcome and how the user can tell it is met.
+- Identify what is in scope, what is out of scope, and which constraints must hold.
+- Flag assumptions or open questions that could change the outcome, scope, or acceptance criteria. If the task is unclear, say what is missing rather than guessing.
+- Mention progress only when it changes what remains to be done.
 
-Boundary: Summarize only; do not modify files or investigate beyond cited references.
+Boundary: Read-only. Use the conversation and cited references only. Do not start a new investigation, plan, or implement changes.
