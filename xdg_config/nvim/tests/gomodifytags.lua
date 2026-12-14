@@ -1,6 +1,7 @@
 -- nvim --headless -u NONE -i NONE -n -l xdg_config/nvim/tests/gomodifytags.lua
 local api, fn = vim.api, vim.fn
 local root = vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))
+vim.opt.runtimepath:prepend(root)
 assert(fn.executable("gomodifytags") == 1 and fn.executable("gofmt") == 1)
 vim.cmd.source(root .. "/after/plugin/gomodifytags.lua")
 
