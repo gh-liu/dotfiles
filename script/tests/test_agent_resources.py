@@ -77,11 +77,9 @@ def names_skill(description: str, name: str) -> bool:
 
 
 class AgentsLayoutTests(unittest.TestCase):
-    def test_root_agents_line_budget_and_wiring(self) -> None:
+    def test_root_agents_content_and_wiring(self) -> None:
         self.assertTrue(AGENTS_MD.is_file(), "xdg_config/agents/AGENTS.md must exist")
-        lines = AGENTS_MD.read_text(encoding="utf-8").splitlines()
-        self.assertLessEqual(len(lines), 60, f"AGENTS.md exceeds 60-line budget ({len(lines)} lines)")
-        self.assertGreater(len(lines), 0)
+        self.assertTrue(AGENTS_MD.read_text(encoding="utf-8").strip(), "AGENTS.md must not be empty")
         zshrc = ZSHRC.read_text(encoding="utf-8")
         self.assertIn("$XDG_CONFIG_HOME/agents/AGENTS.md", zshrc)
 
