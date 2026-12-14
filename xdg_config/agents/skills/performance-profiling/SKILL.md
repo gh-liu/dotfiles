@@ -25,7 +25,8 @@ Locate the dominant bottleneck with representative measurements before changing 
 
 - Always profile release-like builds with realistic input sizes and data distributions; debug builds and toy inputs distort inlining, allocation, and cache locality.
 - Distinguish **open-loop** workloads (arrivals independent of server speed, like production traffic) from **closed-loop** clients, and guard against **coordinated omission** where a slow or paused server delays the load generator and hides queued tail latency.
-- Control experimental bias: separate cold-start from steady-state warmup, prevent compiler dead-code elimination in microbenchmarks, alternate before/after runs to cancel thermal or background drift, and treat small shifts (< 3–5%) skeptically because binary layout or environment size can fabricate them.
+- Separate cold starts from steady state. Prevent dead-code elimination in microbenchmarks and alternate run order to reduce drift.
+- Compare the effect with observed run-to-run variation and the gain needed to change the decision. Check sensitivity to binary layout and environment before attributing small differences to the change.
 - Re-measure the end-to-end path after any microbenchmark win—isolated microbenchmarks hide cache eviction, allocator contention, serialization, and downstream queues.
 
 ## Optimize by leverage and verify trade-offs
@@ -38,8 +39,8 @@ Locate the dominant bottleneck with representative measurements before changing 
 
 **On-CPU profiler blind spot.** When p99 latency is 900ms and a CPU flame graph shows JSON parsing at 40% of samples, check wall-clock or Off-CPU traces first—if 780ms is spent blocked on a connection-pool mutex, rewriting the parser barely moves p99.
 
-**Coordinated omission in load tests.** Sixteen closed-loop workers waiting for each response report a calm 45ms p99 during a 400ms GC pause because no new requests start while blocked; an open-loop arrival schedule measuring from intended send time exposes the real 440ms tail.
+**Coordinated omission.** During a 400ms pause, blocked closed-loop workers submit no new requests. To measure the delays that arrivals during the pause would experience, schedule requests independently and measure latency from each intended send time.
 
-**Amdahl ceiling and layout noise.** Hand-unrolling a loop that accounts for 6% of request wall time caps end-to-end gain at 6.4%—within the noise band of binary layout and CPU frequency drift—so target the dominant I/O or allocation path instead.
+**Amdahl ceiling.** If a serial loop accounts for 6% of request time, even removing it entirely gives at most a 1.064× speedup. Halving its cost saves only 3% of request time. Compare that saving with measured variability and the latency budget.
 
 References: Brendan Gregg, *Systems Performance*; Jeffrey Dean and Luiz André Barroso, *The Tail at Scale* (CACM 2013); Todd Mytkowicz et al., *Producing Wrong Data Without Doing Anything Obviously Wrong!* (ASPLOS 2009); Gil Tene, *How NOT to Measure Latency* (and Marc Brooker, *Open and Closed, Omission and Collapse*).

@@ -18,13 +18,14 @@ Build a verifier that gives candidate search usable feedback and shows whether t
 
 - Measure the actual outcome rather than a surrogate, such as executing a query instead of inspecting its plan. Fix inputs, environment, and seeds so that every candidate runs under the same conditions.
 - For a hard constraint, return the violated condition and a reproducible counterexample. For an optimization objective, return a measurement with the workload and conditions that produced it, and repeat noisy measurements to report their spread.
-- Evaluate hard constraints before scores, and do not let a favorable score compensate for a violation. Return pass, fail, or inconclusive, and report verifier errors, timeouts, or missing evidence as inconclusive rather than as candidate failures.
+- Check hard constraints before scoring. A favorable score cannot offset a violation.
+- Return pass, fail, or inconclusive. A reliably measured breach of a candidate's deadline is a failure. A verifier timeout, broken measurement, or missing evidence that prevents a verdict is inconclusive.
 - When repeated tuning can improve the proxy without improving the claim, accept on inputs or checks that the search never used. Re-measure the selected candidate there, because the best of many noisy scores overstates its true result.
 - Keep held-out inputs hidden from candidates and keep the verifier outside what candidates can edit. Count behavior that special-cases verifier inputs, such as hardcoded expected outputs, as a failure.
 
 ## Validate the verifier
 
-- Run calibration cases: a known-good candidate that must pass and a plausible near-miss that must fail, each for the intended reason. If the verifier might depend on one implementation, add a materially different valid candidate to detect false rejections.
+- Calibrate with a known-good candidate and a plausible near-miss. Check that each gets the expected verdict for the right reason. Include a broken verifier run for the inconclusive path and a different valid implementation if the check might overfit one solution.
 - If a wrong candidate passes, add it to the calibration cases and strengthen the evidence. If a valid candidate fails, fix the verifier rather than forcing the candidate to match the reference. Re-run all calibration cases after every verifier change.
 - If the verifier works but its verdict does not address the user's goal, revisit the claim.
 - Report which calibration cases ran and which verdicts they produced. If you cannot run them, deliver the verifier as unvalidated and name the missing calibration cases.

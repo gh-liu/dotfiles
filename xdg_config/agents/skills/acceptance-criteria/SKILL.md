@@ -34,7 +34,7 @@ Translate a known problem or goal into falsifiable, implementation-independent p
 
 ## Examples
 
-**Performance target with load and percentile.** Instead of *"Optimize query performance"*, write *"Under 500 concurrent reads against a 10M-row dataset with warm indexes, query p99 latency stays below 200ms over a 10-minute window with zero timeout errors (near-miss: reducing mean latency via full-table caching while cold-key p99 exceeds 500ms must fail)."*
+**Performance target with load and percentile.** Instead of *"Optimize query performance"*, write *"With 500 concurrent readers, 10M rows, and warm indexes, client-side p99 latency must stay below 200ms over 10 minutes, with no timeouts."* A run with 98% of requests at 100ms and 2% at 550ms fails (p99 550ms, mean 109ms).
 
 **Fault tolerance as a scenario.** Instead of *"Improve system stability"*, write *"When one worker node terminates abruptly under steady production traffic, request error rate stays below 0.1% and in-flight jobs finish or recover within 30 seconds without manual intervention."*
 
