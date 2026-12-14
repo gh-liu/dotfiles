@@ -255,9 +255,9 @@ require("mini.files").setup({
 --    Select an entry, or use `:lfirst` (location list) / `:cfirst` (quickfix).
 -- 3. `Ud` opens the diff. Use `]c` / `[c` for hunks, then `Uq` to close.
 --    Move to the next entry with `]l` (also `]e`) or `]q`, then use `@:` / `Ud` again.
---    If both lists offer different peers, choose one. With no peer, confirm the prefilled native diff.
---    When a local review loses its peer, only a newer quickfix review (even from another tab)
---    can take over. Filtering or revisiting an older list does not make it new.
+--    Ud checks each list's current entry for this buffer. Choose between different comparisons;
+--    identical matches prefer the location list. With no peer, confirm the prefilled native diff.
+--    Progress follows the current entry matching the actual diff, location list before quickfix.
 --    In diff mode `Ud` refreshes alignment; `[count]Ud` instead prefills `@~count`.
 --
 -- Review commits and PRs:
@@ -272,7 +272,8 @@ require("mini.files").setup({
 -- Other entry points:
 -- - Log: `Ul` / Visual `Ul` -> location list; any Normal-mode count -> quickfix (e.g. `1Ul` + `-S` / `-G`). `Ug` opens the graph.
 --   `Ul` runs `:Gllog` with no arguments. Add `-- %` or `-n N` as needed. Use `:0Gllog` for file history with diff peers.
--- - Conflicts: `Ux<CR>` -> quickfix, then choose a file and press `Ud<CR>` for the native three-way diff.
+-- - Conflicts: `Ux<CR>` -> quickfix, then select a file and press `Ud`. Choose the native conflict
+--   if another comparison is available, then confirm with Enter.
 -- - Stashes: `czl` in Fugitive status -> select a stash entry -> `Us<CR>`.
 --
 -- Native Fugitive: `>REV` opens the current file at REV. `:Gvdiffsplit!` keeps focus and defaults to parent(s), HEAD, index, or a three-way diff.
