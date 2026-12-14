@@ -35,6 +35,7 @@ local function is_current_terminal(buf)
 	return api.nvim_get_current_buf() == buf
 		and vim.fn.win_gettype() ~= "autocmd"
 		and vim.bo[buf].buftype == "terminal"
+		and vim.b[buf].terminal_job_id ~= nil
 end
 
 local function restore_laststatus()
