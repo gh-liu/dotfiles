@@ -12,6 +12,7 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 ## Decompose around change, not steps
 
 - Inspect surrounding callers, dependency manifests, data ownership, and error conventions before reshaping code so new boundaries fit existing seams and reuse standard-library or existing-dependency capabilities without adding packages.
+- Place each decision and invariant in the layer that owns the underlying state or contract—not at the caller, transport, or UI boundary where a symptom first surfaces.
 - Decompose modules around design decisions likely to change (data representations, wire or storage formats, external policies) rather than sequential execution steps, favoring deep modules with narrow interfaces over shallow pass-through wrappers.
 - Extract a helper or module only when it reduces caller cognitive load, shares non-trivial logic, or owns a distinct invariant; inline single-use forwarding wrappers and split large files only when they mix unrelated change axes, not to hit a line limit.
 
@@ -30,6 +31,8 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 ## Examples
 
 **Deep module over pass-through wrappers.** Instead of splitting one flow into `OrderValidator`, `OrderNormalizer`, and `OrderPersister` classes that forward payloads step by step, hide those details behind one `OrderStore.save(rawOrder)` boundary with a narrow interface.
+
+**Place invariants in the owning layer.** Instead of checking duplicate account merges in an HTTP handler where a 500 occurred, trace the write path to the domain or store boundary that owns account uniqueness so CLI, queue, and API callers share the same guarantee.
 
 **Explicit states over boolean flags.** Instead of tracking `{ isLoading, isError, data, error }` where `isLoading` and `isError` can both be true, model a tagged state—`idle`, `loading`, `ready(data)`, or `failed(error)`—so every state carries only its valid payload.
 

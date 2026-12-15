@@ -24,6 +24,7 @@ Review a proposed design or implementation against its requirements, contracts, 
 
 - For an explicit diff, stop if it is empty. For working-tree reviews, check staged, unstaged, and untracked files in scope before reporting no changes.
 - Trace relevant callers, types, schemas, and dependency manifests before judging impact.
+- Check whether each change sits in the layer that owns its invariant or contract; flag logic patched onto a caller, transport, or UI boundary instead of the owning module.
 - Check available build, typecheck, lint, and test results before treating a change as ready. Flag missing, failing, or stale checks.
 - Verify behavior on happy paths, boundary conditions, failure paths, concurrency, and rollback or partial-failure states against the system's invariants and external contracts.
 - Look for hidden coupling across modules, persisted formats, configuration keys, or implicit ordering assumptions that could break callers outside the diff.
@@ -35,6 +36,7 @@ Review a proposed design or implementation against its requirements, contracts, 
 ## Report actionable findings by severity
 
 - Lead with the overall judgment—including any missing, failing, stale, or incomplete verification—so the author knows immediately whether the change is ready or blocked.
+- For multi-file or cross-layer diffs, orient the reader with a brief layer or data-flow map that attaches key diff hunks (`file:line`) and related findings to the boundary they touch; skip the map for localized single-file edits.
 - Order actionable findings by severity (blocking defects and contract breaks first, then simplification opportunities and test gaps). Anchor each finding to `file:line` or, for a discussion, the specific claim. Describe a concrete consequence and propose a minimal fix.
 - Flag any existing documentation, runbooks, or shared contracts that must be updated if the change or proposed fix alters an interface or invariant.
 - Escalate findings that rely on unwritten team conventions outside the codebase or document rather than contesting or dropping them silently.
@@ -44,5 +46,7 @@ Review a proposed design or implementation against its requirements, contracts, 
 **Concrete failure scenario over vague concern.** Instead of *"This cache lookup might race"*, write: *"In `src/cache.ts:42`, concurrent misses for the same key both trigger `fetchOrigin` and overwrite the entry without coalescing, doubling upstream load during expiry spikes. Share an in-flight promise per key."*
 
 **Necessity check.** When a diff adds a 40-line `StrategyRegistry` class with only two static implementations called in one switch site, flag that a direct map or branch removes the indirection without losing extensibility.
+
+**Layer-anchored diff walkthrough.** For a checkout change touching API, service, and repository files, outline the flow (`HTTP handler -> CheckoutService -> OrderRepo`), attach each file's key diff (`file:line`) and findings under its layer so misplaced validation in the handler stands out immediately, then list actionable findings by severity.
 
 References: Karl E. Wiegers, *Peer Reviews in Software*; Google Engineering Practices, *How to do a code review*; John Ousterhout, *A Philosophy of Software Design*.
