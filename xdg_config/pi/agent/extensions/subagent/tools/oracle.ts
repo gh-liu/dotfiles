@@ -173,7 +173,7 @@ export const oracle = defineTool({
   name: "oracle",
   label: "Oracle",
   description: ORACLE_TOOL_DESCRIPTION,
-  promptSnippet: "Consult an expert advisor for requested reviews and unresolved high-impact decisions (read-only by instruction).",
+  promptSnippet: "Consult an expert on explicit request, for independent review of high-impact work, or when investigation leaves critical issues unresolved (read-only by instruction).",
   exposure: "model-only",
   executionMode: "parallel",
   parameters: Type.Object({

@@ -1,10 +1,25 @@
-# Subagent & Oracle
+# Subagent
 
-## When to delegate (`subagent`)
+## When to delegate
 
-- **Delegate** parallel read-only codebase exploration (`readOnly: true`), bounded planning/diagnosis, independent spec-driven implementation (verifying that a self-contained plan suffices without parent history), parallel worktree edits, or isolated worktree verification and ablation that would generate large intermediate context and can return one reviewable handoff.
-- **Keep in parent** for simple lookups, tiny edits, tight back-and-forth, or tasks needing parent conversation context, MCP tools, parent extensions, or dynamic providers (not inherited by children).
-- **Do not duplicate** a delegated investigation in the parent.
+Delegate only if the child can complete the task from a self-contained brief and return one result the parent can verify.
+
+### Delegate when
+
+- **A single investigation would generate a lot of intermediate output.** For example, trace a data flow across dozens of files and return only the relevant paths, findings, and evidence. Use `readOnly: true` for code exploration that needs no shell commands. No parallel task is needed.
+- **Tasks can proceed independently.** Plan changes to independent components, investigate separate failure hypotheses in parallel, or split an authorized implementation across separate worktrees.
+- **Isolation is part of the check.** Have a fresh agent implement an approved plan without relying on prior discussion, or run verification or an ablation in a separate worktree.
+
+### Keep in the parent when
+
+- The task is a quick lookup, a tiny edit, or needs frequent back-and-forth.
+- The child would need conversation history that the brief cannot capture, MCP tools, parent extensions, or dynamic providers.
+
+### Choosing between tools
+
+- **`codemode`**: Batch known operations, such as reading several files or running independent checks.
+- **`subagent`**: Delegate an outcome, such as diagnosing why two entry points behave differently. Let the child choose the investigative steps; do not repeat the investigation in the parent.
+- **`oracle`**: Seek an expert judgment or independent review, such as whether a proposed fix preserves an invariant.
 
 ## Writing the `task` brief
 
@@ -23,14 +38,26 @@ The child is one-shot and cannot see the parent conversation:
 - **`cwd` & trust**: Child loads project guidance, `SYSTEM`/`APPEND_SYSTEM.md`, and skills from its effective `cwd`. Same `cwd` inherits parent trust; different `cwd` resolves trust from `<agentDir>/trust.json` (matching ancestor entries), falling back to parent trust only for subdirectories of the parent `cwd` and otherwise defaulting to untrusted.
 - **Handoff limits**: Handoffs over `24,000` UTF-8 bytes or incomplete model responses fail with a child-session reference (`<agentDir>/sessions/subagents/`) rather than silently truncating; error diagnostics do not necessarily match requested output formats.
 
-## Progress widget
+## Progress widget (shared with Oracle)
 
 - **Display**: In fullscreen TUI mode, top-level `subagent` and `oracle` runs from the current turn appear above the editor: status, tool name with metadata (`RO`, `blind`, non-default model, and effective thinking level when applicable), title, latest child activity, and elapsed time. `RO` indicates Oracle's advisory read-only mode or a subagent's strict read-only mode. Finished and failed rows stay until the turn ends. The widget gets at most 5 rows plus an overflow summary, and never takes rows from the existing dock. It is hidden in regular (non-fullscreen) mode. If Pi's fullscreen layout is unrecognized, it stays hidden and warns once.
 - **Configuration (`settings.json`)**: `"subagent": { "widget": false }` disables it (default `true`). Read from the effective (global + project) settings at session start. Unlike `oracle` settings, an invalid value warns and keeps the widget on, because it only affects display.
 
-## Oracle (`oracle({ task, includeParentSession? })`)
+# Oracle
 
 Read-only expert advisor: `write`, `edit`, `subagent`, and `oracle` are removed; `read`, `grep`, `find`, `ls`, `bash`, and `codemode` (with configured MCP servers) remain under a prompt-enforced read-only contract (no OS sandbox).
+
+## When to consult Oracle
+
+The parent agent decides whether to call Oracle. `/review` alone does not trigger a call.
+
+- **Explicit request**: The user specifically asks for Oracle, even on a routine task.
+- **Independent review**: Seek a second opinion on a high-impact design, implementation plan, or major change. You do not need an unresolved question first, especially when reviewing your own work.
+- **Unresolved issue**: After investigating, consult Oracle if a key trade-off, risk to an invariant, or cross-file failure remains unresolved.
+
+Otherwise, handle routine reviews, searches, and edits in the parent session.
+
+## How to consult Oracle
 
 - **Two perspectives (`includeParentSession`)**:
   - **Blind reviewer (`includeParentSession: false`, default)**: withholds the parent session path and instructs oracle not to inspect parent transcripts (renders a `Blind` badge and includes `blind` in the progress widget's metadata). Best for independent review of design docs, implementation plans, or substantial diffs without parent confirmation bias—omit authorial justifications from `task` and ask oracle to paraphrase what the artifact claims before listing gaps. Note the actual isolation boundary: parent conversation turns are withheld, but project guidance (`AGENTS.md`), skills, and workspace files from `cwd` still load.

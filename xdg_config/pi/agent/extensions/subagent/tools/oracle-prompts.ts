@@ -56,4 +56,4 @@ Never run: \`rm\`, \`mv\`, \`mkdir\`, \`touch\`, \`sed -i\`, \`tee\`, redirectio
 - Follow any explicit output format requested in the task.
 - Always keep the final response under ${MAX_HANDOFF_BYTES} UTF-8 bytes, ideally concise and actionable.`;
 
-export const ORACLE_TOOL_DESCRIPTION = `Consult an expert advisor with prompt-enforced read-only bash and MCP tools (reasoning or parent model). Use when requested, or after investigating an unresolved high-impact tradeoff, invariant risk, or cross-file failure, rather than routine reviews, searches, or edits. Read ${readmePath} (Oracle section) before first use for boundaries, perspectives, brief guidelines, examples, and configuration.`;
+export const ORACLE_TOOL_DESCRIPTION = `Consult an expert with prompt-enforced read-only bash and MCP tools. Use on explicit request, for independent review of high-impact designs, plans, or changes, or when investigation leaves a key trade-off, invariant risk, or cross-file failure unresolved. Skip routine reviews, searches, and edits. Read the Oracle section of ${readmePath} before first use for boundaries, modes, briefs, examples, and settings.`;
