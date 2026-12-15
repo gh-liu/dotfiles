@@ -5,84 +5,23 @@ import {
   createMcpExtension,
   defineTool,
   getAgentDir,
-  SettingsManager,
   type ExtensionToolContext,
 } from "@earendil-works/pi-coding-agent";
 import { bounded, MAX_ERROR_BODY_BYTES } from "../core/bounds.ts";
-import { parseModelId } from "../core/environment.ts";
+import { resolveRoleConfig, type RoleSettings } from "../core/role-settings.ts";
 import { failureResult, runChildSession } from "../core/session-runner.ts";
-import { THINKING_LEVELS, type ChildAgentSpec, type Result, type Thinking } from "../types.ts";
+import { type ChildAgentSpec, type Result } from "../types.ts";
 import { summarizeTask } from "../ui/format.ts";
 import { createRenderCall, renderResult } from "../ui/renderer.ts";
 import { ORACLE_INSTRUCTIONS, ORACLE_TOOL_DESCRIPTION } from "./oracle-prompts.ts";
-import { READ_ONLY_TOOLS } from "./subagent.ts";
-
-const THINKING_LEVEL_SET = new Set<Thinking>(THINKING_LEVELS);
-const ALLOWED_ORACLE_KEYS = new Set(["model", "thinkingLevel"]);
+import { EXCLUDED_TOOLS, READ_ONLY_TOOLS } from "./subagent.ts";
 
 const ORACLE_TOOLS = [...READ_ONLY_TOOLS, "bash"];
-const ORACLE_EXCLUDED_TOOLS = ["subagent", "oracle"];
 
-export interface OracleSettings {
-  model?: string;
-  thinkingLevel?: Thinking;
-}
+export type OracleSettings = RoleSettings;
 
-function parseOracleSection(raw: unknown, source: string): OracleSettings {
-  if (raw === undefined) return {};
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new Error(`Invalid oracle setting in ${source} settings.json: expected an object.`);
-  }
-  const obj = raw as Record<string, unknown>;
-  const unknownKeys = Object.keys(obj).filter((key) => !ALLOWED_ORACLE_KEYS.has(key));
-  if (unknownKeys.length > 0) {
-    throw new Error(
-      `Unknown oracle setting key(s) in ${source} settings.json: ${unknownKeys.join(", ")}. Allowed keys: model, thinkingLevel.`,
-    );
-  }
-  const parsed: OracleSettings = {};
-  if (obj.model !== undefined) {
-    if (typeof obj.model !== "string" || !parseModelId(obj.model.trim())) {
-      throw new Error(
-        `Invalid oracle.model in ${source} settings.json: expected a non-empty "provider/model-id" string.`,
-      );
-    }
-    parsed.model = obj.model.trim();
-  }
-  if (obj.thinkingLevel !== undefined) {
-    if (typeof obj.thinkingLevel !== "string" || !THINKING_LEVEL_SET.has(obj.thinkingLevel as Thinking)) {
-      throw new Error(
-        `Invalid oracle.thinkingLevel in ${source} settings.json: expected one of ${THINKING_LEVELS.join(", ")}.`,
-      );
-    }
-    parsed.thinkingLevel = obj.thinkingLevel as Thinking;
-  }
-  return parsed;
-}
-
-export function resolveOracleConfig(
-  cwd: string,
-  agentDir: string,
-  projectTrusted: boolean,
-): OracleSettings {
-  const settings = SettingsManager.create(cwd, agentDir, { projectTrusted });
-  const relevantError = settings.drainErrors().find(
-    (err) => err.scope === "global" || (projectTrusted && err.scope === "project"),
-  );
-  if (relevantError) {
-    const location = relevantError.path
-      ? `${relevantError.scope} settings.json (${relevantError.path})`
-      : `${relevantError.scope} settings.json`;
-    throw new Error(`Failed to load ${location}: ${relevantError.error.message}`);
-  }
-  const globalRaw = (settings.getGlobalSettings() as Record<string, unknown>).oracle;
-  const projectRaw = projectTrusted
-    ? (settings.getProjectSettings() as Record<string, unknown>).oracle
-    : undefined;
-  return {
-    ...parseOracleSection(globalRaw, "global"),
-    ...parseOracleSection(projectRaw, "project"),
-  };
+export function resolveOracleConfig(cwd: string, agentDir: string, projectTrusted: boolean): OracleSettings {
+  return resolveRoleConfig("oracle", cwd, agentDir, projectTrusted);
 }
 
 function buildOracleSpec(promptText: string, agentDir: string, uiBadge?: string): ChildAgentSpec {
@@ -91,7 +30,7 @@ function buildOracleSpec(promptText: string, agentDir: string, uiBadge?: string)
     writeBoundary: "advisory-readonly",
     ...(uiBadge ? { uiBadge } : {}),
     tools: ORACLE_TOOLS,
-    excludeTools: ORACLE_EXCLUDED_TOOLS,
+    excludeTools: EXCLUDED_TOOLS,
     systemPrompt: ORACLE_INSTRUCTIONS,
     extensionFactories: [createCodemodeExtension(), createMcpExtension({ startupWaitMs: 0 })],
     bindExtensions: true,

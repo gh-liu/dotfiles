@@ -472,6 +472,7 @@ function resolveInitialBadgeFromArgs(
   title: string,
   args: Record<string, unknown> | undefined,
 ): string | undefined {
+  if (title === "scout") return "Read-only";
   if (title === "oracle") {
     return args?.includeParentSession === undefined || args?.includeParentSession === false ? "Blind" : undefined;
   }

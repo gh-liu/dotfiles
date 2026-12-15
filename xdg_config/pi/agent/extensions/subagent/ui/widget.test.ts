@@ -37,6 +37,12 @@ test("widget settings default to on and report invalid values", () => {
   }
 });
 
+test("Scout shows a read-only badge before the first update", () => {
+  const store = new SubagentWidgetStore();
+  store.start({ ...start("scan", "scout"), args: { description: "Trace" } }, "/repo");
+  expect(store.runs).toMatchObject([{ toolName: "scout", title: "Trace", readOnly: true, blind: false }]);
+});
+
 test("tracks only top-level runs and keeps finished runs until the batch is cleared", () => {
   const store = new SubagentWidgetStore();
   expect(store.start(start("nested", "oracle", "parent"), "/repo", 1000)).toBe(false);

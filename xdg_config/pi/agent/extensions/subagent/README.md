@@ -6,7 +6,7 @@ Delegate only if the child can complete the task from a self-contained brief and
 
 ### Delegate when
 
-- **A single investigation would generate a lot of intermediate output.** For example, trace a data flow across dozens of files and return only the relevant paths, findings, and evidence. Use `readOnly: true` for code exploration that needs no shell commands. No parallel task is needed.
+- **A single investigation would generate a lot of intermediate output.** For example, trace a data flow across dozens of files and return only the relevant paths, findings, and evidence. Use `scout` for factual exploration and `subagent` with `readOnly: true` for deeper analysis without shell commands. No parallel task is needed.
 - **Tasks can proceed independently.** Plan changes to independent components, investigate separate failure hypotheses in parallel, or split an authorized implementation across separate worktrees.
 - **Isolation is part of the check.** Have a fresh agent implement an approved plan without relying on prior discussion, or run verification or an ablation in a separate worktree.
 
@@ -18,6 +18,7 @@ Delegate only if the child can complete the task from a self-contained brief and
 ### Choosing between tools
 
 - **`codemode`**: Batch known operations, such as reading several files or running independent checks.
+- **`scout`**: Collect facts across local files, such as tracing references or extracting log evidence. Give a self-contained `task` and short `description`. Expect concise file:line citations, not a diagnosis.
 - **`subagent`**: Delegate an outcome, such as diagnosing why two entry points behave differently. Let the child choose the investigative steps; do not repeat the investigation in the parent.
 - **`oracle`**: Seek an expert judgment or independent review, such as whether a proposed fix preserves an invariant.
 
@@ -38,14 +39,20 @@ The child is one-shot and cannot see the parent conversation:
 - **`cwd` & trust**: Child loads project guidance, `SYSTEM`/`APPEND_SYSTEM.md`, and skills from its effective `cwd`. Same `cwd` inherits parent trust; different `cwd` resolves trust from `<agentDir>/trust.json` (matching ancestor entries), falling back to parent trust only for subdirectories of the parent `cwd` and otherwise defaulting to untrusted.
 - **Handoff limits**: Handoffs over `24,000` UTF-8 bytes or incomplete model responses fail with a child-session reference (`<agentDir>/sessions/subagents/`) rather than silently truncating; error diagnostics do not necessarily match requested output formats.
 
-## Progress widget (shared with Oracle)
+## Scout
 
-- **Display**: In fullscreen TUI mode, top-level `subagent` and `oracle` runs from the current turn appear above the editor: status, tool name with metadata (`RO`, `blind`, non-default model, and effective thinking level when applicable), title, latest child activity, and elapsed time. `RO` indicates Oracle's advisory read-only mode or a subagent's strict read-only mode. Finished and failed rows stay until the turn ends. The widget gets at most 5 rows plus an overflow summary, and never takes rows from the existing dock. It is hidden in regular (non-fullscreen) mode. If Pi's fullscreen layout is unrecognized, it stays hidden and warns once.
+Scout runs in the parent working directory with the same tools as a strict read-only subagent: `read`, `grep`, `find`, `ls`, and `codemode`. No shell, MCP, nested delegation, or parent history. Sessions persist under `<agentDir>/sessions/scout/`.
+
+Configure `"scout": { "model": "provider/model-id", "thinkingLevel": "low" }` in global or trusted project settings, merged field-by-field like Oracle. Thinking defaults to `low`. Missing or unresolvable models fail without falling back to the parent. Callers cannot override the model, thinking level, or tools.
+
+## Progress widget (shared with Scout and Oracle)
+
+- **Display**: In fullscreen TUI mode, top-level `subagent`, `scout`, and `oracle` runs from the current turn appear above the editor: status, tool name with metadata (`RO`, `blind`, non-default model, and effective thinking level when applicable), title, latest child activity, and elapsed time. `RO` indicates Oracle's advisory read-only mode or a subagent's strict read-only mode. Finished and failed rows stay until the turn ends. The widget gets at most 5 rows plus an overflow summary, and never takes rows from the existing dock. It is hidden in regular (non-fullscreen) mode. If Pi's fullscreen layout is unrecognized, it stays hidden and warns once.
 - **Configuration (`settings.json`)**: `"subagent": { "widget": false }` disables it (default `true`). Read from the effective (global + project) settings at session start. Unlike `oracle` settings, an invalid value warns and keeps the widget on, because it only affects display.
 
 # Oracle
 
-Read-only expert advisor: `write`, `edit`, `subagent`, and `oracle` are removed; `read`, `grep`, `find`, `ls`, `bash`, and `codemode` (with configured MCP servers) remain under a prompt-enforced read-only contract (no OS sandbox).
+Read-only expert advisor: `write`, `edit`, `subagent`, `scout`, and `oracle` are removed; `read`, `grep`, `find`, `ls`, `bash`, and `codemode` (with configured MCP servers) remain under a prompt-enforced read-only contract (no OS sandbox).
 
 ## When to consult Oracle
 

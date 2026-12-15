@@ -1,12 +1,14 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { subagent } from "./tools/subagent.ts";
+import { scout } from "./tools/scout.ts";
 import { oracle } from "./tools/oracle.ts";
 import { registerSubagentWidget } from "./ui/widget.ts";
 
-export { subagent, oracle, registerSubagentWidget };
+export { subagent, scout, oracle, registerSubagentWidget };
 
 export default function (pi: ExtensionAPI) {
   pi.registerTool(subagent);
+  pi.registerTool(scout);
   pi.registerTool(oracle);
   registerSubagentWidget(pi);
 }

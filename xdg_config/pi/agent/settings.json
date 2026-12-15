@@ -14,6 +14,10 @@
     "+codemode"
   ],
   "packages": [],
+  "scout": {
+    "model": "magpie/group/scout",
+    "thinkingLevel": "low"
+  },
   "oracle": {
     "model": "openai-codex/gpt-6.3-astra",
     "thinkingLevel": "xhigh"

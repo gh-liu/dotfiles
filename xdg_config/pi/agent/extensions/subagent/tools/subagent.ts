@@ -17,7 +17,7 @@ import { renderCall, renderResult } from "../ui/renderer.ts";
 
 export const WRITE_TOOLS = ["read", "write", "edit", "bash", "codemode"];
 export const READ_ONLY_TOOLS = ["read", "grep", "find", "ls", "codemode"];
-const EXCLUDED_TOOLS = ["subagent", "oracle"];
+export const EXCLUDED_TOOLS = ["subagent", "oracle", "scout"];
 
 const readmePath = fileURLToPath(new URL("../README.md", import.meta.url));
 
@@ -68,7 +68,7 @@ export function runSubagent(
 export const subagent = defineTool({
   name: "subagent",
   label: "Subagent",
-  description: `Delegate a self-contained task to an isolated agent (no parent history, edits persist on cancellation, never bypass user approvals). Use for context-heavy investigations, parallel independent tasks, spec-driven execution, or isolated worktree checks. Skip trivial work and expert reviews. Read the Subagent section of ${readmePath} before first use for delegation, briefs, tools, trust, and handoff limits.`,
+  description: `Delegate a self-contained task to an isolated agent (no parent history, edits persist on cancellation, never bypass user approvals). Use for diagnosis, parallel tasks, implementation, or worktree checks. Prefer scout for facts. Skip trivial work and expert reviews. Read the Subagent section of ${readmePath} before first use for delegation, briefs, tools, trust, and handoff limits.`,
   promptSnippet: "Delegate self-contained work to an isolated agent to keep large investigations out of the parent context or run independent tasks in parallel.",
   exposure: "model-only",
   executionMode: "parallel",

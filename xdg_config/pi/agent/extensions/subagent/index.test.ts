@@ -8,7 +8,7 @@ import {
   createAgentSession, DefaultResourceLoader, initTheme, ModelRuntime, ProjectTrustStore, SessionManager, SettingsManager,
   type ExtensionToolContext,
 } from "@earendil-works/pi-coding-agent";
-import { subagent } from "./index.ts";
+import { scout, subagent } from "./index.ts";
 import { renderResult } from "./ui/renderer.ts";
 import { bounded, formatBoundedError } from "./core/bounds.ts";
 import { sessionUsage } from "./core/telemetry.ts";
@@ -575,6 +575,26 @@ test("cancelling a parent turn aborts all in-flight parallel subagent calls clea
     expect(results.every((r) => r.isError && r.details.status === "cancelled")).toBe(true);
   } finally { parentSession.dispose(); }
 }, 15000);
+
+test("Scout uses its configured model, strict read-only tools and a separate session", async () => {
+  const ctx = await context();
+  ctx.model = undefined;
+  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ scout: { model: "fixture/test" } }));
+  respond = (_, response) => answer(response, { content: "fixture.txt:1" });
+  const result = await scout.execute("scan", { description: "Trace", task: "Locate fixture" }, undefined, undefined, ctx);
+  expect(result.isError).toBe(false);
+  expect(result.details).toMatchObject({ writeBoundary: "strict-readonly", requestedThinking: "low", effectiveModel: "fixture/test" });
+  expect(result.details.sessionFile).toContain(join("sessions", "scout"));
+  expect(requests[0].tools.map((entry: any) => entry.function.name).sort()).toEqual(["codemode", "find", "grep", "ls", "read"]);
+  expect(JSON.stringify(requests[0].messages)).toContain("You are Scout");
+});
+
+test("Scout never falls back to the parent when unconfigured", async () => {
+  const result = await scout.execute("scan", { description: "Trace", task: "Locate fixture" }, undefined, undefined, await context());
+  expect(result.isError).toBe(true);
+  expect(result.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("scout.model") });
+  expect(requests).toHaveLength(0);
+});
 
 test("readOnly mode restricts child tools to read/grep/find/ls/codemode and renders Read-only metadata", async () => {
   await writeFile(join(root, "fixture.txt"), "READ_ONLY_SENTINEL");
