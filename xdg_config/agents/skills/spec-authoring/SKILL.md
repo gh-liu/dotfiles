@@ -1,0 +1,51 @@
+---
+name: spec-authoring
+description: Author and revise software specifications throughout their lifecycle. Use when drafting normative external contracts, documenting error, state-transition, and compatibility rules, linking specifications to authoritative schemas, or keeping spec-first and spec-anchored documents lean and synchronized.
+metadata:
+  kind: tactic
+---
+
+# Spec authoring
+
+Author or revise a software specification that turns an agreed direction into an unambiguous contract document for review or implementation handoff. Keep the document focused on external contracts, normative obligations, and lifecycle boundaries rather than private internals or boilerplate templates. Skip this skill for localized edits whose existing code, schemas, and tests already capture the contract.
+
+## Separate normative contracts from internals and context
+
+- Write normative clauses against external interfaces, wire or storage formats, persisted records, and visible side effects. Keep private helper names, internal data structures, and internal call sequences out of the specification unless they are part of the public contract.
+- Mark **normative** clauses explicitly (`MUST`, `MUST NOT`, `SHOULD`, `MAY`) and separate them from **informative** prose (background, motivation, worked examples) so reviewers and implementers know which statements bind the implementation.
+- Replace vague qualifiers (“handle appropriately”, “reasonable retry”, “gracefully”) with concrete rules so readers and coding agents do not silently resolve ambiguity in conflicting ways.
+- Organize settled decisions, explicit non-goals, and open questions into distinct sections. Leave unresolved contract choices explicitly open instead of inventing defaults to finish the draft.
+
+## Document negative space and evolution contracts
+
+- Specify full input and output contract rules: required vs. optional fields, defaults, unknown-field behavior, idempotency keys, ordering or pagination rules, and payload or rate limits.
+- Document error and partial-failure contracts by caller action (retryable vs. terminal, invalid request vs. dependency failure, ambiguous timeout), stating what persisted state changes are allowed on failure and how callers or operators recover.
+- For stateful resources or protocols, document off-nominal transitions alongside the normal path—illegal transitions, duplicate deliveries, out-of-order events, cancellation, and timeouts—explicitly stating both forbidden corruptions and terminal completion or recovery states.
+- When a specification spans persisted formats, public APIs, or rolling deployments, document compatibility and evolution rules: forward/backward compatibility windows, unknown-version handling, migration and rollback steps, and deprecation conditions.
+
+## Keep the specification lean and linked to executable truth
+
+- Place binding `MUST`/`MUST NOT` rules, key contract invariants, and explicit prohibitions near the top of the document so coding agents and reviewers encounter hard constraints before background context.
+- Exclude codebase tours, directory trees, and restatements of details directly readable in the repository; redundant prose inflates agent exploration cost without improving adherence.
+- Reference authoritative schemas, type definitions, interface IDLs, or existing test suites for mechanically checkable details instead of duplicating them in long Markdown prose.
+- Maintain one concise specification document (or update an existing one) rather than splitting medium-sized work across separate boilerplate files (`requirements.md`, `design.md`, `tasks.md`), unless repository conventions require multiple files.
+
+## Manage specification lifecycle and revisions
+
+- Declare the document's lifecycle at the top: **spec-first** (a disposable task specification archived or removed after merge) or **spec-anchored** (a durable specification kept synchronized with code). Do not write one-off implementation notes as permanent docs.
+- For a spec-anchored document, identify its authoritative location, state which code changes require updating the spec, and link the commands or suites that check conformance; leave architectural rationale and re-evaluation triggers to ADRs.
+- When revising an existing specification, compare it against current code and active contracts first, list concrete divergences, and edit only the affected clauses.
+
+## Examples
+
+**External contract vs. leaked internals.** Instead of *"Store idempotency keys in a `sync.Map` keyed by SHA-256 of the body and evict with a background ticker every 10 minutes"*, write: *"Normative: Repeating `POST /charges` with the same `Idempotency-Key` within 24 hours MUST return the original status and body without creating a second charge. Reusing a key with a different payload MUST fail with `409 Conflict`."*
+
+**Negative space in a state-transition table.** Instead of *"Order transitions from `pending` to `paid` when the webhook arrives"*, write: *"On `payment.succeeded`: `pending -> paid` (persist receipt); `paid -> paid` (idempotent no-op, return `200`); `cancelled -> cancelled` (MUST NOT mark paid; enqueue refund reconciliation). Unknown `order_id` MUST return `404`."*
+
+**Explicit open question over silent disambiguation.** Instead of *"Handle stale reads gracefully during replica lag"*, write: *"Open question: When the read replica lags behind a committed write, should `GET /account` wait up to 200ms, route to primary, or return stale data with a staleness header? Implementation is blocked until resolved."*
+
+**Lean spec linked to executable truth.** Instead of pasting a 200-line JSON schema and repository directory overview into `SPEC.md`, open with five `MUST`/`MUST NOT` contract clauses and error semantics, reference `proto/billing/v1/charge.proto` as the authoritative schema, and link the conformance tests.
+
+For empirical studies, failure data, and the limits of specification workflows, see [Evidence and field notes](references/evidence.md).
+
+References: Scott Bradner, *Key words for use in RFCs to Indicate Requirement Levels* (RFC 2119); David L. Parnas and Paul C. Clements, *A Rational Design Process: How and Why to Fake It* (IEEE TSE 1986); Daniel M. Berry, Erik Kamsties, and Michael M. Krieger, *From Contract Drafting to Software Specification*; Robyn R. Lutz, *Analyzing Software Requirements Errors in Safety-Critical, Embedded Systems* (IEEE RE 1993); Chris Newcombe et al., *How Amazon Web Services Uses Formal Methods* (CACM 2015); Shyam Agarwal et al., *Spec-Driven Development as Prescribed and as Practiced* (arXiv:2608.25202).
