@@ -1,13 +1,13 @@
 ---
 name: verifier-building
-description: Build and calibrate a reusable eval, grader, or oracle. Use when validating candidate search feedback or an acceptance proxy, rather than comparing designs or adding regression tests.
+description: Build and calibrate a reusable grader, eval, or test oracle. Use when automating feedback on candidate outputs or checking whether a scoring proxy reliably predicts acceptance, not when adding regression tests or comparing designs.
 metadata:
   kind: practice
 ---
 
 # Verifier building
 
-Build a verifier that gives candidate search usable feedback and shows whether the evidence supports acceptance, because a signal that ranks candidates well can still accept a wrong one. Reuse an existing verifier if it already judges the goal and supports the acceptance decision. Match the cost of the verifier to how often it runs and the consequences of a wrong verdict.
+Build and test the mechanism that judges candidates: a useful ranking signal can still accept a wrong result. Reuse an existing verifier if it already supports the acceptance decision. Match the cost of the verifier to how often it runs and the consequences of a wrong verdict.
 
 ## Choose observable evidence
 

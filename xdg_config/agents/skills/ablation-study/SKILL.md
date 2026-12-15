@@ -1,6 +1,6 @@
 ---
 name: ablation-study
-description: Isolate one factor with matched comparisons. Use when testing whether a component or edit is necessary, including interactions during change-set pruning, rather than tuning for the best configuration.
+description: Isolate the effect of one factor with matched comparisons. Use when testing whether a component or edit is necessary, including interactions between edits, rather than tuning for the best configuration.
 metadata:
   kind: practice
 ---

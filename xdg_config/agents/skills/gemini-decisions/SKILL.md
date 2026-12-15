@@ -1,6 +1,6 @@
 ---
 name: gemini-decisions
-description: Design questions for Gemini Decision 1, Google's multimodal decision model, and interpret its probabilities. Use when testing the model or building, reviewing, or debugging a Decisions API integration, rather than for classification tasks that leave the provider open.
+description: Design questions for Gemini Decision 1 and interpret probabilities and confidence. Use when testing the model or building, reviewing, or debugging a Gemini Decisions API integration, not for provider-neutral classification.
 compatibility: Live requests require network access to the Gemini Decisions API and a GEMINI_API_KEY.
 metadata:
   kind: tactic

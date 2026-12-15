@@ -1,6 +1,6 @@
 ---
 name: problem-stating
-description: Describe an understood software problem without prescribing a solution. Use when explaining what is wrong and why it matters, rather than discovering requirements or drafting commit messages.
+description: Describe an understood software problem without prescribing a solution. Use when explaining what goes wrong, what should happen, and who is affected, not when discovering requirements or drafting commit messages.
 metadata:
   kind: strategy
 ---
@@ -14,7 +14,7 @@ State what is wrong or missing independently of any proposed change before argui
 - Lead with the observable failure, deficit, or unmet need—what happens, under which minimal preconditions or inputs, and which callers or invariants break—contrasted against the expected behavior any valid solution must satisfy.
 - Delete the proposed fix mentally before finalizing: if the problem statement stops making sense under a different implementation, rewrite it without internal function names, file paths, or patch mechanics (unless they are part of the public contract or external trigger).
 - Keep observed symptoms separate from inferred root cause and from the proposed solution, and name upstream or scope boundaries explicitly when part of the symptom lies outside the change.
-- In the solution section, explain how the change satisfies the stated correctness conditions instead of paraphrasing the diff line by line.
+- If a solution section is requested, explain how the change satisfies the stated correctness conditions instead of paraphrasing the diff line by line.
 
 ## Examples
 

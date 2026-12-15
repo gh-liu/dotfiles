@@ -1,6 +1,6 @@
 ---
 name: failure-diagnosis
-description: Isolate the root cause of a failure using evidence. Use when a test, regression, or unexpected behavior still needs explanation, rather than implementing or verifying a known fix.
+description: Identify the root cause of a failure from evidence. Use when a failing test, regression, or unexpected behavior is unexplained, not when implementing or verifying a known fix.
 metadata:
   kind: strategy
 ---

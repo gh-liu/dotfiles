@@ -1,6 +1,6 @@
 ---
 name: visual-explanation
-description: Explain structures, flows, states, diffs, or UI changes visually. Use when a diagram, table, or screenshot clarifies the answer, rather than for browser automation or QA.
+description: Explain structure, flow, state, or UI changes visually. Use when a diagram, table, diff, or screenshot makes the answer clearer than prose, not for browser automation or UI testing.
 metadata:
   kind: tactic
 ---

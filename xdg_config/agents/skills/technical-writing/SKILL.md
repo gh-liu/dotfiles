@@ -1,6 +1,6 @@
 ---
 name: technical-writing
-description: Produce or revise technical prose that readers use to make a decision, follow a procedure, or take over work, such as decision summaries, pull request descriptions, runbooks, guides, incident reports, and handoffs. Use when drafting or revising structured technical documents, or improving wording, clarity, or structure, rather than for commit messages, ADRs, or diagrams.
+description: Write or revise technical prose for decisions, procedures, and handoffs. Use when drafting or improving guides, runbooks, incident reports, PR descriptions, or decision summaries, not for commit messages, ADRs, or diagrams.
 metadata:
   kind: tactic
 ---

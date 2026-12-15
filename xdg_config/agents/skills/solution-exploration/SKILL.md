@@ -1,13 +1,13 @@
 ---
-name: design-options
-description: Compare viable technical approaches, trade-offs, risks, and assumptions. Use when choosing how to solve a defined problem, rather than clarifying goals or documenting a settled decision.
+name: solution-exploration
+description: Develop and compare viable solutions to a defined engineering problem. Use when generating alternatives or weighing trade-offs, risks, and assumptions, not when clarifying the problem or documenting a settled decision.
 metadata:
   kind: strategy
 ---
 
-# Design options
+# Solution exploration
 
-Ground technical choices in verified system constraints. For local, reversible changes, compare alternatives when asked. Confirm before choosing an option that changes scope or guarantees, or is costly to reverse.
+Develop distinct solutions from verified constraints and compare them against the same requirements. For local, reversible changes, compare alternatives when asked. Confirm before choosing an option that changes scope or guarantees, or is costly to reverse.
 
 ## Derive hard constraints
 

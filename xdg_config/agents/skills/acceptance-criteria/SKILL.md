@@ -1,6 +1,6 @@
 ---
 name: acceptance-criteria
-description: Define observable pass/fail criteria, thresholds, and invariants. Use when success is ambiguous or when deriving test cases to constrain a design, rather than implementing tests or building a grader.
+description: Define observable pass/fail conditions, thresholds, and invariants. Use when success is ambiguous or when deriving test cases to constrain a design, not when implementing tests or building a grader.
 metadata:
   kind: strategy
 ---

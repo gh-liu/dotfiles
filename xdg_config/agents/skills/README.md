@@ -15,7 +15,7 @@ metadata:
 ---
 ```
 
-- `name`: Spec requirement—match the parent directory name (`1–64` characters, lowercase `a-z`, `0-9`, and internal single hyphens; no leading, trailing, or consecutive hyphens). Repo style—prefer a two-word singular noun or gerund phrase (e.g., `behavior-testing`, `code-reading`, `failure-diagnosis`, `git-commit`), keeping plural only when inherent to the concept or product name (e.g., `design-options`, `gemini-decisions`).
+- `name`: Match the parent directory name (1–64 lowercase ASCII letters, digits, and single internal hyphens). Use a natural noun phrase with the domain or object first. Prefer two words, but keep a longer name when it distinguishes the scope (`code-and-design-review`). Use established terms (`failure-diagnosis`, `ablation-study`) rather than forcing an `-ing` ending. Preserve conventional plurals and product names (`acceptance-criteria`, `gemini-decisions`).
 - `description`: Use a single line (at most 1024 characters). Quote YAML-sensitive text such as `: ` or `# `. Avoid multiline block scalars.
 - `metadata.kind`: Optional spec-compliant `string -> string` governance tag (used for repository audits; not injected into model routing lists). Classify each self-maintained skill as `strategy`, `tactic`, or `practice` under the boundaries below.
 - **Routing**: Start with the task, then give concrete triggers in a `Use when ...` sentence. Add an exclusion only to distinguish a likely competing task. Do not name sibling skills or summarize the procedure here.
@@ -34,8 +34,8 @@ metadata:
 ## Boundaries and layering
 
 - **Strategy vs. tactics (`metadata.kind`)**: Keep judgment frameworks orthogonal to carrier/tool execution so skills compose cleanly without drift:
-  - `strategy`: Tool- and carrier-independent judgment or framing principles (e.g., `problem-modeling`, `problem-stating`, `design-options`, `failure-diagnosis`, `code-writing`, `code-review`). Do not bind specific document templates, layout rules, or CLI commands.
-  - `tactic`: Tool/CLI workflows, document/record governance, or communication craft (e.g., `technical-writing`, `visual-explanation`, `architecture-decision`, `git-commit`). Do not duplicate general reasoning principles owned by a `strategy` skill.
+  - `strategy`: Tool- and carrier-independent judgment or framing principles (e.g., `problem-clarification`, `problem-stating`, `solution-exploration`, `failure-diagnosis`, `code-structuring`, `code-and-design-review`). Do not bind specific document templates, layout rules, or CLI commands.
+  - `tactic`: Tool/CLI workflows, document/record governance, or communication craft (e.g., `technical-writing`, `visual-explanation`, `adr-management`, `git-commit`). Do not duplicate general reasoning principles owned by a `strategy` skill.
   - `practice`: Tightly coupled strategy and execution hygiene for a single closed-loop task (e.g., `behavior-testing`, `ablation-study`, `code-reading`). Allow this only when the tactical hygiene has no standalone reuse outside that strategy and splitting them would risk partial loading; still separate judgment criteria from execution hygiene inside the file.
 - **Cross-skill boundaries**: Keep each skill self-contained and composable without conflicting defaults for the same decision. When a self-maintained skill overlaps with a third-party skill, narrow its scope in `description` via negative triggers rather than editing the third-party skill.
 - **L0 overlap**: Treat [AGENTS.md](../AGENTS.md) as the source of global collaboration and engineering rules. Keep only skill-specific decisions, mechanics, and counterexamples. Mention internal process labels only where a workflow risks exposing them in the answer.

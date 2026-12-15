@@ -1,11 +1,11 @@
 ---
-name: code-writing
-description: Structure non-trivial code changes. Use when decomposing modules, migrating shared interfaces, or refactoring without changing behavior, rather than making routine edits or writing tests alone.
+name: code-structuring
+description: Structure modules, types, and interfaces in non-trivial code changes. Use when separating responsibilities, enforcing invariants in types, migrating shared interfaces, or refactoring, not for routine edits or test-only changes.
 metadata:
   kind: strategy
 ---
 
-# Code writing
+# Code structuring
 
 Structure non-trivial code changes around stable module boundaries, behavior-preserving refactor steps, and self-enforcing interfaces. Skip this skill for routine, localized edits where the existing structure already fits.
 

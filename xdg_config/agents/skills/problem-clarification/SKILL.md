@@ -1,13 +1,13 @@
 ---
-name: problem-modeling
-description: Clarify the underlying problem, scope, and system boundaries. Use when a request is ambiguous or proposes a solution without explaining the need, rather than comparing solutions to a known problem.
+name: problem-clarification
+description: Clarify the underlying problem, scope, and system boundaries. Use when requirements are ambiguous or a request prescribes a solution without explaining the need, not when restating an understood problem or comparing solutions.
 metadata:
   kind: strategy
 ---
 
-# Problem modeling
+# Problem clarification
 
-Frame ambiguous software engineering requests as bounded, testable problems grounded in code, documentation, and tests before committing to a solution. Skip modeling when the goal, scope, and acceptance criteria are already clear.
+Frame ambiguous software engineering requests as bounded, testable problems grounded in code, documentation, and tests before committing to a solution. Skip clarification when the goal, scope, and acceptance criteria are already clear.
 
 ## Frame the problem and boundaries
 
@@ -27,7 +27,7 @@ Frame ambiguous software engineering requests as bounded, testable problems grou
 
 - Express key requirements as concrete normal, boundary, and failure scenarios (using `Given / When / Then` when helpful) at the observable interface, marking unestablished thresholds or invariants open.
 - If a test is cited as evidence of an existing guarantee, check what it actually asserts, not just its name.
-- Stop modeling once remaining unknowns have safe defaults or an explicit validation plan. Respond in natural language with only the elements needed for the next decision, keeping process labels (`Step 1`, checklist scores, framework names) out of the response.
+- Stop clarifying once remaining unknowns have safe defaults or an explicit validation plan. Respond in natural language with only the elements needed for the next decision, keeping process labels (`Step 1`, checklist scores, framework names) out of the response.
 - Create or edit documentation files only when requested or required by repository conventions, updating an existing document or one consolidated file rather than splitting boilerplate specs.
 
 ## Examples

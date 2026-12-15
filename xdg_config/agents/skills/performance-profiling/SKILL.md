@@ -1,6 +1,6 @@
 ---
 name: performance-profiling
-description: Measure latency, throughput, CPU, and memory bottlenecks. Use when profiling a representative workload, investigating tail latency, or verifying a speedup.
+description: Locate performance bottlenecks under representative workloads. Use when investigating tail latency, throughput, CPU or memory usage, or verifying an end-to-end speedup.
 metadata:
   kind: practice
 ---

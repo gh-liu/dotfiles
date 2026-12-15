@@ -1,13 +1,13 @@
 ---
 name: behavior-testing
-description: Verify behavior through tests and real entry points. Use when adding coverage, checking a fix, or validating a contract, rather than diagnosing an unknown cause or building an eval harness.
+description: Verify software behavior through tests and real entry points. Use when adding test coverage, checking a fix, or validating a contract, not when diagnosing an unknown cause or building a grader.
 metadata:
   kind: practice
 ---
 
 # Behavior testing
 
-Design and run tests that catch real regressions while staying resilient to valid refactors. Scale depth to blast radius: targeted tests and static checks fit local low-risk edits, whereas contract, schema, or cross-component changes need realistic entry-point and compatibility checks.
+Test the software's observable behavior so regressions fail the check but valid refactors still pass. Scale depth to blast radius: targeted tests and static checks fit local low-risk edits, whereas contract, schema, or cross-component changes need realistic entry-point and compatibility checks.
 
 ## Choose the right layer and boundary
 

@@ -1,36 +1,41 @@
 ---
-name: code-review
-description: Audit code, config, specs, plans, diffs, commits, or PRs without editing. Use when assessing correctness, risks, necessity, or test gaps, rather than explaining behavior or fixing defects.
+name: code-and-design-review
+description: Review code, configuration, and designs without editing. Use when assessing correctness, risks, necessity, or test gaps in proposals, specs, plans, diffs, commits, or PRs, not when explaining behavior or fixing defects.
 metadata:
   kind: strategy
 ---
 
-# Code review
+# Code and design review
 
 Audit the requested target against its stated requirement, surrounding contracts, and available verification evidence to catch defects, unnecessary complexity, and regression risks before merge or acceptance. Skip exhaustive review of generated code or mechanical formatting changes once tool checks confirm they match configuration.
 
-## Ground the review in actual state
+## Establish the review scope
 
-- Review a current-state target as it exists, even without a diff. For an explicit diff, stop if it is empty.
-- For working-tree reviews, report no changes only after checking staged, unstaged, and untracked files in scope.
-- Trace relevant callers, types, schemas, contracts, dependency manifests, and active design decisions before judging impact.
-- Check available build, typecheck, lint, and test results before treating a change as ready, noting missing, failing, or stale checks as review risks rather than assuming they passed.
+- Review the requested artifact as it stands, even without a diff. Identify the requirements, contracts, and active design decisions that constrain it.
+- For each proposed change, ask what would break if it were omitted or replaced with a simpler alternative from the codebase, standard library, or existing dependencies.
 
-## Evaluate correctness, necessity, and testability
+## Review proposals, specs, and implementation plans
 
+- For a proposal, test whether the problem is real and the assumptions hold. State your interpretation only if it affects a finding. Do not require file-level details from an early proposal.
+- For a spec, check whether observable criteria reject plausible near-misses.
+- For an implementation plan, also check change boundaries, unresolved design decisions, and how each step will be verified.
+
+## Review implementations and changes
+
+- For an explicit diff, stop if it is empty. For working-tree reviews, check staged, unstaged, and untracked files in scope before reporting no changes.
+- Trace relevant callers, types, schemas, and dependency manifests before judging impact.
+- Check available build, typecheck, lint, and test results before treating a change as ready. Flag missing, failing, or stale checks.
 - Verify behavior on happy paths, boundary conditions, failure paths, concurrency, and rollback or partial-failure states against the system's invariants and external contracts.
 - Look for hidden coupling across modules, persisted formats, configuration keys, or implicit ordering assumptions that could break callers outside the diff.
 - Flag implicit state machines (scattered booleans or mutually dependent optionals that permit illegal states), hand-mirrored types duplicating a library or schema definition, broad error swallowing that hides invariant violations, and user-facing errors or copy that leak internal implementation details.
-- Apply a necessity check to every substantive change: ask what breaks if it is omitted or replaced with a simpler mechanism already in the codebase, standard library, or existing project dependencies; for stacked or dependent changes, verify each unit on its minimal dependency set before integrated review.
+- For stacked or dependent changes, verify each unit on its minimal dependency set before integrated review.
 - Check whether tests exercise the changed observable contract and would actually fail if the defect or regression returned; flag shallow mocks or happy-path-only coverage.
-- For a proposal, test whether the problem is real, the assumptions hold, and a simpler alternative would suffice. State your interpretation only if it affects a finding.
-- For a spec, check whether observable criteria reject plausible near-misses. For a plan intended for implementation, also check change boundaries, unresolved design decisions, and how each step will be verified. Do not require file-level details from an early proposal.
 - Ignore style preferences already enforced by linters or formatters, but flag misleading names or abstractions that contradict actual invariants or behavior.
 
 ## Deliver high-signal findings
 
 - Lead with the overall judgment—including any missing, failing, stale, or incomplete verification—so the author knows immediately whether the change is ready or blocked.
-- Order actionable findings by severity (blocking defects and contract breaks first, then simplification opportunities and test gaps). Anchor each finding to `file:line`, state a concrete failure or maintenance scenario, and propose a minimal fix.
+- Order actionable findings by severity (blocking defects and contract breaks first, then simplification opportunities and test gaps). Anchor each finding to `file:line` or, for a discussion, the specific claim. Describe a concrete consequence and propose a minimal fix.
 - Flag any existing documentation, runbooks, or shared contracts that must be updated if the change or proposed fix alters an interface or invariant.
 - Escalate findings that rely on unwritten team conventions outside the codebase or document rather than contesting or dropping them silently.
 

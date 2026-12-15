@@ -1,11 +1,11 @@
 ---
-name: architecture-decision
-description: Consult, draft, or supersede Architecture Decision Records (ADRs). Use when checking architectural constraints or recording long-lived decisions, rather than choosing between designs.
+name: adr-management
+description: Consult, draft, or supersede Architecture Decision Records (ADRs). Use when checking which architectural constraints still apply or recording long-lived decisions, not when choosing between designs.
 metadata:
   kind: tactic
 ---
 
-# Architecture decision
+# ADR management
 
 Use Architecture Decision Records (ADRs) to preserve the constraints, trade-offs, and applicability limits of architectural choices whose rationale cannot be reconstructed from code or tests alone.
 
