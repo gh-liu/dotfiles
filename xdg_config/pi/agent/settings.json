@@ -19,7 +19,7 @@
     "thinkingLevel": "low"
   },
   "oracle": {
-    "model": "openai-codex/gpt-6.3-astra",
+    "model": "magpie/group/oracle",
     "thinkingLevel": "xhigh"
   },
   "defaultProvider": "openai-codex",
