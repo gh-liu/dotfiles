@@ -9,8 +9,17 @@ import {
   SessionManager,
   SettingsManager,
   type AgentSession,
+  type ExtensionFactory,
 } from "@earendil-works/pi-coding-agent";
 import type { ChildAgentSpec, RunRequest, RunnerContext, Thinking } from "../types.ts";
+import { annotateToolDurations } from "../../timing/timing.ts";
+
+const timingExtension: ExtensionFactory = (pi) => {
+  pi.on("context", (event) => {
+    const messages = annotateToolDurations(event.messages);
+    return messages ? { messages } : undefined;
+  });
+};
 
 export function parseModelId(modelName: string): { provider: string; modelId: string } | undefined {
   const separator = modelName.indexOf("/");
@@ -131,7 +140,7 @@ export async function prepareChildSession(
     noExtensions: true,
     noPromptTemplates: true,
     noThemes: true,
-    extensionFactories: spec.extensionFactories,
+    extensionFactories: [...spec.extensionFactories, timingExtension],
     appendSystemPromptOverride: (base) => [...base, spec.systemPrompt],
   });
   await loader.reload();

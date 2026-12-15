@@ -92,6 +92,7 @@ Boundary: <Side-effect and authority limits for this action.>
 | [subagent](agent/extensions/subagent/README.md)       | 将有界任务委派给全新隔离的 Pi 会话并返回交接结果，另提供提示词只读的事实收集工具 `scout` 与专家顾问 `oracle`。 |
 | [sessions](agent/extensions/sessions/README.md)       | 按目录与标题检索已保存的 Pi 会话。                             |
 | [ask](agent/extensions/ask/README.md)                 | 以内联步进交互向用户提出 1–5 个结构化选择题并无框回放问答结果。|
+| [timing](agent/extensions/timing/README.md)           | 在发给模型的上下文中附带工具执行的 `durationMs` 耗时标注。     |
 
 ### 编写约束
 

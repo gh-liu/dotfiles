@@ -164,6 +164,12 @@ test("real parent/child sessions isolate tool output, preserve guidance and retu
     expect(childFirst.tools.map((entry: any) => entry.function.name).sort()).toEqual(["bash", "codemode", "edit", "read", "write"]);
     expect(JSON.stringify(childFirst)).toContain("GLOBAL_APPEND_SENTINEL");
     expect(JSON.stringify(childFirst)).not.toContain("UNTRUSTED_APPEND_SENTINEL");
+    const childToolResult = requests
+      .filter((body) => !JSON.stringify(body).includes("PARENT_PRIVATE_SENTINEL"))
+      .flatMap((body) => body.messages)
+      .find((message: any) => message.role === "tool");
+    expect(childToolResult?.content).toMatch(/\[tool duration: [^;\]]+; calls: read [^\]]+\]/);
+    expect(childRecord).not.toContain("[tool duration:");
   } finally { session.dispose(); }
 }, 15000);
 
