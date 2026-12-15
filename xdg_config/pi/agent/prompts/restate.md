@@ -1,18 +1,17 @@
 ---
-description: Restate your understanding of the task so the user can correct assumptions and scope
-argument-hint: "[task or topic]"
+description: Restate your understanding so the user can correct assumptions and misunderstandings
+argument-hint: "[topic]"
 ---
 
-Restate your understanding of: ${@:-the current task in this session}
+Restate your understanding of: ${@:-the current discussion in this session}
 
 Strategy:
-- Use the latest instructions and corrections for this task, not a chronological recap.
-- Distinguish confirmed requirements and decisions from your assumptions and unaccepted proposals.
+- Apply the latest instructions and corrections relevant to the topic. Focus on the current understanding, not a chronological recap.
+- If the topic is unclear, say what is missing rather than guessing.
 
 Output:
-- In your own words, state the intended outcome and how the user can tell it is met.
-- Identify what is in scope, what is out of scope, and which constraints must hold.
-- Flag assumptions or open questions that could change the outcome, scope, or acceptance criteria. If the task is unclear, say what is missing rather than guessing.
-- Mention progress only when it changes what remains to be done.
+- Explain your understanding in your own words. Distinguish confirmed facts, requirements, and decisions from assumptions and unaccepted proposals.
+- For a task, include the intended outcome, scope, constraints, and acceptance criteria. Mention progress only when it changes what remains to be done.
+- Flag ambiguities or open questions that could materially change your understanding.
 
 Boundary: Read-only. Use only the conversation and cited references. Clarify what you understand without judging the merits, investigating further, planning, or implementing changes.

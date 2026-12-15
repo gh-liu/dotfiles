@@ -1,15 +1,15 @@
 ---
-description: Plan the implementation of an agreed direction or spec without modifying code
-argument-hint: "[goal, chosen option, or spec]"
+description: Plan the implementation of an agreed solution without modifying code
+argument-hint: "[agreed solution]"
 ---
 
-Plan: ${@:-the latest agreed direction, option, or spec in the current session}
+Plan: ${@:-the latest agreed solution in the current session}
 
 Strategy:
-- Ground the plan in the latest effective requirement, hard constraints, and non-goals in the current session; if no direction, option, or spec has been agreed on yet, refuse and stop instead of picking one.
+- Ground the plan in the latest effective requirement, hard constraints, and non-goals in the current session. If no solution has been agreed on yet, stop instead of choosing one.
 - Inspect the relevant code, types, contracts, and existing tests. Define observable, implementation-independent acceptance criteria.
 - Derive concrete test cases from the criteria before designing the implementation. Use them to constrain the design and explain why it satisfies the criteria and preserves the required invariants.
-- Leave no architectural, interface, or edge-case design decisions to the implementer; if existing code conflicts with the direction or a key decision or threshold is still open, stop detailing the blocked part instead of guessing.
+- Leave no architectural, interface, or edge-case design decisions to the implementer; if existing code conflicts with the agreed solution or a key decision or threshold is still open, stop detailing the blocked part instead of guessing.
 
 Output:
 - Lead with scope, non-goals, acceptance criteria, and any blocking conflicts, open questions, or unverified external contracts.
