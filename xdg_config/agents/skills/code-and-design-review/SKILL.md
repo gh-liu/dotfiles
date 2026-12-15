@@ -1,13 +1,13 @@
 ---
 name: code-and-design-review
-description: Review code, configuration, and designs without editing. Use when assessing correctness, risks, necessity, or test gaps in proposals, specs, plans, diffs, commits, or PRs, not when explaining behavior or fixing defects.
+description: Review code and design artifacts without changing them. Use when auditing a spec, implementation plan, configuration, diff, commit, or PR for defects, unnecessary complexity, and test gaps, and reporting evidence-backed findings by severity.
 metadata:
   kind: strategy
 ---
 
 # Code and design review
 
-Audit the requested target against its stated requirement, surrounding contracts, and available verification evidence to catch defects, unnecessary complexity, and regression risks before merge or acceptance. Skip exhaustive review of generated code or mechanical formatting changes once tool checks confirm they match configuration.
+Review a proposed design or implementation against its requirements, contracts, and verification evidence. Report concrete defects, unnecessary complexity, risks, and test gaps without editing the artifact. Skip exhaustive review of generated code or mechanical formatting once tool checks confirm it matches the configuration.
 
 ## Establish the review scope
 
@@ -32,7 +32,7 @@ Audit the requested target against its stated requirement, surrounding contracts
 - Check whether tests exercise the changed observable contract and would actually fail if the defect or regression returned; flag shallow mocks or happy-path-only coverage.
 - Ignore style preferences already enforced by linters or formatters, but flag misleading names or abstractions that contradict actual invariants or behavior.
 
-## Deliver high-signal findings
+## Report actionable findings by severity
 
 - Lead with the overall judgment—including any missing, failing, stale, or incomplete verification—so the author knows immediately whether the change is ready or blocked.
 - Order actionable findings by severity (blocking defects and contract breaks first, then simplification opportunities and test gaps). Anchor each finding to `file:line` or, for a discussion, the specific claim. Describe a concrete consequence and propose a minimal fix.

@@ -1,6 +1,6 @@
 ---
 name: gemini-decisions
-description: Design questions for Gemini Decision 1 and interpret probabilities and confidence. Use when testing the model or building, reviewing, or debugging a Gemini Decisions API integration, not for provider-neutral classification.
+description: Integrate and troubleshoot the Gemini Decisions API. Use when designing typed questions for Gemini Decision 1, building multimodal requests, interpreting probabilities and confidence, or distinguishing blocked and failed requests from negative answers.
 compatibility: Live requests require network access to the Gemini Decisions API and a GEMINI_API_KEY.
 metadata:
   kind: tactic

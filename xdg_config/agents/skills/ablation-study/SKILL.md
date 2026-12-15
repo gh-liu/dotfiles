@@ -1,6 +1,6 @@
 ---
 name: ablation-study
-description: Isolate the effect of one factor with matched comparisons. Use when testing whether a component or edit is necessary, including interactions between edits, rather than tuning for the best configuration.
+description: Design, run, and interpret controlled ablation studies. Use when isolating causal effects with matched baseline comparisons, testing interactions, quantifying uncertainty in paired runs, or finding the minimal set of necessary edits.
 metadata:
   kind: practice
 ---

@@ -1,15 +1,15 @@
 ---
 name: behavior-testing
-description: Verify software behavior through tests and real entry points. Use when adding test coverage, checking a fix, or validating a contract, not when diagnosing an unknown cause or building a grader.
+description: Design and run deterministic tests of software behavior. Use when choosing a test layer, verifying fixes through real entry points, checking compatibility and failure paths, or comparing test results to a baseline.
 metadata:
   kind: practice
 ---
 
 # Behavior testing
 
-Test the software's observable behavior so regressions fail the check but valid refactors still pass. Scale depth to blast radius: targeted tests and static checks fit local low-risk edits, whereas contract, schema, or cross-component changes need realistic entry-point and compatibility checks.
+Behavior tests protect observable contracts while allowing internal refactoring. For a local edit, targeted tests and static checks may suffice. For changes to protocols, schemas, or multiple components, verify behavior and compatibility through realistic entry points.
 
-## Choose the right layer and boundary
+## Choose the test layer and entry point
 
 - Run existing tests first if they already exercise the target success and failure paths through a realistic entry point before adding new ones.
 - Test observable behavior through the caller's entry point rather than mirroring private helpers or internal call sequences.
@@ -25,10 +25,13 @@ Test the software's observable behavior so regressions fail the check but valid 
 - Before editing poorly tested legacy code whose intended behavior is unclear—and when tests are in scope—add a characterization test pinning down current behavior.
 - Verify invariants across states and versions: test writing new formats and reading legacy fixtures for persistence or protocol changes, using table-driven or property-based checks for round-trip, idempotence, or ordering invariants when appropriate.
 
-## Keep tests readable, deterministic, and honest
+## Keep tests readable and deterministic
 
 - Focus each test on one behavior with descriptive, localized setup (DAMP) instead of opaque shared fixtures or conditionals, so a failure pinpoints the broken contract.
 - Keep tests deterministic and isolated: avoid wall-clock sleeps, unawaited async races, order dependencies, shared mutable state, or live external services and real user accounts unless explicitly testing an integration. Run CLI, plugin, or config checks with an isolated temporary `HOME`/XDG directory and stripped credentials or network access when verifying untrusted code.
+
+## Verify results against the baseline
+
 - Re-run affected tests and static checks after the final edit, keeping full failure output until every failing test is named (never truncate failing logs through `tail`).
 - Confirm any claimed pre-existing failure by re-running it against the clean baseline under the same conditions; when missing credentials, live accounts, or environments block a check, name the exact unverified risk.
 - When a test fails, fix a flawed test when in scope, but leave valid failing tests intact when production code breaks the contract—never weaken or delete assertions to force green.

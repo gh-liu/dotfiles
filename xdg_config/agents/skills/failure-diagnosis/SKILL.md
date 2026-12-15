@@ -1,13 +1,13 @@
 ---
 name: failure-diagnosis
-description: Identify the root cause of a failure from evidence. Use when a failing test, regression, or unexpected behavior is unexplained, not when implementing or verifying a known fix.
+description: Diagnose unexplained software failures. Use when investigating why a test fails or a regression occurs, distinguishing competing causes with runtime evidence, and reporting the confirmed cause or remaining hypotheses.
 metadata:
   kind: strategy
 ---
 
 # Failure diagnosis
 
-Distinguish competing causes of a failure using falsifying evidence before proposing or implementing a fix. If primary evidence already confirms the cause, skip further diagnosis and proceed to reporting or fixing.
+Diagnose an unexplained failure by finding where execution first diverges from the contract and which cause explains it. If primary evidence already confirms the cause, skip diagnosis and proceed to reporting or fixing.
 
 ## Trace to the first divergence
 

@@ -1,6 +1,6 @@
 ---
 name: code-structuring
-description: Structure modules, types, and interfaces in non-trivial code changes. Use when separating responsibilities, enforcing invariants in types, migrating shared interfaces, or refactoring, not for routine edits or test-only changes.
+description: Structure non-trivial code changes and refactors. Use when decomposing modules around likely changes, modeling states in types, migrating shared interfaces, or separating behavior-preserving changes from new functionality.
 metadata:
   kind: strategy
 ---

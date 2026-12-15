@@ -1,20 +1,25 @@
 ---
 name: problem-stating
-description: Describe an understood software problem without prescribing a solution. Use when explaining what goes wrong, what should happen, and who is affected, not when discovering requirements or drafting commit messages.
+description: Draft or improve a software problem statement. Use when contrasting an observed symptom with expected behavior, specifying the trigger and impact, and keeping the problem independent of a diagnosis or proposed fix.
 metadata:
   kind: strategy
 ---
 
 # Problem stating
 
-State what is wrong or missing independently of any proposed change before arguing for a solution, so readers can validate the problem and compare alternative fixes instead of evaluating a tautology. Skip this framing for trivial, self-evident edits where one summary line suffices.
+Write or revise a problem statement from confirmed facts. It should tell readers exactly what fails, who is affected, and what should happen instead. Keep the proposed fix and any explanation of the cause separate so the statement stands on its own.
 
-## Apply the independence test
+## Describe the observed problem
 
-- Lead with the observable failure, deficit, or unmet need—what happens, under which minimal preconditions or inputs, and which callers or invariants break—contrasted against the expected behavior any valid solution must satisfy.
-- Delete the proposed fix mentally before finalizing: if the problem statement stops making sense under a different implementation, rewrite it without internal function names, file paths, or patch mechanics (unless they are part of the public contract or external trigger).
-- Keep observed symptoms separate from inferred root cause and from the proposed solution, and name upstream or scope boundaries explicitly when part of the symptom lies outside the change.
-- If a solution section is requested, explain how the change satisfies the stated correctness conditions instead of paraphrasing the diff line by line.
+- Contrast actual and expected behavior at the affected interface. Include the smallest triggering input or precondition and the visible consequence. One sentence may suffice for a self-evident defect.
+- State which caller, user, or invariant is affected. If the symptom originates upstream, name the dependency and the behavior still expected of this system.
+- Keep an observed symptom separate from an inferred cause. If new evidence overturns the diagnosis, the problem statement should still be accurate.
+
+## Edit out assumptions about the solution
+
+- Remove the solution from the draft. If nothing remains except “we lack X”, describe the observable consequence of lacking X. Omit internal names, paths, and patch details unless they are part of the public contract or trigger.
+- When a solution section is requested, explain separately how the fix satisfies the stated correctness conditions. Do not use a diff summary as the problem statement.
+- Re-read the draft with a different plausible fix in mind. If that fix would solve the reported issue but not satisfy your wording, the statement still prescribes a mechanism.
 
 ## Examples
 

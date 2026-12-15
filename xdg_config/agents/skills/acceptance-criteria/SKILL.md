@@ -1,35 +1,35 @@
 ---
 name: acceptance-criteria
-description: Define observable pass/fail conditions, thresholds, and invariants. Use when success is ambiguous or when deriving test cases to constrain a design, not when implementing tests or building a grader.
+description: Turn a known requirement into concrete acceptance criteria before implementation. Use when defining observable pass/fail conditions, setting performance or reliability thresholds, and deriving test cases for invariants, safety, and progress. Specify the checks rather than implementing a grader.
 metadata:
   kind: strategy
 ---
 
 # Acceptance criteria
 
-Translate a known problem or goal into falsifiable, implementation-independent pass/fail conditions before planning or coding, so execution and verification target the intended outcome instead of rationalizing whatever code gets written. Skip this framing for trivial, self-evident edits where an existing deterministic check already defines done.
+Define what must be observable for a known requirement to pass. The output is a set of implementation-independent acceptance criteria and concrete scenarios, not a test suite or grader. Skip this work for trivial edits whose existing checks already define success.
 
-## Separate outcome from mechanism
+## Express the expected outcome
 
-- Answer "how do we know the problem is solved?" separately from "what is wrong?" and "how will we build it?"; mentally delete the proposed implementation and rewrite any criterion that breaks under an alternative mechanism.
-- Express criteria at the caller, persistence, or observable-effect boundary rather than internal helpers, data structures, or call sequences.
-- Replace unfalsifiable adjectives ("faster", "more stable", "cleaner", "scalable") with concrete pass/fail outcomes that two independent reviewers would grade the same way.
+- Write each criterion from the caller's perspective or at an observable boundary such as a persisted record or an external effect.
+- Remove the proposed mechanism mentally. A different implementation that achieves the same outcome should still pass. Avoid assertions about private helpers, call sequences, or internal representations.
+- Replace adjectives like “fast”, “stable”, or “scalable” with conditions two independent reviewers can judge consistently.
 
-## Operationalize thresholds and environment
+## Specify thresholds and measurement conditions
 
-- Pair every quantitative target (throughput, latency, availability, memory, error rate) with its stimulus and operating environment: workload shape, data scale, concurrency or injected fault, statistical measure (percentile or worst case over mean), evaluation window, and measurement method.
-- Distinguish hard constraints (must never fail, no compensation allowed) from optimization targets (improve while holding hard constraints intact).
-- Mark unestablished business thresholds, fault tolerances, or consistency trade-offs as open questions for the user instead of inventing plausible-sounding numbers.
+- Pair each quantitative target with the workload, data scale, concurrency or injected fault, operating environment, measurement method, and evaluation window. Use the percentile or worst case the requirement calls for; an average can hide tail failures.
+- Separate mandatory constraints from optimization goals. Improving one metric cannot compensate for violating a hard requirement.
+- Leave unconfirmed business thresholds, fault tolerances, and consistency trade-offs open for the user. Do not invent values to complete the specification.
 
 ## Pair safety with liveness
 
-- For stateful, concurrent, or distributed behavior, specify both safety properties (what bad state must never occur, such as duplicate side effects, stale overwrites, or silent data loss) and liveness properties (what good state must eventually occur, such as convergence or completion within a bound).
-- Check for trivial passes: if a no-op, permanent error, or dropped request would satisfy the safety rule alone, add the companion liveness or progress criterion.
+- For stateful or concurrent behavior, specify both what must never happen (duplicate effects, stale overwrites, data loss) and what must eventually happen (completion, recovery, convergence).
+- Try to satisfy the criterion by doing nothing, dropping requests, or always returning an error. If that works, add the missing progress guarantee.
 
-## Derive test cases as design constraints
+## Derive scenarios that constrain the design
 
-- Before designing the implementation, turn each criterion into concrete cases. State the relevant preconditions, actions, expected observable outcomes, and forbidden side effects. Treat unspecified outcomes as open contract questions.
-- Start with the normal path. Identify at least one plausible implementation that passes it but violates a constraint. Choose a boundary, retry, concurrency, partial-failure, or rollback case that exposes the violation.
+- Before implementation, give each criterion a concrete case with preconditions, action, expected outcome, and forbidden side effects. Identify unspecified outcomes as open contract questions.
+- Find a plausible design that passes the normal case but violates the requirement. Add a boundary, retry, concurrency, partial-failure, or rollback scenario that exposes the flaw.
 - Reject designs that fail a valid case. For invariants, explain why the design holds across all allowed states or event orderings, not just the examples.
 
 ## Examples

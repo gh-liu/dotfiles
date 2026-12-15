@@ -1,38 +1,30 @@
 ---
 name: visual-explanation
-description: Explain structure, flow, state, or UI changes visually. Use when a diagram, table, diff, or screenshot makes the answer clearer than prose, not for browser automation or UI testing.
+description: Choose and simplify diagrams, tables, charts, diffs, and screenshots for technical explanations. Use when matching a visual to a reader’s question, grounding it in evidence, or adapting it to the output medium.
 metadata:
   kind: tactic
 ---
 
 # Visual explanation
 
-Use a minimal, evidence-grounded diagram, table, diff, or screenshot only when it explains a system or change more clearly than prose; if one sentence makes it clear, use text.
+Choose the simplest visual explanation that answers a technical question. A useful diagram, comparison, or screenshot makes one relationship easier to see. If one sentence is clearer, use prose.
 
-## Choose the visual form
+## Choose the visual that answers the question
 
-| Reader's question | Visual form |
-| --- | --- |
-| Which condition changes the path or state? | Pseudocode showing conditions and outcomes. |
-| What contains what? | Text tree for hierarchy and composition. |
-| Who calls whom, and where does the result return? | Sequence diagram. |
-| How do states transition or data flow? | State diagram or flowchart. |
-| How do options or cases compare across attributes? | Markdown table with parallel columns. |
-| How do metrics vary across inputs or time? | Chart (or compact summary table in plain text) with labeled axes and units. |
-| Which step changed in code or design? | Diff with enough context to locate the change. |
-| How does the UI look or change after an action? | Real app screenshot (static or before/after) when running the app is feasible. |
+- **Structure and behavior:** Use a tree for containment, a sequence diagram for calls and returns, and a state diagram or flowchart for transitions. Use pseudocode when the branching condition matters more than the path.
+- **Comparisons:** Use a table to compare options across the same attributes. For trends or quantities, prefer a chart with labeled axes and units. Use aligned positions on a common scale rather than area or color intensity.
+- **Changes:** Use a diff with enough context to locate a code or design change. For a UI change, show an actual screenshot or a before/after pair when the app can run.
 
-## Ground and adapt to the medium
+## Ground the visual in evidence
 
-- Mark statically unverified dispatch paths or runtime branches explicitly, and label planned elements so they are never mistaken for current behavior.
-- Use Mermaid where supported. Otherwise use compact text trees, pseudocode, Markdown tables, or ASCII flows. Keep copyable commands and code as plain text.
-- When the real app is unavailable for UI explanations, prefer a minimal HTML/SVG prototype where previewable—or a text wireframe in plain-text or read-only sessions—over a generated image; reserve generated images for visual concepts and mark what still needs verification in the real app.
+- Distinguish observed behavior from inferred paths and proposed changes. Flag runtime branches that static inspection cannot confirm. A mockup is not evidence that an interface works.
+- If the app is unavailable, use a small HTML or SVG prototype where previewable, or a text wireframe in plain text or read-only settings. Identify what still needs verification. Reserve generated images for visual concepts.
 
-## Keep the visual minimal
+## Adapt and simplify the presentation
 
-- Include only the participants, states, edges, or columns needed to answer the question, dropping decorative boxes and redundant labels; split a visual that answers two different questions instead of enlarging it.
-- Keep one abstraction level per diagram instead of mixing services with individual functions, label every edge or column header with what it carries, and add a brief legend when shapes or line styles carry meaning.
-- For quantitative comparisons, prefer aligned positions on shared scales (bars, dots, lines, or small multiples) over areas, angles, or color gradients.
+- Use Mermaid where supported. In plain text, use an ASCII flow, tree, table, or pseudocode. Leave commands and source code as copyable text.
+- Show only the participants, states, relationships, or columns the reader needs. Split unrelated questions into separate visuals. Keep one level of abstraction per diagram.
+- Label arrows with what they carry and columns with what they measure. Add a short legend when line styles or shapes have meaning.
 
 ## Examples
 

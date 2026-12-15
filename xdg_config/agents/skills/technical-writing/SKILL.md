@@ -1,13 +1,13 @@
 ---
 name: technical-writing
-description: Write or revise technical prose for decisions, procedures, and handoffs. Use when drafting or improving guides, runbooks, incident reports, PR descriptions, or decision summaries, not for commit messages, ADRs, or diagrams.
+description: Write and revise clear, verifiable technical prose. Use when structuring decision summaries, runbooks, handoffs, PR descriptions, or component contracts around reader needs and checking claims against evidence.
 metadata:
   kind: tactic
 ---
 
 # Technical writing
 
-Lead technical prose with the judgment, procedure, or status the reader needs most, adding only the background required to act on it. For local or single-sentence edits, skip restructuring and preserve the original length and meaning.
+Technical writing helps a specific audience decide, follow a procedure, or take over work. Organize the document around that goal and make each claim verifiable. For local or single-sentence edits, preserve the original length and meaning.
 
 ## Organize by the reader's task
 
@@ -15,6 +15,7 @@ Identify who will read the text and what they need to do afterward. When revisin
 
 - **Making a decision.** State what needs deciding and the recommended option first (or summarize options neutrally when no recommendation is requested), followed by constraints, evidence, trade-offs, and unverified conditions that would flip the choice.
 - **Following a procedure.** Put preconditions first and real risks before their step. Order steps for execution, keep commands copyable, and include verification, rollback or recovery for state-changing steps, and failure investigation points.
+- **Reviewing a pull request.** Lead the PR description with the change in observable behavior, affected callers, and verification results. Highlight the trade-off or remaining risk that needs the reviewer’s attention.
 - **Taking over work.** Lead with current status and impact scope, then completed work, verification results (flagging any results made stale by later edits), remaining tasks, blockers, and durable on-disk artifacts with their persistence state separately from session-only findings.
 - **Documenting a component contract.** Record external interfaces, invariants, side effects, error boundaries, and verification commands anchored to exact `file:symbol` references; omit internal loops, variable names, and private helpers. When checking docs against live code, report only concrete divergences rather than summarizing what still matches.
 

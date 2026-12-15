@@ -1,35 +1,34 @@
 ---
 name: solution-exploration
-description: Develop and compare viable solutions to a defined engineering problem. Use when generating alternatives or weighing trade-offs, risks, and assumptions, not when clarifying the problem or documenting a settled decision.
+description: Compare viable engineering solutions to a defined problem. Use when identifying hard constraints, generating distinct alternatives to the smallest viable change, or assessing each option’s trade-offs, risks, costs, and assumptions.
 metadata:
   kind: strategy
 ---
 
 # Solution exploration
 
-Develop distinct solutions from verified constraints and compare them against the same requirements. For local, reversible changes, compare alternatives when asked. Confirm before choosing an option that changes scope or guarantees, or is costly to reverse.
+Compare viable engineering solutions for a defined problem. Start with a minimal baseline and make each alternative justify its added costs. For a small reversible change, skip comparison unless the user requests it.
 
-## Derive hard constraints
+## Establish the design constraints
 
-- Inspect affected code, interfaces, schemas, tests, and active architectural documentation to identify invariants that must hold.
-- Separate fixed constraints—such as external protocols, compatibility guarantees, operational limits, and explicit non-goals—from local conventions that a change can safely revise.
+- Inspect affected code, interfaces, schemas, tests, and active architectural decisions to find invariants that every option must preserve.
+- Separate fixed constraints such as external protocols, compatibility guarantees, operational limits, and explicit non-goals from conventions the design may change.
 
-## Shape distinct options
+## Generate distinct options
 
-- Include the smallest viable change that satisfies the constraints as a baseline whenever one exists.
-- For each additional layer (cache, queue, proxy, adapter), identify the requirement or risk the baseline cannot address and a check that would demonstrate the benefit.
-- Make additional candidates differ in mechanism, boundary placement, or trade-off rather than phrasing.
-- Drop options that violate hard constraints. If none remain, surface the conflict rather than silently relaxing a constraint.
-- If only one option remains, explain why and skip the comparison instead of inventing alternatives.
-- Apply the end-to-end argument when placing boundaries: enforce correctness guarantees at endpoints holding the full context, and treat lower-layer checks or caches strictly as performance optimizations rather than substitutes for end-to-end verification.
-- Challenge apparent binary compromises before accepting them as inevitable: test whether decoupling, extraction, pre-computation, buffering, or control inversion can eliminate the underlying contradiction, and explicitly declare the secondary operational cost of any such transform (skip transforms when the design is already balanced).
+- Start with the smallest change that meets every constraint. Make alternatives differ in mechanism, boundary placement, or trade-off rather than wording.
+- For each additional layer, such as a proxy, queue, or cache, name a requirement or risk the baseline cannot address and a check that would demonstrate the benefit.
+- Keep end-to-end guarantees at the endpoints with the information to enforce them. A lower-layer check can improve performance without replacing the final correctness check.
+- Challenge apparent either/or choices. Could moving a boundary, buffering work, precomputing a result, or inverting control remove the conflict? Include the new operational cost. Skip this search if both goals are already met.
 
-## Compare trade-offs and risks
+## Compare trade-offs, risks, and assumptions
 
-- Evaluate all viable options against the same acceptance criteria and concrete domain scenarios rather than generic "best practices" judged out of context. Follow existing project patterns and prioritize correctness and security first, then maintainability, then performance unless requirements state otherwise.
-- Analyze what each option couples together—both static dependencies (shared schemas, libraries, deployment units) and dynamic coupling (synchronous vs. asynchronous communication, atomic vs. eventual consistency, orchestration vs. choreography)—along with failure behavior, partial rollout, reversibility, and operational burden.
-- Surface the unverified assumptions each option depends on—distinguishing siloed external contracts that require upfront evidence from acknowledged risks deferred to an empirical check.
-- Recommend an option only when asked. Name the condition or measurement that would change the recommendation. Otherwise, present trade-offs neutrally.
+- Exclude options that violate a hard constraint. If none survive, explain the conflict instead of relaxing a constraint. If only one survives, explain why rather than inventing another.
+- Compare the same scenarios and acceptance criteria across all viable solutions. Respect existing project patterns. Unless requirements say otherwise, prioritize correctness and security, then maintainability, then performance.
+- Identify what each design couples structurally (shared schemas, libraries, deployment units) and at runtime (synchronous calls, coordination, consistency). Compare failure behavior, partial rollout, reversibility, and operational burden.
+- For each option, distinguish external contracts that must be verified before adoption from assumptions that can be tested later.
+- Present trade-offs neutrally unless the user requests a recommendation. When recommending an option, explain what evidence would change it.
+- Leave choices that change scope or guarantees, or are expensive to reverse, to the user.
 
 ## Examples
 

@@ -1,13 +1,13 @@
 ---
 name: domain-driven-design
-description: Design and refine domain models using domain-driven design (DDD). Use when resolving conflicting business terms, mapping bounded contexts, or assigning invariants to aggregates, not for initial requirements clarification, routine CRUD, or technical refactoring.
+description: Apply domain-driven design (DDD) to business workflows. Use when modeling decisions and events in domain language, mapping subdomains and bounded contexts, designing aggregates around invariants, or validating consistency under concurrency and retries.
 metadata:
   kind: strategy
 ---
 
 # Domain-driven design
 
-A domain model should explain who can make a business decision, under what conditions, and why. Focus on cases where a different interpretation changes the outcome. For routine CRUD, do not introduce an aggregate or a service just to mirror a table.
+Domain-driven design (DDD) models business decisions in the language of the domain. Use bounded contexts to separate meanings and aggregates to protect business invariants. Start from a concrete workflow; for routine CRUD, do not mirror each table with an aggregate or service.
 
 ## Discover the decision in business language
 

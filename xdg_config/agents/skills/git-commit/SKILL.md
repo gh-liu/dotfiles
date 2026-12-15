@@ -1,6 +1,6 @@
 ---
 name: git-commit
-description: Create atomic Git commits and write or review commit messages. Use when staging, splitting, or committing changes, or folding fixes into unpushed commits with git-absorb or fixup. Skip code review, PR descriptions, and branch or worktree management.
+description: Create atomic Git commits and write or review commit messages. Use when planning how to split changes, staging and verifying individual commits, or folding follow-up edits into unpushed history with git-absorb or fixup.
 metadata:
   kind: tactic
 ---
