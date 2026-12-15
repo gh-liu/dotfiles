@@ -37,9 +37,11 @@ test("widget settings default to on and report invalid values", () => {
   }
 });
 
-test("Scout shows a read-only badge before the first update", () => {
+test("Scout shows a read-only badge before and after updates", () => {
   const store = new SubagentWidgetStore();
   store.start({ ...start("scan", "scout"), args: { description: "Trace" } }, "/repo");
+  expect(store.runs).toMatchObject([{ toolName: "scout", title: "Trace", readOnly: true, blind: false }]);
+  store.update({ ...update("scan", details({ writeBoundary: "advisory-readonly", uiBadge: "Read-only" })), toolName: "scout" });
   expect(store.runs).toMatchObject([{ toolName: "scout", title: "Trace", readOnly: true, blind: false }]);
 });
 

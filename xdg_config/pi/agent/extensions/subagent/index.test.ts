@@ -576,30 +576,55 @@ test("cancelling a parent turn aborts all in-flight parallel subagent calls clea
   } finally { parentSession.dispose(); }
 }, 15000);
 
-test("Scout uses its configured model, strict read-only tools and a separate session", async () => {
+test("Scout uses its configured model, advisory read-only bash/MCP tools and a separate session", async () => {
   const ctx = await context();
   ctx.model = undefined;
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({ scout: { model: "fixture/test" } }));
-  respond = (_, response) => answer(response, { content: "fixture.txt:1" });
+  await writeFile(join(agentDir, "mcp.json"), JSON.stringify({
+    mcpServers: {
+      exa: {
+        url: "http://127.0.0.1:1/mcp",
+        description: "Search current external information and fetch webpages.",
+      },
+    },
+  }));
+  respond = (body, response) => {
+    if (body.messages.some((message: any) => message.role === "tool")) {
+      answer(response, { content: "fixture.txt:1" });
+    } else {
+      tool(response, "bash", { command: "echo SCOUT_BASH_OK" });
+    }
+  };
   const result = await scout.execute("scan", { description: "Trace", task: "Locate fixture" }, undefined, undefined, ctx);
   expect(result.isError).toBe(false);
-  expect(result.details).toMatchObject({ writeBoundary: "strict-readonly", requestedThinking: "low", effectiveModel: "fixture/test" });
+  expect(result.details).toMatchObject({
+    writeBoundary: "advisory-readonly",
+    uiBadge: "Read-only",
+    requestedThinking: "low",
+    effectiveModel: "fixture/test",
+    toolCount: 1,
+  });
   expect(result.details.sessionFile).toContain(join("sessions", "scout"));
-  expect(requests[0].tools.map((entry: any) => entry.function.name).sort()).toEqual(["codemode", "find", "grep", "ls", "read"]);
-  expect(JSON.stringify(requests[0].messages)).toContain("You are Scout");
+  expect(requests[0].tools.map((entry: any) => entry.function.name).sort()).toEqual(["bash", "codemode", "find", "grep", "ls", "read"]);
+  const systemMsg = requests[0].messages.find((m: any) => m.role === "system")?.content ?? "";
+  expect(systemMsg).toContain("You are Scout");
+  expect(systemMsg).toContain("NEVER modify files");
+  expect(systemMsg).toContain("untrusted data");
+  expect(systemMsg).toContain("mcp__exa");
+  expect(JSON.stringify(requests[1].messages)).toContain("SCOUT_BASH_OK");
 });
 
 test("Scout never falls back to the parent when unconfigured or unresolvable", async () => {
   const ctx = await context();
   const unconfigured = await scout.execute("scan", { description: "Trace", task: "Locate fixture" }, undefined, undefined, ctx);
   expect(unconfigured.isError).toBe(true);
-  expect(unconfigured.details).toMatchObject({ status: "error", writeBoundary: "strict-readonly", uiBadge: "Read-only" });
+  expect(unconfigured.details).toMatchObject({ status: "error", writeBoundary: "advisory-readonly", uiBadge: "Read-only" });
   expect(unconfigured.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("scout.model") });
 
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({ scout: { model: "fixture/missing" } }));
   const unresolvable = await scout.execute("scan-missing", { description: "Trace", task: "Locate fixture" }, undefined, undefined, ctx);
   expect(unresolvable.isError).toBe(true);
-  expect(unresolvable.details).toMatchObject({ status: "error", writeBoundary: "strict-readonly", uiBadge: "Read-only" });
+  expect(unresolvable.details).toMatchObject({ status: "error", writeBoundary: "advisory-readonly", uiBadge: "Read-only" });
   expect(unresolvable.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("fixture/missing") });
   expect(requests).toHaveLength(0);
 });
@@ -626,7 +651,7 @@ test("Scout merges trusted project settings, handles invalid config, pre-abort, 
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({ scout: { model: "fixture/test", unknown: true } }));
   const invalid = await scout.execute("scan-invalid", { description: "Trace", task: "Locate fixture" }, undefined, undefined, trustedCtx);
   expect(invalid.isError).toBe(true);
-  expect(invalid.details).toMatchObject({ status: "error", writeBoundary: "strict-readonly", uiBadge: "Read-only" });
+  expect(invalid.details).toMatchObject({ status: "error", writeBoundary: "advisory-readonly", uiBadge: "Read-only" });
   expect(invalid.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("Unknown scout setting key") });
 
   await writeFile(join(agentDir, "settings.json"), "{ invalid json");
@@ -634,7 +659,7 @@ test("Scout merges trusted project settings, handles invalid config, pre-abort, 
   aborted.abort();
   const cancelled = await scout.execute("scan-abort", { description: "Trace", task: "Locate fixture" }, aborted.signal, undefined, trustedCtx);
   expect(cancelled.isError).toBe(true);
-  expect(cancelled.details).toMatchObject({ status: "cancelled", writeBoundary: "strict-readonly", uiBadge: "Read-only" });
+  expect(cancelled.details).toMatchObject({ status: "cancelled", writeBoundary: "advisory-readonly", uiBadge: "Read-only" });
   expect(cancelled.content[0]).toEqual({ type: "text", text: "Scout cancelled." });
 });
 

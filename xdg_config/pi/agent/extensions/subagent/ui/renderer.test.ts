@@ -446,7 +446,7 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
     {
       content: [{ type: "text", text: "a.ts:1" }],
       details: makeDetails({
-        writeBoundary: "strict-readonly",
+        writeBoundary: "advisory-readonly",
         uiBadge: "Read-only",
         parentModel: "fixture/parent",
         effectiveModel: "magpie/group/scout",

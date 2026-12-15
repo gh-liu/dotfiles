@@ -14,9 +14,9 @@ import { type ChildAgentSpec, type Result } from "../types.ts";
 import { summarizeTask } from "../ui/format.ts";
 import { createRenderCall, renderResult } from "../ui/renderer.ts";
 import { ORACLE_INSTRUCTIONS, ORACLE_TOOL_DESCRIPTION } from "./oracle-prompts.ts";
-import { EXCLUDED_TOOLS, READ_ONLY_TOOLS } from "./subagent.ts";
+import { ADVISORY_READ_ONLY_TOOLS, EXCLUDED_TOOLS } from "./subagent.ts";
 
-const ORACLE_TOOLS = [...READ_ONLY_TOOLS, "bash"];
+const ORACLE_TOOLS = ADVISORY_READ_ONLY_TOOLS;
 
 export type OracleSettings = RoleSettings;
 
