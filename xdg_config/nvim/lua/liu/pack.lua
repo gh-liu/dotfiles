@@ -246,8 +246,8 @@ end
 --    In a file window, that gives `Us<CR>` (unstaged), `Us --cached<CR>` (staged), or `Us HEAD<CR>` (all changes against HEAD).
 --    The same rule holds in commit/blob/tag buffers and log lists, where `Us` also infers the commit range.
 --    A quickfix window has no location list of its own, so `Us` there always writes to quickfix.
--- 2. In either list, `cf` / `cF` filter in/out and `[f` / `]f` switch list history.
---    Select an entry, or use `:lfirst` (location list) / `:cfirst` (quickfix).
+-- 2. List mappings do not jump to the first result. Select an entry, or use
+--    `:lfirst` (location list) / `:cfirst` (quickfix). `cf` / `cF` filter in/out and `[f` / `]f` switch list history.
 -- 3. `Ud` opens the diff. Use `]c` / `[c` for hunks, then `Uq` to close.
 --    Move to the next entry with `]l` (also `]e`) or `]q`, then use `@:` / `Ud` again.
 --    Ud checks each list's current entry for this buffer. Choose between different comparisons;
@@ -266,7 +266,7 @@ end
 --
 -- Other entry points:
 -- - Log: `Ul` / Visual `Ul` -> location list; any Normal-mode count -> quickfix (e.g. `1Ul` + `-S` / `-G`). `Ug` opens the graph.
---   `Ul` runs `:Gllog` with no arguments. Add `-- %` or `-n N` as needed. Use `:0Gllog` for file history with diff peers.
+--   `Ul` prefills `:Gllog!` with no arguments. Add `-- %` or `-n N` as needed. Use `:0Gllog!` for file history with diff peers.
 -- - Conflicts: `Ux<CR>` -> quickfix, then select a file and press `Ud`. Choose the native conflict
 --   if another comparison is available, then confirm with Enter.
 -- - Stashes: `Uz` -> location list, `1Uz` / `czl` in Fugitive status -> quickfix; select a stash entry -> `Us<CR>`.
@@ -331,8 +331,8 @@ nnoremap <expr> Ud !v:count && &diff
       \ : exists('*FudiffQfDiffTarget') ? '<Cmd>call FudiffQfDiffTarget("invoke")<CR>' : ':<C-U>Gvdiffsplit! '
 nnoremap <silent> Uq <cmd>call fugitive#DiffClose()<cr>
 nnoremap <expr> Us ':<C-U>' . (v:count ? '' : '0') . 'Git! difftool --name-status '
-nnoremap Ux :<C-U>G mergetool --name-status<Space>
-nnoremap <expr> Ul v:count ? ':<C-U>Gclog ' : ':<C-U>Gllog '
+nnoremap Ux :<C-U>G! mergetool --name-status<Space>
+nnoremap <expr> Ul v:count ? ':<C-U>Gclog! ' : ':<C-U>Gllog! '
 xnoremap Ul :Gllog!<cr>
 nnoremap <expr> Ug ':<C-U>G log --graph --pretty="%h%d %s  %aN (%cr)" --date=relative -n ' . (v:count ? v:count : 200) . ' '
 nnoremap Um :<C-U>G log --pretty="%h%d %s  %aN (%cr)" --date=relative -L :<C-r><C-w>:<C-r>=fnameescape(empty(FugitivePath(@%, '', resolve(FugitiveGitDir()))) ? expand('%') : FugitivePath(@%, '', resolve(FugitiveGitDir())))<cr>
