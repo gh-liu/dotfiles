@@ -7,9 +7,16 @@
 - Validate the edited patch with `git apply --cached --recount --check <patch>` before applying it with `git apply --cached --recount <patch>`.
 - Remove the temporary patch file afterward and verify staged content with `git diff --cached -- <path>`.
 
-## Verify an intermediate commit cleanly
+## Check hooks and commit isolation
 
-- When splitting commits leaves unstaged edits in the working tree that could mask a broken intermediate commit, verify that commit in a clean detached worktree:
-  `git worktree add --detach /tmp/<name> <sha>`
-- Use the detached worktree only for read-only build, typecheck, or test verification—never create branches or land commits inside it.
-- Always remove `/tmp/<name>` afterward—even on failure—with `git worktree remove /tmp/<name>` (and confirm with `git worktree list` if removal fails).
+- Inspect the effective hook directory with `git rev-parse --path-format=absolute --git-path hooks` (and `git config --show-origin --get core.hooksPath` to trace overrides). Check required hook files, executability, dependencies, and whether they read the whole working tree or stage files.
+- When committing from a linked worktree or a separate checkout, compare its effective hooks with the primary checkout. Linked worktrees share `.git/hooks` and tracked hook paths, but can miss hooks under an untracked or ignored `core.hooksPath` (or worktree-local config); source archives omit Git metadata and ignored local tools.
+- If a hook or generator reads the full working tree while later unstaged edits affect its inputs, partial staging does not isolate the commit. Stop before committing and ask how to isolate (for example, stashing later edits first); never simulate isolation by redirecting `GIT_WORK_TREE` or `GIT_INDEX_FILE` to a copied tree.
+- If a required hook is absent or cannot run safely, stop before committing and report the mismatch. Do not silently disable hooks, change Git configuration, or treat a manual build as proof that the hook ran.
+- When a hook may modify the index, record `git write-tree` before committing and inspect `git diff <pre-tree> HEAD` afterward to catch and verify any hook-introduced changes.
+
+## Verify a committed snapshot
+
+- When unstaged edits could mask a broken intermediate commit, create a temporary detached worktree with `git worktree add --detach <unused-path> <sha>`. Verify the checked-out SHA and clean initial status; do not create a branch or commit there.
+- Run the repository's checks for this snapshot. If generation is required, regenerate there and compare tracked differences and new files against the committed outputs, distinguishing reproducible drift from documented generator noise.
+- Remove only the temporary verification worktree you created (`git worktree remove <unused-path>`), including after failed checks. If checks or regeneration dirtied that worktree, confirm it matches `<unused-path>`, has no new commits, and contains only check/generator outputs before removing with `git worktree remove --force <unused-path>`. If removal still fails or unexpected files exist, inspect `git worktree list` and report leftovers.

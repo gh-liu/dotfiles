@@ -1,9 +1,10 @@
 # Rewriting unpushed local commits
 
-Fold follow-up edits into unpushed local commits only when explicitly requested or confirmed.
+Rewrite or fold follow-up edits into unpushed local commits only when explicitly requested or confirmed.
 
 ## Verify rewrite safety first
 
+- Record the original tip SHA and distinguish a history-only reorganization from a rewrite that also includes approved edits. For the latter, capture the intended changes before rewriting (for example, as a patch in a temporary file outside the repository, deleted after verification) so the final comparison can detect lost or unrelated work.
 - Identify the earliest commit to rewrite and inspect the affected history with `git log --oneline <range>`. Stop if `git rev-list --merges <range>` lists any merges.
   - For an earlier non-root commit, set `<base>` to its parent and use `<base>..HEAD` as the range.
   - For a root commit, use `HEAD` as the range. There is no base commit: use a targeted fixup instead of `git absorb --base`.
@@ -24,4 +25,6 @@ Fold follow-up edits into unpushed local commits only when explicitly requested 
 ## Verify after rewriting
 
 - Re-run applicable build and test checks on the rewritten commits.
-- Re-check each rewritten commit's subject, `Problem:`, and `Solution:` against its final diff—reword the message if scope widened within one logical purpose, or split out edits that no longer fit—then inspect `git log --stat <range>` (or `git show --stat HEAD` for an amend) and `git status --short`.
+- For a history-only rewrite, run `git diff --exit-code <original-tip> HEAD`. For a rewrite with approved edits, compare `git diff <original-tip> HEAD` with the captured expected changes (and remove any temporary patch file afterward). Investigate every unexpected difference, including generated files, before reporting equivalence.
+- Check `git status --short` (and `git stash list` if `--autostash` was used) to confirm no leftover hunks, temporary files, or unapplied stashes remain unexpectedly.
+- Review the [completed series](../SKILL.md#review-the-completed-series) against the original scope. If correcting it would expand the approved rewrite, stop and ask.

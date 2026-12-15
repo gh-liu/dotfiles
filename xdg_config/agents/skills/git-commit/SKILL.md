@@ -1,30 +1,38 @@
 ---
 name: git-commit
-description: Create atomic Git commits and write or review commit messages. Use when planning how to split changes, staging and verifying individual commits, or folding follow-up edits into unpushed history with git-absorb or fixup.
+description: Create atomic Git commits and write or review commit messages. Use when planning how to split changes, staging and verifying individual commits, auditing a commit series for atomicity, or folding follow-up edits into unpushed history with git-absorb or fixup.
 metadata:
   kind: tactic
 ---
 
 # Git commit
 
-Keep git history atomic, reviewable, and consistent with repository conventions and commit templates. When asked only to draft or review a commit message, reply without running git mutations.
+A commit is the smallest coherent change that solves one stated problem and can be verified on its prerequisites. Compiling is necessary for a buildable change, but does not prove the intended behavior.
 
-## Plan commits before staging
+If asked only to draft or review a message, propose a split, or audit a commit series's boundaries, inspect without mutating Git. For a straightforward change, check the boundary directly; skip the series plan.
 
-- Inspect `git status`, `git diff --cached`, `git diff`, and `git log --oneline <base>..HEAD` (or recent commits) before staging.
-- If pending edits fix, complete, or refine an unpushed local commit (review feedback, typo, or missing test), stop before creating a new commit and propose folding them with `git-absorb`, `--fixup`, or `--amend`; wait for confirmation before rewriting history.
-- Split by logical purpose, not file type. Keep a behavior change with the caller updates, tests, and documentation needed to make that commit buildable and accurate. Split independent edits even when they touch the same file.
-- Use rollback as a boundary check: if a CLI flag rename is reverted, its README example must revert too. An unrelated installation correction in the same README should survive, so commit it separately.
-- Make dependencies between atomic commits or PRs explicit so each unit can be validated on its minimal dependency set, merged in order, and reverted independently, followed by integrated verification on the full stack.
+## Design the series before staging
+
+- Inspect `git status --short` (use `-uall` only on targeted untracked directories), both `git diff --cached` and `git diff`, relevant untracked files, and recent commits. Record the starting tip when there is one.
+- Derive the intended outcomes from the request, contracts, and tests before assigning files. Trace shared code to other callers, including those whose files did not change.
+- For a mixed change, follow [commit boundaries](references/commit-boundaries.md). Map each proposed subject to one problem, the observable result, prerequisites, a decisive check, and the hunks that belong with it. Order by dependency, not implementation chronology.
+- Split independently useful outcomes. Keep necessary callers, tests, docs, and generated artifacts with the change they validate. Combine steps that need a later commit to fulfill their own claim. There is no target commit count.
+- If pending edits complete or correct an unpushed commit, stop before committing those edits. Propose folding them into their original commit and wait for confirmation before rewriting history.
 
 ## Stage and commit atomically
 
 - Commit on the current checked-out branch by default; do not create a new branch (including temporary rewrite or backup branches) unless explicitly requested.
-- Stage explicit paths or hunks, preserving existing staging. Never run `git add -A` or `git add .` blindly when untracked, generated, or sensitive files may exist. Clarify first if staged changes conflict with the requested scope.
-- When one file mixes unrelated edits in a non-interactive shell, or when unstaged edits could mask an intermediate commit failure during splitting, follow [references/splitting-hunks.md](references/splitting-hunks.md).
-- Review `git diff --cached` before running `git commit`. Never pass `--no-verify` unless explicitly requested, or `--amend` unless asked or confirmed. On hook failure, fix and re-stage in-scope causes, or report the blocking hook and reason.
-- Run applicable build and test checks on committed code, reporting missing dependencies or config blocking a check.
-- Confirm each commit with `git show --stat -1` and `git status --short`.
+- Stage explicit paths or hunks, not the entire working tree. If the index contains unrelated changes, stop and clarify before staging or committing; a plain `git commit` would include them.
+- Check repository generation rules and effective hooks before committing. For mixed hunks, hook checks, or isolated snapshot verification, follow [splitting hunks](references/splitting-hunks.md).
+- Review `git diff --cached` against its intended outcome. Regenerate required outputs and run checks before committing when unstaged edits cannot affect them; otherwise guard whole-tree hooks or generators and verify the committed snapshot cleanly via [splitting hunks](references/splitting-hunks.md).
+- Never pass `--no-verify` unless explicitly requested. If a hook fails, fix and re-stage in-scope causes or report the blocker. If a hook may modify the index, record `git write-tree` before committing and inspect `git diff <pre-tree> HEAD` afterward.
+- Confirm each commit with `git show --stat -1` and `git status --short`. Check that remaining work is intact. If an intermediate commit fails isolated verification, report the failure and ask before amending; report any skipped or blocked checks and their reasons.
+
+## Review the completed series
+
+- Read `git log --reverse --stat <base>..HEAD` and `git diff <base> HEAD`. Use the starting tip for new commits or the parent of the earliest rewritten commit for a rewrite. For a root series, inspect `git log --reverse --stat HEAD` and compare `HEAD` against the empty tree (`git diff "$(git hash-object -t tree /dev/null)" HEAD`) for the net diff.
+- Compare each subject and body with its own patch (`git show <sha>`). Look for a later commit supplying a missing caller, test, generated file, or lint fix for an earlier one. A passing final build does not validate the intermediate commits.
+- Compare the net change with the intended scope, then verify the integrated result. Report unverified steps and misplaced changes; finding them does not authorize a rewrite.
 
 ## Fold follow-up edits into local commits
 
@@ -34,7 +42,7 @@ Rewrite unpushed local commits only when asked or confirmed. Before running `git
 
 - Match recent subject formats (`scope: subject` or `type(scope): subject`). For Conventional Commits, pick a type (`fix`, `feat`, etc.) and a scope for the affected component. Write imperative subjects (*"If applied, this commit will `<subject>`"*), around 50 characters, no trailing period, with a blank line before the body.
 - A subject alone suffices for a simple change. For non-trivial changes, write the message fresh (never reuse a stale message file) and follow the repository's body convention or template; if neither exists, use `Problem:` for the observable need and `Solution:` for how the change addresses it.
-- Bind every `Solution:` point directly to `Problem:` rather than listing every diff hunk. If a staged edit does not serve `Problem:`, split it into a separate commit instead of forcing it into `Solution:`; broaden `Problem:` only when all staged edits genuinely share one logical need.
+- Use the project's terms. Describe the prior behavior or unmet requirement in `Problem:`, not a failure of a mechanism introduced by this commit. Tie each `Solution:` point to that need and claim only what this diff delivers.
 - Re-check the subject after drafting the body so it covers the entire staged change rather than only the initial task or part of `Solution:`. If one concise subject cannot cover every `Solution:` point without joining unrelated actions, split the commit.
 - For higher-risk or behavior-changing commits, add compact `Verified:` (exact checks run, baseline or mutation check, and counts) and `Not verified:` (untested environments, live accounts, or skipped suites) sections. Support scope and performance claims with the diff or measurements; use prose for a single point and bullets for distinct points:
 
