@@ -1,4 +1,4 @@
-# Subagent
+# Delegation
 
 ## When to delegate
 
@@ -15,7 +15,7 @@ Delegate only if the child can complete the task from a self-contained brief and
 - The task is a quick lookup, a tiny edit, or needs frequent back-and-forth.
 - The child would need conversation history that the brief cannot capture, parent extensions, or dynamic providers (use `scout` or `oracle` when only read-only MCP tools are needed).
 
-### Choosing between tools
+## Choosing between tools
 
 - **`codemode`**: Batch known operations, such as reading several files or running independent checks.
 - **`scout`**: Collect facts across local files, read-only shell/git, or configured MCP servers (e.g., web search); multiple `scout` calls can run in parallel. Give a self-contained `task` and short `description`. Expect concise citations, not a diagnosis.
@@ -24,12 +24,15 @@ Delegate only if the child can complete the task from a self-contained brief and
 
 ## Writing the `task` brief
 
-The child is one-shot and cannot see the parent conversation:
+Each child runs once. Provide a self-contained brief. Oracle can consult the parent transcript when `includeParentSession` is enabled.
+
 - Reference exact paths, line ranges, and symbols instead of pasting large blocks.
 - State scope, non-goals, allowed write paths (or set `readOnly: true` for inspection/planning), and user approvals/constraints.
 - Isolate parallel writable children in separate `cwd` worktrees. Writable children are not OS-sandboxed; edits persist after cancellation and must never bypass required approvals.
 - Specify required verification evidence and output format (validate structured output before consuming; no hidden post-processing runs on handoffs).
 - Verify handoff claims and diffs before relying on them.
+
+# Subagent
 
 ## Runtime environment, trust & handoff limits
 
@@ -39,15 +42,15 @@ The child is one-shot and cannot see the parent conversation:
 - **`cwd` & trust**: Child loads project guidance, `SYSTEM`/`APPEND_SYSTEM.md`, and skills from its effective `cwd`. Same `cwd` inherits parent trust; different `cwd` resolves trust from `<agentDir>/trust.json` (matching ancestor entries), falling back to parent trust only for subdirectories of the parent `cwd` and otherwise defaulting to untrusted.
 - **Handoff limits**: Handoffs over `24,000` UTF-8 bytes or incomplete model responses fail with a child-session reference (`<agentDir>/sessions/subagents/`) rather than silently truncating; error diagnostics do not necessarily match requested output formats.
 
-## Scout
+# Scout
 
-- **Tools & boundaries**: Runs in the parent working directory with `read`, `grep`, `find`, `ls`, `bash`, and `codemode` (with configured MCP servers) under a prompt-enforced read-only contract (no OS sandbox, nested delegation, or parent history). Multiple `scout` calls in one turn run in parallel. Use `subagent` with `readOnly: true` when you need hard tool-level read-only guarantees without shell or MCP. Sessions persist under `<agentDir>/sessions/scout/`.
-- **Settings**: Configure `"scout": { "model": "provider/model-id", "thinkingLevel": "low" }` in global or trusted project settings, merged field-by-field like Oracle. Thinking defaults to `low`. Missing or unresolvable models fail without falling back to the parent. Callers cannot override the model, thinking level, or tools.
+## Tools & boundaries
 
-## Progress widget (shared with Scout and Oracle)
+Scout runs in the parent working directory with `read`, `grep`, `find`, `ls`, `bash`, and `codemode` (with configured MCP servers) under a prompt-enforced read-only contract (no OS sandbox, nested delegation, or parent history). Multiple `scout` calls in one turn run in parallel. Use `subagent` with `readOnly: true` when you need hard tool-level read-only guarantees without shell or MCP. Sessions persist under `<agentDir>/sessions/scout/`.
 
-- **Display**: In fullscreen TUI mode, top-level `subagent`, `scout`, and `oracle` runs from the current turn appear above the editor: status, tool name with metadata (`RO`, `blind`, non-default model, and effective thinking level when applicable), title, latest child activity, and elapsed time. `RO` indicates Scout/Oracle's advisory read-only mode or a subagent's strict read-only mode. Finished and failed rows stay until the turn ends. The widget gets at most 5 rows plus an overflow summary, and never takes rows from the existing dock. It is hidden in regular (non-fullscreen) mode. If Pi's fullscreen layout is unrecognized, it stays hidden and warns once.
-- **Configuration (`settings.json`)**: `"subagent": { "widget": false }` disables it (default `true`). Read from the effective (global + project) settings at session start. Unlike `oracle` and `scout` settings, an invalid value warns and keeps the widget on, because it only affects display.
+## Settings
+
+Configure `"scout": { "model": "provider/model-id", "thinkingLevel": "low" }` in global or trusted project settings, merged field-by-field like Oracle. Thinking defaults to `low`. Missing or unresolvable models fail without falling back to the parent. Callers cannot override the model, thinking level, or tools.
 
 # Oracle
 
@@ -73,4 +76,11 @@ Otherwise, handle routine reviews, searches, and edits in the parent session.
   - *Blind review (default)*: `{"task":"Review docs/design-webhooks.md against src/webhooks/ as a fresh reader. First paraphrase in 3-5 sentences what the doc proposes and how the current system works, then list blocking gaps, unexamined false compromises, and decisions left unmade for implementers."}`
   - *Invariant (context-aware)*: `{"task":"Reviewed diff and restart tests; one ambiguity remains: can a drain between persisting pendingLaunch and receiving provider ID create two sandboxes after recovery? Files: src/sandbox/manager.ts, src/db/sandboxes.ts. Trace that interleaving and output the invariant, failing sequence if any, and smallest fix. Ignore unrelated findings.","includeParentSession":true}`
   - *Tradeoff (context-aware)*: `{"task":"Narrowed executor-state API to two designs: public discriminated union changing wire schema vs compatible wire type parsed into strict internal union at ingress. Files: src/sandbox/manager.ts, src/protocol.ts. Compare only these on illegal-state prevention, compatibility, and migration risk; recommend one and state what evidence would flip it.","includeParentSession":true}`
-- **Configuration (`settings.json`)**: Optional `"oracle": { "model": "provider/model-id", "thinkingLevel": "xhigh" }` in global `<agentDir>/settings.json` or a trusted project's `.pi/settings.json` (merges field-by-field; unset fields inherit from parent). Unknown keys, invalid values, unresolvable models, or broken config files fail explicitly without fallback. Full sessions persist under `<agentDir>/sessions/oracle/`.
+## Configuration
+
+Optionally set `"oracle": { "model": "provider/model-id", "thinkingLevel": "xhigh" }` in global `<agentDir>/settings.json` or a trusted project's `.pi/settings.json` (merges field-by-field; unset fields inherit from parent). Unknown keys, invalid values, unresolvable models, or broken config files fail explicitly without fallback. Full sessions persist under `<agentDir>/sessions/oracle/`.
+
+# Progress widget
+
+- **Display**: In fullscreen TUI mode, top-level `subagent`, `scout`, and `oracle` runs from the current turn appear above the editor: status, tool name with metadata (`RO`, `blind`, non-default model, and effective thinking level when applicable), title, latest child activity, and elapsed time. `RO` indicates Scout/Oracle's advisory read-only mode or a subagent's strict read-only mode. Finished and failed rows stay until the turn ends. The widget gets at most 5 rows plus an overflow summary, and never takes rows from the existing dock. It is hidden in regular (non-fullscreen) mode. If Pi's fullscreen layout is unrecognized, it stays hidden and warns once.
+- **Configuration (`settings.json`)**: `"subagent": { "widget": false }` disables it (default `true`). Read from the effective (global + project) settings at session start. Unlike `oracle` and `scout` settings, an invalid value warns and keeps the widget on, because it only affects display.

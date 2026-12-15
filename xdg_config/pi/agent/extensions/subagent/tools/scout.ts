@@ -48,7 +48,7 @@ function buildScoutSpec(promptText: string, agentDir: string): ChildAgentSpec {
 export const scout = defineTool({
   name: "scout",
   label: "Scout",
-  description: `Gather cited facts from files, read-only shell/git, or MCP with a fast prompt-enforced read-only agent (no OS sandbox or parent history; parallel). Use for unknown targets or context-heavy searches, rather than known reads (read/codemode), edits/diagnosis (subagent), or reviews (oracle). Read the Scout section of ${readmePath} before first use for boundaries, tools, and settings.`,
+  description: `Gather cited facts from files, read-only shell/git, or MCP with a fast prompt-enforced read-only agent (no OS sandbox or parent history; parallel). Use for unknown targets or context-heavy searches, rather than known reads (read/codemode), edits/diagnosis (subagent), or reviews (oracle). Before first use, read the Delegation and Scout sections of ${readmePath}.`,
   promptSnippet: "Explore code, git history, logs, or external docs (via MCP) in parallel without bloating parent context (fast, prompt-enforced read-only).",
   exposure: "model-only",
   executionMode: "parallel",
