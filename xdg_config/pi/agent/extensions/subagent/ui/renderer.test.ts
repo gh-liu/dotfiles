@@ -435,6 +435,31 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
   const subFooter = subResultComp.render(100).join("\n");
   expect(subFooter).not.toContain("Read-only");
   expect(subFooter).not.toContain("off → low");
+
+  // Scout immediately shows Read-only before renderResult and avoids duplicating it in the footer.
+  const scoutCall = createRenderCall("scout");
+  const scoutArgs = { description: "Trace", task: "Locate symbol" };
+  expect(scoutCall(scoutArgs, theme, { expanded: false, state: {} } as any).render(100)[0].trimEnd()).toBe("scout · Read-only");
+  const scoutState: Record<string, unknown> = {};
+  const scoutCallComp = scoutCall(scoutArgs, theme, { expanded: false, state: scoutState } as any);
+  const scoutResultComp = renderResult(
+    {
+      content: [{ type: "text", text: "a.ts:1" }],
+      details: makeDetails({
+        writeBoundary: "strict-readonly",
+        uiBadge: "Read-only",
+        parentModel: "fixture/parent",
+        effectiveModel: "magpie/group/scout",
+        requestedThinking: "low",
+        effectiveThinking: "low",
+      }),
+    },
+    { expanded: false, isPartial: false },
+    theme,
+    { args: scoutArgs, state: scoutState, isError: false } as any,
+  );
+  expect(scoutCallComp.render(120)[0].trimEnd()).toBe("scout · Read-only · magpie/group/scout · low");
+  expect(scoutResultComp.render(120).join("\n")).not.toContain("Read-only");
 });
 
 test("HTML export order (renderCall rendered before renderResult) avoids duplicating Blind while preserving model and thinking in footer", () => {

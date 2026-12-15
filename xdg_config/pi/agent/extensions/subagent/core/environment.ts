@@ -35,18 +35,18 @@ export function comparePaths(base: string, target: string): { same: boolean; wit
   return { same: false, within: !isAbsolute(rel) && !/^\.\.(?:[\\/]|$)/.test(rel) };
 }
 
-export function resolveTargetCwd(parentCwd: string, requested?: string): string {
+export function resolveTargetCwd(parentCwd: string, requested?: string, label = "Subagent"): string {
   if (requested === undefined) return parentCwd;
   const raw = requested.trim();
-  if (!raw) throw new Error("Subagent cwd must not be empty.");
+  if (!raw) throw new Error(`${label} cwd must not be empty.`);
   const target = resolve(parentCwd, raw);
   let stats;
   try {
     stats = statSync(target);
   } catch {
-    throw new Error(`Subagent cwd does not exist: ${target}`);
+    throw new Error(`${label} cwd does not exist: ${target}`);
   }
-  if (!stats.isDirectory()) throw new Error(`Subagent cwd is not a directory: ${target}`);
+  if (!stats.isDirectory()) throw new Error(`${label} cwd is not a directory: ${target}`);
   return target;
 }
 
@@ -103,10 +103,10 @@ export async function prepareChildSession(
   checkCancelled: () => void,
 ): Promise<PreparedChildSession> {
   const description = request.description.trim();
-  if (!description) throw new Error("Subagent description must not be empty.");
-  if (!request.task.trim()) throw new Error("Subagent task must not be empty.");
+  if (!description) throw new Error(`${spec.label} description must not be empty.`);
+  if (!request.task.trim()) throw new Error(`${spec.label} task must not be empty.`);
 
-  const targetCwd = resolveTargetCwd(ctx.cwd, request.cwd);
+  const targetCwd = resolveTargetCwd(ctx.cwd, request.cwd, spec.label);
   const sameCwd = comparePaths(ctx.cwd, targetCwd).same;
 
   const parentModel = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined;

@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
 import { defineTool, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { bounded, MAX_ERROR_BODY_BYTES } from "../core/bounds.ts";
@@ -7,12 +8,13 @@ import { failureResult, runChildSession } from "../core/session-runner.ts";
 import { createRenderCall, renderResult } from "../ui/renderer.ts";
 import { buildSubagentSpec } from "./subagent.ts";
 
+const readmePath = fileURLToPath(new URL("../README.md", import.meta.url));
 const instructions = `You are Scout. Gather verifiable facts from local files, not recommendations or final judgments. Search first, then read relevant sections. Return concise findings with file:line references and note any gaps or conflicting evidence. Leave diagnosis and design decisions to the parent.`;
 
 export const scout = defineTool({
   name: "scout",
   label: "Scout",
-  description: "Gather facts across local files with a lightweight read-only agent. Use for code mapping, tracing references, or extracting evidence from docs and logs. No shell, MCP, edits, or parent history. Handle trivial lookups directly; use subagent for diagnosis and oracle for expert judgment.",
+  description: `Gather facts across local files with a lightweight read-only agent (no shell, MCP, edits, or parent history). Use for code mapping, tracing references, or extracting log/doc evidence, rather than trivial lookups, diagnosis (subagent), or judgment (oracle). Read the Scout section of ${readmePath} before first use for boundaries, sessions, and settings.`,
   promptSnippet: "Gather concise, cited facts across local files with a lightweight read-only agent.",
   exposure: "model-only",
   executionMode: "parallel",

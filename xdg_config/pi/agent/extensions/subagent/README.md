@@ -47,8 +47,8 @@ Configure `"scout": { "model": "provider/model-id", "thinkingLevel": "low" }` in
 
 ## Progress widget (shared with Scout and Oracle)
 
-- **Display**: In fullscreen TUI mode, top-level `subagent`, `scout`, and `oracle` runs from the current turn appear above the editor: status, tool name with metadata (`RO`, `blind`, non-default model, and effective thinking level when applicable), title, latest child activity, and elapsed time. `RO` indicates Oracle's advisory read-only mode or a subagent's strict read-only mode. Finished and failed rows stay until the turn ends. The widget gets at most 5 rows plus an overflow summary, and never takes rows from the existing dock. It is hidden in regular (non-fullscreen) mode. If Pi's fullscreen layout is unrecognized, it stays hidden and warns once.
-- **Configuration (`settings.json`)**: `"subagent": { "widget": false }` disables it (default `true`). Read from the effective (global + project) settings at session start. Unlike `oracle` settings, an invalid value warns and keeps the widget on, because it only affects display.
+- **Display**: In fullscreen TUI mode, top-level `subagent`, `scout`, and `oracle` runs from the current turn appear above the editor: status, tool name with metadata (`RO`, `blind`, non-default model, and effective thinking level when applicable), title, latest child activity, and elapsed time. `RO` indicates Oracle's advisory read-only mode or Scout/subagent's strict read-only mode. Finished and failed rows stay until the turn ends. The widget gets at most 5 rows plus an overflow summary, and never takes rows from the existing dock. It is hidden in regular (non-fullscreen) mode. If Pi's fullscreen layout is unrecognized, it stays hidden and warns once.
+- **Configuration (`settings.json`)**: `"subagent": { "widget": false }` disables it (default `true`). Read from the effective (global + project) settings at session start. Unlike `oracle` and `scout` settings, an invalid value warns and keeps the widget on, because it only affects display.
 
 # Oracle
 

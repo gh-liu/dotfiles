@@ -589,11 +589,53 @@ test("Scout uses its configured model, strict read-only tools and a separate ses
   expect(JSON.stringify(requests[0].messages)).toContain("You are Scout");
 });
 
-test("Scout never falls back to the parent when unconfigured", async () => {
-  const result = await scout.execute("scan", { description: "Trace", task: "Locate fixture" }, undefined, undefined, await context());
-  expect(result.isError).toBe(true);
-  expect(result.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("scout.model") });
+test("Scout never falls back to the parent when unconfigured or unresolvable", async () => {
+  const ctx = await context();
+  const unconfigured = await scout.execute("scan", { description: "Trace", task: "Locate fixture" }, undefined, undefined, ctx);
+  expect(unconfigured.isError).toBe(true);
+  expect(unconfigured.details).toMatchObject({ status: "error", writeBoundary: "strict-readonly", uiBadge: "Read-only" });
+  expect(unconfigured.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("scout.model") });
+
+  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ scout: { model: "fixture/missing" } }));
+  const unresolvable = await scout.execute("scan-missing", { description: "Trace", task: "Locate fixture" }, undefined, undefined, ctx);
+  expect(unresolvable.isError).toBe(true);
+  expect(unresolvable.details).toMatchObject({ status: "error", writeBoundary: "strict-readonly", uiBadge: "Read-only" });
+  expect(unresolvable.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("fixture/missing") });
   expect(requests).toHaveLength(0);
+});
+
+test("Scout merges trusted project settings, handles invalid config, pre-abort, and blank inputs", async () => {
+  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ scout: { model: "fixture/test", thinkingLevel: "minimal" } }));
+  await mkdir(join(root, ".pi"), { recursive: true });
+  await writeFile(join(root, ".pi", "settings.json"), JSON.stringify({ scout: { thinkingLevel: "medium" } }));
+  respond = (_, response) => answer(response, { content: "fixture.txt:1" });
+
+  const untrusted = await scout.execute("scan-untrusted", { description: "Trace", task: "Locate fixture" }, undefined, undefined, await context());
+  expect(untrusted.isError).toBe(false);
+  expect(untrusted.details).toMatchObject({ effectiveModel: "fixture/test", requestedThinking: "minimal" });
+
+  const trustedCtx = { ...(await context()), isProjectTrusted: () => true } as ExtensionToolContext;
+  const trusted = await scout.execute("scan-trusted", { description: "Trace", task: "Locate fixture" }, undefined, undefined, trustedCtx);
+  expect(trusted.isError).toBe(false);
+  expect(trusted.details).toMatchObject({ effectiveModel: "fixture/test", requestedThinking: "medium" });
+
+  const blankDesc = await scout.execute("scan-blank", { description: "   ", task: "Locate fixture" }, undefined, undefined, trustedCtx);
+  expect(blankDesc.isError).toBe(true);
+  expect(blankDesc.content[0]).toEqual({ type: "text", text: "Scout failed: Scout description must not be empty." });
+
+  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ scout: { model: "fixture/test", unknown: true } }));
+  const invalid = await scout.execute("scan-invalid", { description: "Trace", task: "Locate fixture" }, undefined, undefined, trustedCtx);
+  expect(invalid.isError).toBe(true);
+  expect(invalid.details).toMatchObject({ status: "error", writeBoundary: "strict-readonly", uiBadge: "Read-only" });
+  expect(invalid.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("Unknown scout setting key") });
+
+  await writeFile(join(agentDir, "settings.json"), "{ invalid json");
+  const aborted = new AbortController();
+  aborted.abort();
+  const cancelled = await scout.execute("scan-abort", { description: "Trace", task: "Locate fixture" }, aborted.signal, undefined, trustedCtx);
+  expect(cancelled.isError).toBe(true);
+  expect(cancelled.details).toMatchObject({ status: "cancelled", writeBoundary: "strict-readonly", uiBadge: "Read-only" });
+  expect(cancelled.content[0]).toEqual({ type: "text", text: "Scout cancelled." });
 });
 
 test("readOnly mode restricts child tools to read/grep/find/ls/codemode and renders Read-only metadata", async () => {
