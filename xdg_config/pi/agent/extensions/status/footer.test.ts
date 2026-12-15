@@ -107,6 +107,24 @@ describe("footer rendering and responsive layout", () => {
     expect(plain(24)).toContain("ctx 12.5%/100k (auto)");
   });
 
+  test("keeps tool activity ahead of token totals and cache in a split pane", () => {
+    const render = (width: number) => stripTerminalSequences(renderStatusLine({
+      theme: mockTheme,
+      width,
+      activity: "running_tools",
+      spinnerFrame: 0,
+      snapshot: { ...baseSnapshot, input: 32_000_000, output: 1_100_000 },
+      branch: null,
+      cwd: "/project",
+    }));
+
+    expect(render(70)).toContain("in 32M  out 1.1M  cache 60%");
+    expect(render(69)).toContain("RUNNING TOOLS");
+    expect(render(69)).toContain("cache 60%");
+    expect(render(45)).toContain("RUNNING TOOLS");
+    expect(render(45)).toContain("ctx 12.5%/100k (auto)");
+  });
+
   test("colors context usage thresholds and honors NO_COLOR", () => {
     vi.stubEnv("NO_COLOR", undefined);
     const low = renderStatusLine({

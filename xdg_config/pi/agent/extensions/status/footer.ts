@@ -62,7 +62,7 @@ export function buildStatusItems({
       id: "activity",
       zone: "left",
       text: paint(theme, display.color, ` ${activityText} `),
-      dropRank: 30,
+      dropRank: 60,
     },
     {
       id: "directory",
