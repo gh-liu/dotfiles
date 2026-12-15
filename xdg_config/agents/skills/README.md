@@ -40,6 +40,22 @@ metadata:
 - **Cross-skill boundaries**: Keep each skill self-contained and composable without conflicting defaults for the same decision. When a self-maintained skill overlaps with a third-party skill, narrow its scope in `description` via negative triggers rather than editing the third-party skill.
 - **L0 overlap**: Treat [AGENTS.md](../AGENTS.md) as the source of global collaboration and engineering rules. Keep only skill-specific decisions, mechanics, and counterexamples. Mention internal process labels only where a workflow risks exposing them in the answer.
 
+## Semantic lint
+
+Run these two opt-in checks from the repository root. Both use the managed Pi SDK (Node.js 24+), its codemode tool and `magpie-systemone/typesafe/jev-latest`. Set `PI_CODING_AGENT_DIR` to the Pi agent directory (default `~/.pi/agent`) with `install/current-version` and the configured `extensions/magpie.ts`. There is no fallback provider.
+
+```sh
+node script/skill/lint-fit.mjs
+node script/skill/lint-mismatch.mjs
+```
+
+- **Fit:** Each skill must have P(aligned) ≥ 98%, P(overpromise) ≤ 10%, and P(missing) ≤ 10%. All three gates apply to every skill, not their average.
+- **Coverage:** One four-way question distinguishes an unadvertised independent task (`missing`), omitted supporting details (`detail`), explicit coverage (`complete`), and an extra promise (`extra`). Only P(missing) counts as omission, even if another label wins. Overpromise remains a separate check. See the [calibration results and known miss](../../../script/skill/baseline.md#coverage-calibration).
+- **Mismatch:** Pair each body with every other description in both directions. Fail if P(aligned) is highest, including ties with P(partial) or P(unrelated). The table lists failing pairs, body first.
+- Both commands use unrounded probabilities. Add `--json` for all rows. Exit status: `0` pass, `1` findings, `2` incomplete or invalid run. An incomplete run is not a verdict.
+- **Data and cost:** These commands send source skill bodies and descriptions to Jev via Magpie. They omit frontmatter, the leading title and the final references line from the body, but include examples. They do not expand linked files or read installed copies. With N skills, fit makes N requests and mismatch makes N × (N − 1). Only run on trusted, shareable content. Do not enable online lint by default in CI.
+- Run `node --test script/skill/lint.test.mjs` for offline checks. Compare findings with the [initial baseline](../../../script/skill/baseline.md) and inspect the actual guidance before editing. Agreement does not establish routing accuracy.
+
 ## Validation and lifecycle
 
 - **Ablation delta test**: Name a representative failure that a rule prevents. Drop rules already covered elsewhere. For routing edits, compare the same requests before and after the change, including adjacent tasks and requests that need no skill.
