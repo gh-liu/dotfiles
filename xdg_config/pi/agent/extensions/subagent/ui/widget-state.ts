@@ -24,7 +24,7 @@ function readDetails(value: unknown): Details | undefined {
 }
 
 export interface WidgetRun {
-  toolName: "subagent" | "oracle" | "scout";
+  toolName: "subagent" | "worker" | "oracle" | "scout";
   title: string;
   cwd: string;
   readOnly: boolean;
@@ -59,7 +59,8 @@ export class SubagentWidgetStore {
 
   start(event: ToolExecutionStartEvent, cwd: string, now = Date.now()): boolean {
     const { toolCallId, toolName, parentToolCallId } = event;
-    if (parentToolCallId !== undefined || (toolName !== "subagent" && toolName !== "oracle" && toolName !== "scout") || this.batch.has(toolCallId)) return false;
+    const isDelegate = toolName === "subagent" || toolName === "worker";
+    if (parentToolCallId !== undefined || (!isDelegate && toolName !== "oracle" && toolName !== "scout") || this.batch.has(toolCallId)) return false;
     const args = event.args as {
       task?: unknown;
       description?: unknown;
@@ -72,9 +73,9 @@ export class SubagentWidgetStore {
       toolName,
       title: typeof title === "string" ? singleLine(title) : "",
       cwd,
-      readOnly: toolName === "scout" || (toolName === "subagent" && args?.readOnly === true),
+      readOnly: toolName === "scout" || (isDelegate && args?.readOnly === true),
       blind: toolName === "oracle" && (args?.includeParentSession === undefined || args?.includeParentSession === false),
-      modelOverride: toolName === "subagent" && typeof args?.model === "string" ? args.model.trim() : undefined,
+      modelOverride: isDelegate && typeof args?.model === "string" ? args.model.trim() : undefined,
       status: "running",
       startedAt: now,
     });

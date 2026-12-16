@@ -2,7 +2,7 @@ import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import { THINKING_LEVELS, type Thinking } from "../types.ts";
 import { parseModelId } from "./environment.ts";
 
-type Role = "oracle" | "scout";
+type Role = "worker" | "oracle" | "scout";
 
 const THINKING_LEVEL_SET = new Set<Thinking>(THINKING_LEVELS);
 const ALLOWED_KEYS = new Set(["model", "thinkingLevel"]);

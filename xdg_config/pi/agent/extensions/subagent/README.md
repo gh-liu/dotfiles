@@ -19,8 +19,10 @@ Delegate only if the child can complete the task from a self-contained brief and
 
 - **`codemode`**: Batch known operations, such as reading several files or running independent checks.
 - **`scout`**: Collect facts across local files, read-only shell/git, or configured MCP servers (e.g., web search); multiple `scout` calls can run in parallel. Give a self-contained `task` and short `description`. Expect concise citations, not a diagnosis.
-- **`subagent`**: Delegate an outcome, such as diagnosing why two entry points behave differently. Let the child choose the investigative steps; do not repeat the investigation in the parent.
+- **`worker`**: Delegate approved implementation and verification. Worker verifies the outcome and reports changes, checks, and remaining gaps. It stops for unresolved design decisions, approvals, or changes in scope.
 - **`oracle`**: Seek an expert judgment or independent review, such as whether a proposed fix preserves an invariant.
+
+- **`subagent`**: Use only if no specialist fits, for example for isolated diagnosis or experiments.
 
 ## Writing the `task` brief
 
@@ -32,11 +34,21 @@ Each child runs once. Provide a self-contained brief. Oracle can consult the par
 - Specify required verification evidence and output format (validate structured output before consuming; no hidden post-processing runs on handoffs).
 - Verify handoff claims and diffs before relying on them.
 
+# Worker
+
+Use the shared runtime and safety rules under **Subagent**. Include acceptance checks and allowed write paths in the brief.
+
+## Settings
+
+Optionally set `"worker": { "model": "provider/model-id", "thinkingLevel": "high" }` in settings.json. Each field resolves independently: call arguments (`model`, `thinking`) → trusted parent project → global → parent session. A worktree `cwd` changes the execution environment, not the delegating project's role settings. Invalid settings fail before launch.
+
 # Subagent
 
-## Runtime environment, trust & handoff limits
+`subagent` inherits the parent model and thinking level unless overridden by the call. It ignores `worker` settings and implementation instructions.
 
-- **Execution**: Synchronous and one-shot; multiple `subagent` calls in the same assistant turn run in parallel. No follow-up/resume API, cross-turn background work, nested delegation, or runtime/cost cap.
+## Shared runtime for Subagent and Worker
+
+- **Execution**: Synchronous and one-shot; multiple `subagent` or `worker` calls in the same assistant turn run in parallel. No follow-up/resume API, cross-turn background work, nested delegation, or runtime/cost cap.
 - **Tools**: Default writable children (`readOnly: false`) have `read`, `write`, `edit`, `bash`, and `codemode` (no separate `grep`/`find`/`ls`). Parent extensions, MCP tools, permission hooks, runtime-only credentials, and dynamic providers (such as extension-registered classifier/image models) are not inherited.
 - **Model & thinking**: `model` resolves only against static provider/auth config (IDs may contain slashes). Missing both parent and requested `thinking` fails explicitly.
 - **`cwd` & trust**: Child loads project guidance, `SYSTEM`/`APPEND_SYSTEM.md`, and skills from its effective `cwd`. Same `cwd` inherits parent trust; different `cwd` resolves trust from `<agentDir>/trust.json` (matching ancestor entries), falling back to parent trust only for subdirectories of the parent `cwd` and otherwise defaulting to untrusted.
@@ -54,7 +66,7 @@ Configure `"scout": { "model": "provider/model-id", "thinkingLevel": "low" }` in
 
 # Oracle
 
-Read-only expert advisor: `write`, `edit`, `subagent`, `scout`, and `oracle` are removed; `read`, `grep`, `find`, `ls`, `bash`, and `codemode` (with configured MCP servers) remain under a prompt-enforced read-only contract (no OS sandbox).
+Read-only expert advisor: `write`, `edit`, `subagent`, `worker`, `scout`, and `oracle` are removed; `read`, `grep`, `find`, `ls`, `bash`, and `codemode` (with configured MCP servers) remain under a prompt-enforced read-only contract (no OS sandbox).
 
 ## When to consult Oracle
 
@@ -82,5 +94,5 @@ Optionally set `"oracle": { "model": "provider/model-id", "thinkingLevel": "xhig
 
 # Progress widget
 
-- **Display**: In fullscreen TUI mode, top-level `subagent`, `scout`, and `oracle` runs from the current turn appear above the editor: status, tool name with metadata (`RO`, `blind`, non-default model, and effective thinking level when applicable), title, latest child activity, and elapsed time. `RO` indicates Scout/Oracle's advisory read-only mode or a subagent's strict read-only mode. Finished and failed rows stay until the turn ends. The widget gets at most 5 rows plus an overflow summary, and never takes rows from the existing dock. It is hidden in regular (non-fullscreen) mode. If Pi's fullscreen layout is unrecognized, it stays hidden and warns once.
-- **Configuration (`settings.json`)**: `"subagent": { "widget": false }` disables it (default `true`). Read from the effective (global + project) settings at session start. Unlike `oracle` and `scout` settings, an invalid value warns and keeps the widget on, because it only affects display.
+- **Display**: In fullscreen TUI mode, top-level `subagent`, `worker`, `scout`, and `oracle` runs from the current turn appear above the editor: status, tool name with metadata (`RO`, `blind`, non-default model, and effective thinking level when applicable), title, latest child activity, and elapsed time. `RO` indicates Scout/Oracle's advisory read-only mode or strict read-only mode for Subagent and Worker. Finished and failed rows stay until the turn ends. The widget gets at most 5 rows plus an overflow summary, and never takes rows from the existing dock. It is hidden in regular (non-fullscreen) mode. If Pi's fullscreen layout is unrecognized, it stays hidden and warns once.
+- **Configuration (`settings.json`)**: `"subagent": { "widget": false }` disables it (default `true`). Read from the effective (global + project) settings at session start. Unlike role settings, an invalid value warns and keeps the widget on, because it only affects display.

@@ -476,7 +476,7 @@ function resolveInitialBadgeFromArgs(
   if (title === "oracle") {
     return args?.includeParentSession === undefined || args?.includeParentSession === false ? "Blind" : undefined;
   }
-  if (title === "subagent") {
+  if (title === "subagent" || title === "worker") {
     return args?.readOnly === true ? "Read-only" : undefined;
   }
   return undefined;

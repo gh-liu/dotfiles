@@ -18,7 +18,7 @@ import { renderCall, renderResult } from "../ui/renderer.ts";
 export const WRITE_TOOLS = ["read", "write", "edit", "bash", "codemode"];
 export const READ_ONLY_TOOLS = ["read", "grep", "find", "ls", "codemode"];
 export const ADVISORY_READ_ONLY_TOOLS = [...READ_ONLY_TOOLS, "bash"];
-export const EXCLUDED_TOOLS = ["subagent", "oracle", "scout"];
+export const EXCLUDED_TOOLS = ["subagent", "worker", "oracle", "scout"];
 
 const readmePath = fileURLToPath(new URL("../README.md", import.meta.url));
 
@@ -66,47 +66,49 @@ export function runSubagent(
   return runChildSession(buildSubagentSpec(params), params, signal, onUpdate, ctx);
 }
 
+export const delegationParameters = Type.Object({
+  description: Type.String({ minLength: 1, maxLength: 160, description: "Short task title for the UI." }),
+  task: Type.String({
+    minLength: 1,
+    description:
+      "Self-contained brief: goal, references (file paths/lines over pasted blocks), scope/non-goals, write boundaries, user constraints/approvals, acceptance checks and deliverable format.",
+  }),
+  model: Type.Optional(
+    Type.String({
+      minLength: 3,
+      description: "Override with a configured provider/model-id; unknown models fail without fallback.",
+    }),
+  ),
+  thinking: Type.Optional(
+    Type.Unsafe<Thinking>(
+      StringEnum(THINKING_LEVELS, {
+        description:
+          "Override for a clear task-specific benefit; user instructions win. Unsupported levels may be clamped.",
+      }),
+    ),
+  ),
+  readOnly: Type.Optional(
+    Type.Boolean({
+      description: "Restrict child to read, grep, find, ls, and codemode (no write, edit, or bash). Defaults to false.",
+    }),
+  ),
+  cwd: Type.Optional(
+    Type.String({
+      minLength: 1,
+      description:
+        "Working directory for the child (absolute or relative to parent cwd), e.g. a git worktree. Defaults to parent cwd.",
+    }),
+  ),
+});
+
 export const subagent = defineTool({
   name: "subagent",
   label: "Subagent",
-  description: `Delegate a self-contained task to an isolated agent (no parent history, edits persist on cancellation, never bypass user approvals). Use for diagnosis, parallel tasks, implementation, or strict readOnly/worktree checks. Prefer scout for fact-finding. Skip trivial work and expert reviews. Before first use, read the Delegation and Subagent sections of ${readmePath}.`,
-  promptSnippet: "Delegate self-contained work to an isolated agent to keep large investigations out of the parent context or run independent tasks in parallel.",
+  description: `Delegate a self-contained task to an isolated agent (no parent history, edits persist on cancellation, never bypass user approvals). Use only when scout (facts), oracle (judgment), and worker (implementation) do not fit, e.g. isolated diagnosis or experiments. Inherits parent model and thinking unless overridden. Before first use, read the Delegation and Subagent sections of ${readmePath}.`,
+  promptSnippet: "Use an isolated agent for other tasks, such as diagnosis or experiments, when no specialist fits.",
   exposure: "model-only",
   executionMode: "parallel",
-  parameters: Type.Object({
-    description: Type.String({ minLength: 1, maxLength: 160, description: "Short task title for the UI." }),
-    task: Type.String({
-      minLength: 1,
-      description:
-        "Self-contained brief: goal, references (file paths/lines over pasted blocks), scope/non-goals, write boundaries, user constraints/approvals, acceptance checks and deliverable format.",
-    }),
-    model: Type.Optional(
-      Type.String({
-        minLength: 3,
-        description: "Inherits parent model. Override with a configured provider/model-id; unknown models fail without fallback.",
-      }),
-    ),
-    thinking: Type.Optional(
-      Type.Unsafe<Thinking>(
-        StringEnum(THINKING_LEVELS, {
-          description:
-            "Inherits parent thinking. Override for a clear task-specific benefit; user instructions win. Unsupported levels may be clamped.",
-        }),
-      ),
-    ),
-    readOnly: Type.Optional(
-      Type.Boolean({
-        description: "Restrict child to read, grep, find, ls, and codemode (no write, edit, or bash). Defaults to false.",
-      }),
-    ),
-    cwd: Type.Optional(
-      Type.String({
-        minLength: 1,
-        description:
-          "Working directory for the child (absolute or relative to parent cwd), e.g. a git worktree. Defaults to parent cwd.",
-      }),
-    ),
-  }),
+  parameters: delegationParameters,
   execute: (_id, params, signal, onUpdate, ctx) => runSubagent(params, signal, onUpdate, ctx),
   renderCall,
   renderResult,
