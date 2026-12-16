@@ -1,13 +1,13 @@
 ---
 name: code-structuring
-description: Structure non-trivial code changes and refactors. Use when decomposing modules around likely changes, modeling states in types, migrating shared interfaces, or separating behavior-preserving changes from new functionality.
+description: Structure non-trivial code changes and refactors. Use when improving readability at call sites or in complex control flow, decomposing modules around likely changes, modeling states in types, migrating shared interfaces, or separating behavior-preserving changes from new functionality.
 metadata:
   kind: strategy
 ---
 
 # Code structuring
 
-Structure non-trivial code changes around stable module boundaries, behavior-preserving refactor steps, and self-enforcing interfaces. Skip this skill for routine, localized edits where the existing structure already fits.
+Structure non-trivial code changes around stable module boundaries, behavior-preserving refactor steps, and self-enforcing interfaces. For a readability refactor, start where the reader loses the thread. Skip routine edits that already fit the surrounding structure.
 
 ## Decompose around change, not steps
 
@@ -21,7 +21,13 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 - Replace scattered boolean flags and mutually dependent optional fields with explicit tagged states or sum types so illegal state combinations cannot be constructed.
 - Derive or reuse types directly from libraries and source schemas instead of mirroring parallel definitions that drift out of sync.
 - Define harmless edge cases out of existence where domain semantics allow, rather than forcing boilerplate error handling onto callers.
-- Reserve comments for non-obvious rationale, trade-offs, and invariants that types and code cannot express; never restate what the implementation already says.
+
+## Make intent visible at the point of use
+
+- Read the call without opening the implementation. If the reader must look up a flag, unit, or side effect, use a named argument, a value with an explicit unit, or a verb that names the effect.
+- Name a compound condition after the decision it represents. Keep a simple comparison inline when a name would only repeat it. Preserve short-circuit evaluation when extracting predicates.
+- Use guard clauses for cases that end the operation. Keep alternatives together when they represent equally important outcomes. Preserve cleanup and the order of observable effects.
+- If a surprising rule protects an invariant, enforce it where the state changes. Capture the counterexample in a focused test so a plausible but incorrect simplification fails.
 
 ## Separate refactoring from behavior changes
 
@@ -29,6 +35,8 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 - Sequence shared-interface migrations additively (expand, migrate callers and tests, then remove the old form) instead of a flag day.
 
 ## Examples
+
+**Expose effects at the call site.** If `save(invoice, true)` also emails the customer, `save(invoice, emailCustomer: true)` makes that effect visible. `save(invoice, enabled: true)` still requires a lookup.
 
 **Deep module over pass-through wrappers.** Instead of splitting one flow into `OrderValidator`, `OrderNormalizer`, and `OrderPersister` classes that forward payloads step by step, hide those details behind one `OrderStore.save(rawOrder)` boundary with a narrow interface.
 
