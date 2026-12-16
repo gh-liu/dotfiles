@@ -181,15 +181,18 @@ export default function status(pi: ExtensionAPI) {
   });
 
   pi.on("tool_execution_start", (event, ctx) => {
-    if (isActiveTui(ctx)) dispatch({ type: "tool_execution_start", toolCallId: event.toolCallId });
+    if (!isActiveTui(ctx) || event.parentToolCallId !== undefined) return;
+    dispatch({ type: "tool_execution_start", toolCallId: event.toolCallId });
   });
 
   pi.on("tool_execution_update", (event, ctx) => {
-    if (isActiveTui(ctx)) dispatch({ type: "tool_execution_update", toolCallId: event.toolCallId });
+    if (!isActiveTui(ctx) || event.parentToolCallId !== undefined) return;
+    dispatch({ type: "tool_execution_update", toolCallId: event.toolCallId });
   });
 
   pi.on("tool_execution_end", (event, ctx) => {
-    if (isActiveTui(ctx)) dispatch({ type: "tool_execution_end", toolCallId: event.toolCallId });
+    if (!isActiveTui(ctx) || event.parentToolCallId !== undefined) return;
+    dispatch({ type: "tool_execution_end", toolCallId: event.toolCallId });
   });
 
   pi.on("agent_settled", (_event, ctx) => {

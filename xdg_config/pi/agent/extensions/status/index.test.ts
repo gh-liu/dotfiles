@@ -297,6 +297,22 @@ describe.each([undefined, "1"])("status extension integration (NO_COLOR=%s)", (n
     expect(env.editorRaw(12).split("\n").every((line) => visibleWidth(line) <= 12)).toBe(true);
   });
 
+  test("keeps READY when a nested tool finishes after an aborted run settles", async () => {
+    const env = setup({ idle: false });
+    const script = { toolCallId: "script", toolName: "codemode" };
+    const child = { toolCallId: "script/1", parentToolCallId: "script", toolName: "bash" };
+    await env.fire("agent_start");
+    await env.fire("tool_execution_start", script);
+    await env.fire("tool_execution_start", child);
+    expect(env.render()).toContain("RUNNING TOOLS");
+    await env.fire("tool_execution_end", { ...script, isError: true });
+    env.setIdle(true);
+    await env.fire("agent_settled", { aborted: true });
+    expect(env.render()).toContain("READY");
+    await env.fire("tool_execution_end", { ...child, isError: true });
+    expect(env.render()).toContain("READY");
+  });
+
   test("wires activity transitions, session_tree refresh, subscription badge, and shutdown restoration", async () => {
     const env = setup({ provider: "kimi-coding", entries: [assistantEntry(usage(10, 5, 0.001, 90))] });
     expect(env.render(300)).toContain("(sub)");
