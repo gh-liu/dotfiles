@@ -1,6 +1,6 @@
 ---
 name: gemini-decisions
-description: Integrate and troubleshoot the Gemini Decisions API. Use when designing typed questions for Gemini Decision 1, building multimodal requests, interpreting probabilities and confidence, or distinguishing blocked and failed requests from negative answers.
+description: Integrate and troubleshoot the Gemini Decisions API. Use when designing typed questions for Gemini Decision 2, building multimodal requests, interpreting probabilities and confidence, or distinguishing blocked and failed requests from negative answers.
 compatibility: Live requests require network access to the Gemini Decisions API and a GEMINI_API_KEY.
 metadata:
   kind: tactic
@@ -8,24 +8,24 @@ metadata:
 
 # Gemini Decisions
 
-[Gemini Decision 1](https://aistudio.google.com/docs/models/gemini-decision-1) returns probabilities over predefined outcomes, not generated text. Use it for closed-ended judgments, not explanations, arbitrary field extraction, or multi-step reasoning. Ask whether a customer requested a replacement; keep eligibility checks and approval policy in code.
+[Gemini Decision 2](https://aistudio.google.com/docs/models/gemini-decision-2) returns probabilities over predefined outcomes, not generated text. Use it for closed-ended judgments, not explanations, arbitrary field extraction, or multi-step reasoning. Ask whether a customer requested a replacement; keep eligibility checks and approval policy in code.
 
 ## Choose the question type
 
 | Decision | Request `criteria` | [Decisions API response](https://aistudio.google.com/api-reference/decisions) |
 | --- | --- | --- |
-| `noul`: Does a statement hold? | Optional object with `true_description` and `false_description` | `noul` is P(true), not a boolean. `confidence = max(noul, 1 - noul)`, so `0.03` means a confident **no** (`0.97`). |
+| `noul`: Does a statement hold? | Optional object with `true_description` and `false_description` | `noul` is P(true) in [0, 1], not a boolean. `confidence = max(noul, 1 - noul)`, so `0.03` means a confident **no** (`0.97`). |
 | `choice`: Which one applies? | Map 2–255 mutually exclusive option IDs to descriptions | `choice` is the most probable ID; `confidence = probabilities[choice]`. Exact ties go to the first ID in UTF-8 byte order, not request order. |
 | `score`: Where on a scale? | Array of 2–255 non-empty level descriptions, lowest first | `score` is the expected zero-based index, not a label. `probabilities` maps indices to probabilities; `legend` maps them to descriptions. |
 
-- For overlapping labels, ask one positive `noul` per label. Compute P(false) in code as `1 - noul`. The [model guide](https://aistudio.google.com/docs/decisions-api#noul) describes a 0.01–0.99 range; the [API schema](https://aistudio.google.com/api-reference/decisions#Resource:NoulAnswer) permits [0, 1]. Do not require exact certainty.
+- For overlapping labels, ask one positive `noul` per label. Compute P(false) in code as `1 - noul`.
 - A `choice` distributes all probability among the options even when none fits. Include `other` or ask a separate scope question.
 - Use evenly spaced score levels with distinct anchors. For the most likely level, find the maximum in `probabilities` and look up its key in `legend`. With probabilities `{"0":0.55,"1":0,"2":0.45}`, rounding the mean (`0.9`) selects a level with zero probability.
-- For a [`score` answer](https://aistudio.google.com/api-reference/decisions#Resource:ScoreAnswer), read `confidence` alongside `score`. Depending on the model, it measures concentration around the mean or the highest level probability. Do not reconstruct it from the mean.
+- For `score` answers, `confidence` measures how tightly probability clusters around the mean. For the highest level probability, use `max(probabilities.values())`.
 
 ## Build the request
 
-- Send `model: "gemini-decision-1"`, a non-empty shared `input`, and a `questions` map with 1–1,000 entries. The 262,144-token limit covers the input and all questions. Mix independent question types in one request to count shared input once.
+- Send `model: "gemini-decision-2"`, a non-empty shared `input`, and a `questions` map with 1–1,000 entries. The 262,144-token limit covers the input and all questions. Mix independent question types in one request to count shared input once.
 - Use unique question IDs matching `[A-Za-z0-9_-]{1,64}`. [Choice option IDs](https://aistudio.google.com/docs/decisions-api#limits) have different limits: 1–128 characters (up to 512 UTF-8 bytes), no control characters, and only internal ASCII spaces for whitespace.
 - Give each question a `type` and self-contained, text-only `instructions`. The model sees neither the question ID nor other questions. Combine answers in code, or issue a follow-up request if one answer determines the next question.
 - Pass `input` as a string, a content block, or an array of blocks. Serialize application JSON and conversation history as text. Adjacent text blocks concatenate without a separator, so include spaces or newlines explicitly.
@@ -36,15 +36,25 @@ metadata:
 - Use the [SDK guide](https://aistudio.google.com/docs/decisions-api) or [POST JSON](https://aistudio.google.com/api-reference/decisions/create-decision) to `https://generativelanguage.googleapis.com/v1beta/decisions` with `x-goog-api-key` from `GEMINI_API_KEY`.
 - If `GEMINI_API_HTTP_PROXY` is set, configure the client to use it explicitly. Otherwise keep the client’s normal proxy settings.
 - Keep credentials out of command arguments, URLs, and logs. Send real input only when the user has authorized Google to process it.
-- For a live smoke test, use synthetic input and check the typed answer, not just the HTTP status. Here `answers.damaged.noul` should favor true and `answers.replacement.noul` should favor false, even if both confidence values are high.
+- For a live smoke test, check the typed answers, not just HTTP status. Below, expect `damaged.noul > 0.5`, `replacement.noul < 0.5`, and `remedy.choice == "refund"` under `answers`. Verify `damage.score` against the probability-weighted level indices, allowing for floating-point error.
 
 ```json
 {
-  "model": "gemini-decision-1",
+  "model": "gemini-decision-2",
   "input": "The mug arrived cracked. Please refund me instead of sending a replacement.",
   "questions": {
     "damaged": {"type": "noul", "instructions": "Does the customer report damage?"},
-    "replacement": {"type": "noul", "instructions": "Does the customer request a replacement?"}
+    "replacement": {"type": "noul", "instructions": "Does the customer request a replacement?"},
+    "remedy": {
+      "type": "choice",
+      "instructions": "Which remedy does the customer request?",
+      "criteria": {"refund": "Money back", "replacement": "Another mug", "other": "Neither"}
+    },
+    "damage": {
+      "type": "score",
+      "instructions": "How severe is the reported damage?",
+      "criteria": ["No damage", "Cosmetic blemish", "Cracked but in one piece", "Shattered"]
+    }
   }
 }
 ```
@@ -55,4 +65,4 @@ metadata:
 - If Google returns `User location is not supported for the API use`, check [available regions](https://ai.google.dev/gemini-api/docs/available-regions) instead of rewriting the question.
 - Check [`prompt_feedback.block_reason`](https://aistudio.google.com/api-reference/decisions#Resource:CreateDecisionResponse) before reading `answers`. If set, the entire request was blocked and no decisions were evaluated.
 - Match each `answers[id].type` to `questions[id].type` and read the field named by that type. Report missing or mismatched answers as errors, never as false or zero.
-- Calibrate automation thresholds on representative labeled inputs using error costs. Escalate ambiguous or high-stakes outcomes rather than acting solely on the top answer.
+- Calibrate thresholds per question type on representative labeled inputs, weighing false positives against false negatives. Escalate ambiguous or high-stakes outcomes rather than acting solely on the top answer.
