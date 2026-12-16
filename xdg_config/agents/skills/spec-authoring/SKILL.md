@@ -19,9 +19,9 @@ Author or revise a software specification that turns an agreed direction into an
 ## Document negative space and evolution contracts
 
 - Specify full input and output contract rules: required vs. optional fields, defaults, unknown-field behavior, idempotency keys, ordering or pagination rules, and payload or rate limits.
-- Document error and partial-failure contracts by caller action (retryable vs. terminal, invalid request vs. dependency failure, ambiguous timeout), stating what persisted state changes are allowed on failure and how callers or operators recover.
+- Document error and partial-failure contracts by caller action (retryable vs. terminal, invalid request vs. dependency failure, ambiguous timeout), stating what persisted state changes are allowed on failure and how callers or operators recover. State known abstraction leak conditions honestly (such as eventual consistency windows, ordering limits, or lock behavior) instead of hiding them.
 - For stateful resources or protocols, document off-nominal transitions alongside the normal path—illegal transitions, duplicate deliveries, out-of-order events, cancellation, and timeouts—explicitly stating both forbidden corruptions and terminal completion or recovery states.
-- When a specification spans persisted formats, public APIs, or rolling deployments, document compatibility and evolution rules: forward/backward compatibility windows, unknown-version handling, migration and rollback steps, and deprecation conditions.
+- When a specification spans persisted formats, public APIs, or rolling deployments, document compatibility and evolution rules—covering both documented schemas and observable behaviors callers may rely on (Hyrum's Law)—along with unknown-version handling, migration, rollback, and deprecation conditions.
 
 ## Keep the specification lean and linked to executable truth
 

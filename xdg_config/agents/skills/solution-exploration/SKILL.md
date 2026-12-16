@@ -1,6 +1,6 @@
 ---
 name: solution-exploration
-description: Compare viable engineering solutions to a defined problem. Use when identifying hard constraints, generating distinct alternatives to the smallest viable change, or assessing each option’s trade-offs, risks, costs, and assumptions.
+description: Compare viable engineering solutions to a defined problem. Use when identifying or reconciling hard constraints, generating distinct alternatives to the smallest viable change, or assessing each option’s trade-offs, risks, costs, and assumptions.
 metadata:
   kind: strategy
 ---
@@ -16,8 +16,9 @@ Compare viable engineering solutions for a defined problem. Start with a minimal
 
 ## Generate distinct options
 
-- Start with the smallest change that meets every constraint. Make alternatives differ in mechanism, boundary placement, or trade-off rather than wording.
-- For each additional layer, such as a proxy, queue, or cache, name a requirement or risk the baseline cannot address and a check that would demonstrate the benefit.
+- Start with the smallest change that meets every constraint, evolving from a working simple baseline rather than jumping to a complex rewrite (Gall's Law). Make alternatives differ in mechanism, boundary placement, or trade-off rather than wording.
+- For each additional layer, such as a proxy, queue, or cache, name a requirement or risk the baseline cannot address and a check that would demonstrate the benefit. Guard against the second-system effect when redesigning a v2 system—reject speculative features, configs, or generic platforms that lack a current requirement.
+- Weigh power against analyzable properties when designing abstractions: every added capability (such as Turing-complete configs or unrestricted plugins) sacrifices guarantees and future refactorability. Pre-register where each abstraction can leak under scale, congestion, or partial failure.
 - Keep end-to-end guarantees at the endpoints with the information to enforce them. A lower-layer check can improve performance without replacing the final correctness check.
 - Challenge apparent either/or choices. Could moving a boundary, buffering work, precomputing a result, or inverting control remove the conflict? Include the new operational cost. Skip this search if both goals are already met.
 
@@ -25,7 +26,8 @@ Compare viable engineering solutions for a defined problem. Start with a minimal
 
 - Exclude options that violate a hard constraint. If none survive, explain the conflict instead of relaxing a constraint. If only one survives, explain why rather than inventing another.
 - Compare the same scenarios and acceptance criteria across all viable solutions. Respect existing project patterns. Unless requirements say otherwise, prioritize correctness and security, then maintainability, then performance.
-- Identify what each design couples structurally (shared schemas, libraries, deployment units) and at runtime (synchronous calls, coordination, consistency). Compare failure behavior, partial rollout, reversibility, and operational burden.
+- Identify where each design moves complexity rather than eliminating it (such as async watermarks, backpressure, retries, or cross-mechanism recovery). Compare structural coupling (shared schemas, libraries, deployment units), runtime coupling (synchronous calls, coordination, consistency), partial rollout, reversibility, and operational burden.
+- Across network or process boundaries, reject implicit single-machine assumptions (reliable network, zero latency, homogeneous topology). Treat retries, timeouts, and hedging as load amplifiers that require end-to-end deadlines, attempt budgets, and idempotency.
 - For each option, distinguish external contracts that must be verified before adoption from assumptions that can be tested later.
 - Present trade-offs neutrally unless the user requests a recommendation. When recommending an option, explain what evidence would change it.
 - Leave choices that change scope or guarantees, or are expensive to reverse, to the user.
@@ -36,4 +38,4 @@ Compare viable engineering solutions for a defined problem. Start with a minimal
 
 **Conflicting hard constraints.** When a service requires both zero-downtime schema migration and synchronous strict foreign-key validation on a 200M-row table, report the lock-duration conflict instead of silently dropping a constraint, and present phased backfill trade-offs for the user to decide.
 
-References: Neal Ford, Mark Richards, Pramod Sadalage, and Zhamak Dehghani, *Software Architecture: The Hard Parts*; J. H. Saltzer, D. P. Reed, and D. D. Clark, *End-to-End Arguments in System Design* (ACM TOCS 1984).
+References: Neal Ford, Mark Richards, Pramod Sadalage, and Zhamak Dehghani, *Software Architecture: The Hard Parts*; J. H. Saltzer, D. P. Reed, and D. D. Clark, *End-to-End Arguments in System Design* (ACM TOCS 1984); Frederick P. Brooks Jr., *The Mythical Man-Month*; Joel Spolsky, *The Law of Leaky Abstractions*; L. Peter Deutsch, *Fallacies of Distributed Computing*.

@@ -13,6 +13,7 @@ Diagnose an unexplained failure by finding where execution first diverges from t
 
 - Separate the visible symptom from the first infected state and the underlying defect; inspect actual runtime state before theorizing, and compare a passing run against a minimal failing input when feasible.
 - Follow the triggering path from a known-good boundary to the earliest contract violation, bisecting execution, input space, or regression commits when the search space is large.
+- When high-level behavior defies explanation within the current layer, suspect an abstraction leak and inspect one layer down (query plan, network/TLS, filesystem, syscall, or runtime) instead of inventing explanations inside the wrapper.
 
 ## Falsify competing hypotheses
 
@@ -31,4 +32,4 @@ Diagnose an unexplained failure by finding where execution first diverges from t
 
 **Minimal discriminating check.** Two hypotheses explain 502 errors after a deploy: upstream timeout or a missing TLS CA bundle. Inspecting one proxy error log entry distinguishes `upstream timed out` from `x509: certificate signed by unknown authority` before reading application code.
 
-References: Andreas Zeller, *Why Programs Fail* (and *Isolating Cause-Effect Chains from Computer Programs*, FSE 2002); David J. Agans, *Debugging*.
+References: Andreas Zeller, *Why Programs Fail* (and *Isolating Cause-Effect Chains from Computer Programs*, FSE 2002); David J. Agans, *Debugging*; Joel Spolsky, *The Law of Leaky Abstractions*.

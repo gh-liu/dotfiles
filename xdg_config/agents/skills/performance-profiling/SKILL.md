@@ -11,29 +11,31 @@ Locate the dominant bottleneck with representative measurements before changing 
 
 ## Anchor the target and theoretical ceiling
 
-- Define a quantitative objective tied to a specific workload and percentile (such as p95/p99 latency, throughput, or peak memory)—never judge service latency by averages alone, because rare server tails compound across parallel fan-out requests.
-- Check the Amdahl upper bound before optimizing: if a path takes 10% of wall time, eliminating it completely caps end-to-end speedup near 11%.
-- Under concurrency, watch for Universal Scalability Law degradation where lock contention or coherency traffic causes throughput to drop as parallelism rises.
+- Define a quantitative target tied to a specific workload and percentile (such as p95/p99 latency, throughput, or peak memory). Never judge service latency by averages alone, because rare tails compound across parallel fan-out requests.
+- Check the Amdahl upper bound before optimizing. If a path takes 10% of wall time, eliminating it caps end-to-end speedup near 11%.
+- Under concurrency, watch for Universal Scalability Law degradation where lock contention or coherency traffic lowers throughput as parallelism rises.
 
 ## Separate where wall time actually goes
 
-- Distinguish **On-CPU time** (instructions, cache/memory stalls, branch misprediction) from **Off-CPU time** (I/O waits, lock blocking, run-queue saturation, GC pauses, timers); a CPU-only profiler misses Off-CPU bottlenecks and points you at the wrong hot path.
-- Apply the **USE method** (Utilization, Saturation/queuing, Errors) across CPU, memory/GC, disk, network, and software pools or locks before assuming application logic is the bottleneck.
-- When On-CPU time dominates, separate algorithmic or allocation waste from hardware stalls (memory-bound cache misses vs. core/branch execution limits) before attempting low-level tuning.
+- Separate **On-CPU time** (instructions, cache stalls, branch misprediction) from **Off-CPU time** (I/O waits, lock blocking, run-queue saturation, GC pauses, timers). A CPU-only profiler misses Off-CPU bottlenecks and points at the wrong hot path.
+- Apply the **USE method** (Utilization, Saturation, Errors) across CPU, memory/GC, disk, network, and software locks or pools before blaming application logic.
+- When On-CPU time dominates, separate algorithmic or allocation waste from hardware stalls (memory cache misses vs. core execution limits) before low-level tuning.
 
 ## Audit measurement validity before trusting numbers
 
-- Always profile release-like builds with realistic input sizes and data distributions; debug builds and toy inputs distort inlining, allocation, and cache locality.
-- Distinguish **open-loop** workloads (arrivals independent of server speed, like production traffic) from **closed-loop** clients, and guard against **coordinated omission** where a slow or paused server delays the load generator and hides queued tail latency.
+- Profile release-like builds with realistic input sizes and data distributions. Debug builds and toy inputs distort inlining, allocation, and cache locality.
+- Distinguish **open-loop** workloads (arrivals independent of server speed) from **closed-loop** clients. Guard against **coordinated omission**, where a slow or paused server delays the load generator and hides queued tail latency.
 - Separate cold starts from steady state. Prevent dead-code elimination in microbenchmarks and alternate run order to reduce drift.
-- Compare the effect with observed run-to-run variation and the gain needed to change the decision. Check sensitivity to binary layout and environment before attributing small differences to the change.
-- Re-measure the end-to-end path after any microbenchmark win—isolated microbenchmarks hide cache eviction, allocator contention, serialization, and downstream queues.
+- Cross-check steady-state concurrency, throughput, and mean latency with Little's Law (`L = λW`). Large disagreements expose mismatched measurement boundaries, dropped work, or non-steady-state distortion before you optimize.
+- Compare the measured effect against run-to-run variation and the gain needed to change the decision. Check sensitivity to binary layout and environment before attributing small shifts to the change.
+- Re-measure the end-to-end path after any microbenchmark win. Isolated benchmarks hide cache eviction, allocator contention, serialization, and downstream queues.
 
 ## Optimize by leverage and verify trade-offs
 
 - Eliminate unnecessary work and I/O round-trips (algorithmic complexity, N+1 queries, redundant copies or allocations) before adding caches, concurrency, or micro-optimizations.
+- For tail-latency mitigation such as hedged or replicated requests, require idempotency, propagate end-to-end deadlines, and cap retry or hedge rate so extra attempts cannot amplify overload.
 - Confirm functional equivalence and check secondary costs (memory footprint, tail latency, lock contention, maintainability) alongside the primary gain.
-- Report before/after distributions (median, tail percentiles, spread, and sample count) together with workload parameters, build mode, and environment.
+- Report before/after distributions (median, tail percentiles, spread, sample count) together with workload parameters, build mode, and environment.
 
 ## Examples
 
@@ -43,4 +45,4 @@ Locate the dominant bottleneck with representative measurements before changing 
 
 **Amdahl ceiling.** If a serial loop accounts for 6% of request time, even removing it entirely gives at most a 1.064× speedup. Halving its cost saves only 3% of request time. Compare that saving with measured variability and the latency budget.
 
-References: Brendan Gregg, *Systems Performance*; Jeffrey Dean and Luiz André Barroso, *The Tail at Scale* (CACM 2013); Todd Mytkowicz et al., *Producing Wrong Data Without Doing Anything Obviously Wrong!* (ASPLOS 2009); Gil Tene, *How NOT to Measure Latency* (and Marc Brooker, *Open and Closed, Omission and Collapse*).
+References: Brendan Gregg, *Systems Performance*; John D. C. Little, *A Proof for the Queuing Formula: L = λW* (Operations Research 1961); Jeffrey Dean and Luiz André Barroso, *The Tail at Scale* (CACM 2013); Todd Mytkowicz et al., *Producing Wrong Data Without Doing Anything Obviously Wrong!* (ASPLOS 2009); Gil Tene, *How NOT to Measure Latency* (and Marc Brooker, *Open and Closed, Omission and Collapse*).

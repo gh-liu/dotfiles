@@ -26,17 +26,17 @@ If asked only to draft or review a message, propose a split, or audit a commit s
 - Check repository generation rules and effective hooks before committing. For mixed hunks, hook checks, or isolated snapshot verification, follow [splitting hunks](references/splitting-hunks.md).
 - Review `git diff --cached` against its intended outcome. Regenerate required outputs and run checks before committing when unstaged edits cannot affect them; otherwise guard whole-tree hooks or generators and verify the committed snapshot cleanly via [splitting hunks](references/splitting-hunks.md).
 - Never pass `--no-verify` unless explicitly requested. If a hook fails, fix and re-stage in-scope causes or report the blocker. If a hook may modify the index, record `git write-tree` before committing and inspect `git diff <pre-tree> HEAD` afterward.
-- Confirm each commit with `git show --stat -1` and `git status --short`. Check that remaining work is intact. If an intermediate commit fails isolated verification, report the failure and ask before amending; report any skipped or blocked checks and their reasons.
+- Confirm each commit with `git show --stat -1` and `git status --short`, verifying that remaining work is intact. Report any failed, skipped, or blocked check with its reason.
 
 ## Review the completed series
 
 - Read `git log --reverse --stat <base>..HEAD` and `git diff <base> HEAD`. Use the starting tip for new commits or the parent of the earliest rewritten commit for a rewrite. For a root series, inspect `git log --reverse --stat HEAD` and compare `HEAD` against the empty tree (`git diff "$(git hash-object -t tree /dev/null)" HEAD`) for the net diff.
-- Compare each subject and body with its own patch (`git show <sha>`). Look for a later commit supplying a missing caller, test, generated file, or lint fix for an earlier one. A passing final build does not validate the intermediate commits.
-- Compare the net change with the intended scope, then verify the integrated result. Report unverified steps and misplaced changes; finding them does not authorize a rewrite.
+- Compare each subject and body with its own patch (`git show <sha>`). Flag any later commit that supplies a missing caller, test, generated file, or lint fix for an earlier commit.
+- Compare the net change with the intended scope and verify the integrated result. Report unverified steps or misplaced changes.
 
 ## Fold follow-up edits into local commits
 
-Rewrite unpushed local commits only when asked or confirmed. Before running `git-absorb`, `--fixup`, `--amend`, or `rebase --autosquash`, read [references/rewriting-history.md](references/rewriting-history.md) for the required safety checks, folding commands, conflict recovery, and post-rewrite verification.
+Never rewrite, amend, or fold commits unless explicitly asked or confirmed. Before running `git-absorb`, `--fixup`, `--amend`, or `rebase --autosquash`, read [references/rewriting-history.md](references/rewriting-history.md) for the required safety checks, folding commands, conflict recovery, and post-rewrite verification.
 
 ## Write clear commit messages
 

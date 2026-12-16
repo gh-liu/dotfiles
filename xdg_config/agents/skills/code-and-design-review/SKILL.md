@@ -25,13 +25,14 @@ Review a proposed design or implementation against its requirements, contracts, 
 - For an explicit diff, stop if it is empty. For working-tree reviews, check staged, unstaged, and untracked files in scope before reporting no changes.
 - Trace relevant callers, types, schemas, and dependency manifests before judging impact.
 - Check whether each change sits in the layer that owns its invariant or contract; flag logic patched onto a caller, transport, or UI boundary instead of the owning module.
-- Check available build, typecheck, lint, and test results before treating a change as ready. Flag missing, failing, or stale checks.
-- Verify behavior on happy paths, boundary conditions, failure paths, concurrency, and rollback or partial-failure states against the system's invariants and external contracts.
-- Look for hidden coupling across modules, persisted formats, configuration keys, or implicit ordering assumptions that could break callers outside the diff.
-- Flag implicit state machines (scattered booleans or mutually dependent optionals that permit illegal states), hand-mirrored types duplicating a library or schema definition, broad error swallowing that hides invariant violations, and user-facing errors or copy that leak internal implementation details.
+- Check available build, typecheck, lint, and test results before treating a change as ready, flagging missing, failing, or stale checks.
+- Verify failure paths, boundary conditions, concurrency, and rollback states against system invariants. Flag shotgun parsing where validation interleaves with irreversible side effects, or void checks that drop type proof.
+- Check cross-mechanism and product-state interactions across independent components or background jobs (such as replication with GC, or payment with shipping). Two locally valid state machines can still reach an illegal combined state.
+- Look for hidden coupling across modules, persisted formats, configuration keys, and undocumented observable behaviors callers may rely on (Hyrum's Law), such as ordering, error wording, or timing.
+- Flag implicit state machines (scattered booleans or mutually dependent optionals that permit illegal states), catch-all branches that silently swallow illegal transitions, hand-mirrored types duplicating a schema, broad error swallowing, and user-facing errors leaking internal details.
 - For stacked or dependent changes, verify each unit on its minimal dependency set before integrated review.
-- Check whether tests exercise the changed observable contract and would actually fail if the defect or regression returned; flag shallow mocks or happy-path-only coverage.
-- Ignore style preferences already enforced by linters or formatters, but flag misleading names or abstractions that contradict actual invariants or behavior.
+- Check whether tests exercise the changed observable contract and fail when the defect returns; flag shallow mocks or happy-path-only coverage.
+- Ignore style preferences enforced by linters, but flag misleading names or abstractions that contradict actual invariants.
 
 ## Report actionable findings by severity
 
@@ -49,4 +50,4 @@ Review a proposed design or implementation against its requirements, contracts, 
 
 **Layer-anchored diff walkthrough.** For a checkout change touching API, service, and repository files, outline the flow (`HTTP handler -> CheckoutService -> OrderRepo`), attach each file's key diff (`file:line`) and findings under its layer so misplaced validation in the handler stands out immediately, then list actionable findings by severity.
 
-References: Karl E. Wiegers, *Peer Reviews in Software*; Google Engineering Practices, *How to do a code review*; John Ousterhout, *A Philosophy of Software Design*.
+References: Karl E. Wiegers, *Peer Reviews in Software*; Google Engineering Practices, *How to do a code review*; John Ousterhout, *A Philosophy of Software Design*; Titus Winters et al., *Software Engineering at Google* (Hyrum's Law).

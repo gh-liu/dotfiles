@@ -1,6 +1,6 @@
 ---
 name: behavior-testing
-description: Design and run deterministic tests of software behavior. Use when choosing a test layer, verifying fixes through real entry points, checking compatibility and failure paths, or comparing test results to a baseline.
+description: Design and run deterministic tests of software behavior. Use when choosing a test layer, isolating legacy code or CLI checks behind seams, verifying fixes through real entry points, checking compatibility and failure paths, or comparing test results to a baseline.
 metadata:
   kind: practice
 ---
@@ -19,22 +19,23 @@ Behavior tests protect observable contracts while allowing internal refactoring.
 
 ## Test contracts, edge cases, and failure paths
 
-- Assert observable outcomes—return values, state transitions, persisted records, or external effects—across normal, boundary, and error paths, verifying that error handlers and fault orderings leave no unintended side effects.
+- Assert observable outcomes (return values, state transitions, persisted records, external effects) across normal, boundary, and error paths. Verify that error handlers and fault orderings leave no unintended side effects.
 - For a reproducible bug, run the regression test before and after the fix (or against unpatched behavior) to confirm it fails on the defect and passes with the fix.
-- For new critical invariants, check that the test fails for the expected reason against an unpatched baseline or, when production edits are authorized, an isolated copy with the guard disabled or inverted. If neither check is in scope, report the unverified sensitivity.
-- Before editing poorly tested legacy code whose intended behavior is unclear—and when tests are in scope—add a characterization test pinning down current behavior.
-- Verify invariants across states and versions: test writing new formats and reading legacy fixtures for persistence or protocol changes, using table-driven or property-based checks for round-trip, idempotence, or ordering invariants when appropriate.
+- For new critical invariants, verify that the test fails for the expected reason against an unpatched baseline or an isolated copy with the guard inverted. Report unverified sensitivity when neither check is in scope.
+- Before editing poorly tested legacy code, trace its callers and data flow (an effect sketch) to bound the test net. Find or introduce a narrow seam (such as a parameter or interface) and add a characterization test pinning down current behavior before changing it.
+- For persistence or protocol changes, test both writing new formats and reading legacy fixtures. Use table-driven or property-based checks for round-trip, idempotence, and ordering invariants.
 
 ## Keep tests readable and deterministic
 
 - Focus each test on one behavior with descriptive, localized setup (DAMP) instead of opaque shared fixtures or conditionals, so a failure pinpoints the broken contract.
-- Keep tests deterministic and isolated: avoid wall-clock sleeps, unawaited async races, order dependencies, shared mutable state, or live external services and real user accounts unless explicitly testing an integration. Run CLI, plugin, or config checks with an isolated temporary `HOME`/XDG directory and stripped credentials or network access when verifying untrusted code.
+- Keep tests deterministic and isolated: inject clocks or pure state/I/O seams to exercise timeouts and retries without wall-clock sleeps, unawaited async races, shared mutable state, or live external accounts.
+- Run CLI, plugin, or config checks with an isolated temporary `HOME` and XDG directory. Strip credentials and network access when verifying untrusted code.
 
 ## Verify results against the baseline
 
-- Re-run affected tests and static checks after the final edit, keeping full failure output until every failing test is named (never truncate failing logs through `tail`).
-- Confirm any claimed pre-existing failure by re-running it against the clean baseline under the same conditions; when missing credentials, live accounts, or environments block a check, name the exact unverified risk.
-- When a test fails, fix a flawed test when in scope, but leave valid failing tests intact when production code breaks the contract—never weaken or delete assertions to force green.
+- Re-run affected tests and static checks after the final edit. Keep full failure output until every failing test is named (never truncate failing logs through `tail`).
+- Confirm any claimed pre-existing failure by re-running it against the clean baseline under the same conditions. When missing credentials, live accounts, or environments block a check, name the exact unverified risk.
+- When a test fails, fix a flawed test when in scope, but leave valid failing tests intact when production code breaks the contract. Never weaken or delete assertions to force green.
 
 ## Examples
 
@@ -44,4 +45,4 @@ Behavior tests protect observable contracts while allowing internal refactoring.
 
 **Configuration entry-point check.** After editing a routing or lint configuration file, run the tool's real validation or dry-run command against representative inputs instead of relying on syntax highlighting alone.
 
-References: Gerard Meszaros, *xUnit Test Patterns*; Vladimir Khorikov, *Unit Testing Principles, Practices, and Patterns*; Ding Yuan et al., *Simple Testing Can Prevent Most Critical Failures* (OSDI 2014).
+References: Michael C. Feathers, *Working Effectively with Legacy Code*; Gerard Meszaros, *xUnit Test Patterns*; Vladimir Khorikov, *Unit Testing Principles, Practices, and Patterns*; Ding Yuan et al., *Simple Testing Can Prevent Most Critical Failures* (OSDI 2014).

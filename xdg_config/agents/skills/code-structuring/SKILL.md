@@ -13,12 +13,17 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 
 - Inspect surrounding callers, dependency manifests, data ownership, and error conventions before reshaping code so new boundaries fit existing seams and reuse standard-library or existing-dependency capabilities without adding packages.
 - Place each decision and invariant in the layer that owns the underlying state or contract—not at the caller, transport, or UI boundary where a symptom first surfaces.
+- Weigh the propagation cost of codebase-wide invariants before adopting them. A strong invariant should simplify the common workload rather than forcing every caller to pay for a rare edge case.
 - Decompose modules around design decisions likely to change (data representations, wire or storage formats, external policies) rather than sequential execution steps, favoring deep modules with narrow interfaces over shallow pass-through wrappers.
+- For stateful protocols or time-driven workflows, keep the core state machine pure with injected inputs and timestamps (Sans-I/O), and push sockets, timers, and concurrency into a thin outer adapter.
 - Extract a helper or module only when it reduces caller cognitive load, shares non-trivial logic, or owns a distinct invariant; inline single-use forwarding wrappers and split large files only when they mix unrelated change axes, not to hit a line limit.
 
 ## Make states and interfaces self-enforcing
 
+- Parse untrusted input into constrained domain types instead of running void or boolean `validate()` checks that discard proof. Perform cheap auth or size guards before expensive parsing when DoS matters.
 - Replace scattered boolean flags and mutually dependent optional fields with explicit tagged states or sum types so illegal state combinations cannot be constructed.
+- For finite control lifecycles, centralize `State × Event -> State` transitions in one table or match expression and handle undefined transitions explicitly instead of swallowing them in a catch-all branch.
+- For non-trivial loops, cursors, or index intervals, state the boundary invariant explicitly and make each branch preserve it rather than patching off-by-one errors with trial-and-error `+1`/`-1` tweaks.
 - Derive or reuse types directly from libraries and source schemas instead of mirroring parallel definitions that drift out of sync.
 - Define harmless edge cases out of existence where domain semantics allow, rather than forcing boilerplate error handling onto callers.
 
@@ -48,4 +53,4 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 
 **Separate tidying from feature work.** When adding retry budgets requires extracting a transport helper from a long client method, extract the helper without altering behavior first, verify existing checks pass, then add the retry policy in the next step.
 
-References: John Ousterhout, *A Philosophy of Software Design*; Kent Beck, *Tidy First?*; David L. Parnas, *On the Criteria To Be Used in Decomposing Systems into Modules* (CACM 1972); Yaron Minsky, *Effective ML*.
+References: John Ousterhout, *A Philosophy of Software Design*; Kent Beck, *Tidy First?*; David L. Parnas, *On the Criteria To Be Used in Decomposing Systems into Modules* (CACM 1972); Yaron Minsky, *Effective ML*; Alexis King, *Parse, Don't Validate*; Alex Kladov (matklad), *What Is an Invariant?*; Cory Benfield, *Sans-I/O*.
