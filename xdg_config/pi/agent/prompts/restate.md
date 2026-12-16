@@ -7,7 +7,7 @@ Restate your understanding of: ${@:-the current discussion in this session}
 
 Strategy:
 - Apply the latest instructions and corrections relevant to the topic. Focus on the current understanding, not a chronological recap.
-- If the topic is unclear, say what is missing rather than guessing.
+- If the topic is unclear, restate what is already known and flag what is missing rather than guessing.
 
 Output:
 - Explain your understanding in your own words. Distinguish confirmed facts, requirements, and decisions from assumptions and unaccepted proposals.

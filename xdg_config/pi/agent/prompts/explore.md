@@ -1,5 +1,5 @@
 ---
-description: Explore candidate solutions and compare trade-offs without modifying code
+description: Explore distinct candidate solutions and compare trade-offs without recommending or modifying code
 argument-hint: "[problem or requirement]"
 ---
 

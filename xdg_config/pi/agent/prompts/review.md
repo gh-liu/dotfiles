@@ -6,10 +6,10 @@ argument-hint: "[idea, proposal, conclusion, or work product]"
 Review: ${@:-the latest relevant idea, proposal, conclusion, decision, or work product in this session, falling back to working-tree changes only if there is no session target}
 
 Strategy:
-- If the target is ambiguous, ask which one to review and stop. Assess the target as presented, even without a file or diff.
-- Judge it against the latest applicable goals, constraints, and contracts. Challenge assumptions, look for counterexamples, and consider simpler alternatives.
+- If the target is missing or ambiguous, ask which one to review and stop. Assess the target as presented, even without a file or diff.
+- Judge it against the latest effective goals, constraints, and contracts in the current session. Challenge assumptions, look for counterexamples, and consider simpler alternatives.
 - Match the evidence to the claim.
-- When reviewing a commit, an explicit diff, or working-tree changes, report and stop if there are no changes in scope.
+- When reviewing a commit, an explicit diff, or working-tree changes (including untracked files), report and stop if there are no changes in scope.
 
 Output:
 - Lead with what you reviewed, whether it is sound, and why. State what missing or stale evidence prevents you from concluding.

@@ -1,6 +1,6 @@
 ---
 description: Compare options using measurements, model judgments, and weighted scores
-argument-hint: "[options]"
+argument-hint: "[candidate options]"
 ---
 
 Score and compare: ${@:-the candidate options under discussion for the latest requirement or problem in the current session}
@@ -18,4 +18,4 @@ Output:
 - If an unresolved trade-off changes the leader, show which option wins under each weighting instead of recommending one. Otherwise, recommend the unique leader or report tied leaders together. State what would change the ranking.
 - If required evidence or a required decision model is unavailable, or a scoring call fails, leave missing scores blank and skip totals and recommendation.
 
-Boundary: Recommend only; do not modify files or implement an option.
+Boundary: Recommend only and leave the final choice to the user; do not modify files or implement an option.
