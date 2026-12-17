@@ -7,6 +7,13 @@
         "Authorization": "Bearer ${EXA_API_KEY}"
       },
       "description": "Search current external information and fetch webpages, with advanced domain, date and content filters; prefer primary sources."
+    },
+    "context": {
+      "url": "https://mcp.context.dev/mcp",
+      "headers": {
+        "Authorization": "Bearer ${CONTEXT_API_KEY}"
+      },
+      "description": "Search the web and news, get sourced answers, scrape pages, map and crawl sites, parse documents, and look up brand data."
     }
   }
 }
