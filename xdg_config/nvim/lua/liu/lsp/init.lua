@@ -303,7 +303,7 @@ lsp.enable({
 	"vimdoc_ls",
 	"jsonls",
 	"yamlls",
-	"taplo",
+	"tombi",
 	"buf_ls",
 	"vimls",
 	"bashls",
