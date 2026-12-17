@@ -12,7 +12,7 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 ## Decompose around change, not steps
 
 - Inspect surrounding callers, dependency manifests, data ownership, and error conventions before reshaping code so new boundaries fit existing seams and reuse standard-library or existing-dependency capabilities without adding packages.
-- Place each decision and invariant in the layer that owns the underlying state or contract—not at the caller, transport, or UI boundary where a symptom first surfaces.
+- Trace the call chain, data flow, and parallel repository implementations to place each decision and invariant in the layer that owns its state or contract—not at the caller, transport, or UI boundary where a symptom first surfaces. If ownership conflicts across layers, align on placement before editing.
 - Weigh the propagation cost of codebase-wide invariants before adopting them. A strong invariant should simplify the common workload rather than forcing every caller to pay for a rare edge case.
 - Decompose modules around design decisions likely to change (data representations, wire or storage formats, external policies) rather than sequential execution steps, favoring deep modules with narrow interfaces over shallow pass-through wrappers.
 - For stateful protocols or time-driven workflows, keep the core state machine pure with injected inputs and timestamps (Sans-I/O), and push sockets, timers, and concurrency into a thin outer adapter.
@@ -37,6 +37,7 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 ## Separate refactoring from behavior changes
 
 - Complete preparatory structural tidying as strictly behavior-preserving steps before changing behavior so regressions stay easy to isolate.
+- Verify the original intent (git history, callers, or tests) before deleting logic that looks redundant or unused.
 - Sequence shared-interface migrations additively (expand, migrate callers and tests, then remove the old form) instead of a flag day.
 
 ## Examples

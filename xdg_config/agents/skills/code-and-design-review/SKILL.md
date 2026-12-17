@@ -12,6 +12,7 @@ Review a proposed design or implementation against its requirements, contracts, 
 ## Establish the review scope
 
 - Review the requested artifact as it stands, even without a diff. Identify the requirements, contracts, and active design decisions that constrain it.
+- State the review's isolation boundary (fresh independent audit vs. same-context self-review) and never present self-review as independent verification.
 - For each proposed change, ask what would break if it were omitted or replaced with a simpler alternative from the codebase, standard library, or existing dependencies.
 
 ## Review proposals, specs, and implementation plans
