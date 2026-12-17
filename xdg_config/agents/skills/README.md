@@ -70,4 +70,7 @@ node script/skill/lint-mismatch.mjs
 
 - **Ablation delta test**: Name a representative failure that a rule prevents. Drop rules already covered elsewhere. For routing edits, compare the same requests before and after the change, including adjacent tasks and requests that need no skill.
 - **Counterexample-driven authoring**: When creating or revising a skill, anchor rules to concrete failure modes (e.g., an underspecified design missing SLOs, a solution-leaking problem statement, or an On-CPU profile missing an Off-CPU lock wait) and distill the highest-leverage contrasts (`Instead of X, write Y`) into `## Examples`.
+- **Conditional guidance**: Distinguish hard constraints from defaults. State when a recommendation applies, what trade-off justifies it, and when a different choice would be preferable.
+- **Example correctness**: Review examples as rigorously as the rules they illustrate. Make material assumptions explicit and check that examples preserve the relevant contracts and invariants.
+- **Evidence boundaries**: Match the strength of each conclusion to the evidence supporting it. Identify what a check establishes, what it cannot establish, and which assumptions limit the result.
 - **Trigger-driven evolution**: Add a skill only for a recurring real gap rather than to fill a taxonomy table; revise an existing skill when real sessions expose a concrete blind spot, and merge or retire skills whose delta has been absorbed or that stop firing.
