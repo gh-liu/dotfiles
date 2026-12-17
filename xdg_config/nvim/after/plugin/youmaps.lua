@@ -1,4 +1,4 @@
--- Unimpaired-style UI/option toggles: yuq (quickfix), yoz (foldmethod), and yo{s,w,d,h,l,p,i,f}.
+-- Unimpaired-style UI/option toggles: yuq (quickfix), yoe (loclist), yoz (foldmethod), and yo{s,w,d,h,l,p,i,f}.
 if vim.g.loaded_youmaps ~= nil then
 	return
 end
@@ -13,6 +13,14 @@ vim.keymap.set("n", "yuq", function()
 	end
 	vim.cmd.copen()
 end, { desc = "Toggle quickfix window" })
+
+vim.keymap.set("n", "yoe", function()
+	if vim.fn.getloclist(0, { winid = 0 }).winid ~= 0 then
+		vim.cmd.lclose()
+	else
+		vim.cmd.lopen()
+	end
+end, { desc = "Toggle location list window" })
 
 local foldmethods = { "manual", "indent", "expr", "marker", "syntax", "diff" }
 vim.keymap.set("n", "yoz", function()
