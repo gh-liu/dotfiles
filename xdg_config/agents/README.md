@@ -127,7 +127,7 @@ Skills 通过 [`skillsu`](../bin/skillsu) 安装，用法为 `skillsu [agent]`�
 - **编码**：`code-structuring`（模块分解、结构重构与接口边界设计）
 - **审查与验证**：`code-and-design-review`（审阅代码、配置、设计与计划的正确性、必要性与测试缺口）、`behavior-testing`（通过测试和真实入口验证软件行为）、`verifier-building`（构建并校准用于评估候选结果的判定器）、`ablation-study`（单因素对照实验）
 - **工具使用**：`git-commit`（原子提交与本地历史整理）、`gemini-decisions`（Gemini Decision 1 请求设计与概率解读）；第三方工具见上方 `skillsu` 清单
-- **人类交互与记忆沉淀**：`technical-writing`（面向决策、操作、交接与组件契约的技术写作）、`visual-explanation`（基于证据的最小图表、表格与 diff 展示）
+- **人类交互与记忆沉淀**：`agents-md-authoring`（编写与评审项目级 `AGENTS.md`，确定规则归属、清理冲突并验证行为影响）、`technical-writing`（面向决策、操作、交接与组件契约的技术写作）、`visual-explanation`（基于证据的最小图表、表格与 diff 展示）
 
 上述 4+2 分类作为仓库全局盘点地图，单一真源维护在本节，不在各 `SKILL.md` frontmatter 中重复加分类标签。各 Skill 仅在 frontmatter 中以 `metadata.kind` 标注编写边界（`strategy` 纯道 / `tactic` 纯术 / `practice` 闭环共生），编写与治理细则见 [skills/README.md](skills/README.md)。
 
