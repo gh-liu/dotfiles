@@ -273,10 +273,12 @@ class PromptContractTests(unittest.TestCase):
                             "disable-model-invocation": "true",
                         },
                     )
-                    self.assertIn(f"<!-- synced-from: pi/agent/prompts/{name}.md -->", rendered_body)
+                    target, task_rules = body.split("\n", 1)
+                    action, default = target.split(": ${@:-", 1)
+                    expected_target = f"{action}: the user's target if provided, otherwise {default.removesuffix('}')}"
+                    marker = f"<!-- synced-from: pi/agent/prompts/{name}.md -->"
+                    self.assertEqual(rendered_body, f"{marker}\n\n{expected_target}\n{task_rules}")
                     self.assertNotIn("${@:-", rendered_body)
-                    # Conversion expands the target in the opening line. All task rules must survive verbatim.
-                    self.assertTrue(rendered_body.endswith("\n" + body.split("\n", 1)[1]))
 
     def test_agyprompts_missing_src_fails_without_creating_dst(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
