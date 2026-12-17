@@ -22,14 +22,15 @@ A verifier is a reusable judge for candidate outputs, such as generated code or 
 ## Implement the scoring and verdict logic
 
 - Measure the actual outcome rather than a surrogate, such as executing a query instead of inspecting its plan. Fix inputs, environment, and seeds so that every candidate runs under the same conditions.
-- For a hard constraint, return the violated condition and a reproducible counterexample. For an optimization objective, return a measurement with the workload and conditions that produced it, and repeat noisy measurements to report their spread.
+- Give the search a reproducible counterexample for a hard constraint violated on development inputs. For optimization, return the measurement conditions and repeat noisy measurements to report their spread.
 - Check hard constraints before scoring. A favorable score cannot offset a violation.
 - Return pass, fail, or inconclusive. A reliably measured breach of a candidate's deadline is a failure. A verifier timeout, broken measurement, or missing evidence that prevents a verdict is inconclusive.
 
 ## Prevent overfitting to the grader
 
 - When repeated tuning can improve the proxy without improving the claim, accept on inputs or checks that the search never used. Re-measure the selected candidate there, because the best of many noisy scores overstates its true result.
-- Keep held-out inputs hidden from candidates and keep the verifier outside what candidates can edit. Count behavior that special-cases verifier inputs, such as hardcoded expected outputs, as a failure.
+- Keep held-out cases and detailed failures out of search feedback. If any result guides further tuning, use fresh independent evidence for the next acceptance decision. Retain disclosed cases as regression tests.
+- Keep the verifier outside what candidates can edit. Fail candidates that special-case verifier inputs, such as by hardcoding expected outputs.
 
 ## Calibrate the verifier against known outcomes
 
@@ -40,7 +41,7 @@ A verifier is a reusable judge for candidate outputs, such as generated code or 
 
 ## Examples
 
-**Query optimization.** Duplicate rows carry business meaning. Compare result multisets against the trusted query on input with duplicates, and compare row order too when the query specifies it. Use the original query as the known-good calibration case and a faster `DISTINCT` variant as the near-miss. Return the input and row counts when a candidate drops rows. Compare latency only for candidates that preserve results, and re-measure the selected candidate on a representative workload if the search used a small proxy workload.
+**Query optimization.** Duplicate rows carry business meaning. On development data, compare result multisets against the trusted query, and check order when specified. Calibrate with the original query and a faster `DISTINCT` variant. Show the search which duplicate disappeared. Compare latency only for correct candidates, then verify the winner on a separate representative workload.
 
 **Model-graded summaries.** No reference summary exists, so narrow the claim to "every statement is supported by the source" and judge it with a model grader as a partial verifier. Calibrate the grader on reviewer-labeled summaries, including a fluent summary with one fabricated figure as the near-miss. Report refusals or malformed grader output as inconclusive, and state that a pass says nothing about coverage.
 

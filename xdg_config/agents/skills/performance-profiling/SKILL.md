@@ -11,14 +11,14 @@ Locate the dominant bottleneck with representative measurements before changing 
 
 ## Anchor the target and theoretical ceiling
 
-- Define a quantitative target tied to a specific workload and percentile (such as p95/p99 latency, throughput, or peak memory). Never judge service latency by averages alone, because rare tails compound across parallel fan-out requests.
-- Check the Amdahl upper bound before optimizing. If a path takes 10% of wall time, eliminating it caps end-to-end speedup near 11%.
+- Identify the workload and the metric that matters, such as p99 latency, throughput, or peak memory. If no target is agreed, measure the baseline and report the change without inventing a pass threshold.
+- For serial work with unchanged remaining costs, use Amdahl's law to bound the speedup of that same workload. For tail latency, trace slow requests and their queueing delays. Aggregate time shares cannot bound percentile gains.
 - Under concurrency, watch for Universal Scalability Law degradation where lock contention or coherency traffic lowers throughput as parallelism rises.
 
 ## Separate where wall time actually goes
 
 - Separate **On-CPU time** (instructions, cache stalls, branch misprediction) from **Off-CPU time** (I/O waits, lock blocking, run-queue saturation, GC pauses, timers). A CPU-only profiler misses Off-CPU bottlenecks and points at the wrong hot path.
-- Apply the **USE method** (Utilization, Saturation, Errors) across CPU, memory/GC, disk, network, and software locks or pools before blaming application logic.
+- Check utilization, saturation, and errors (the USE method) for resources on the measured path, such as CPU, memory, disk, network, or connection pools.
 - When On-CPU time dominates, separate algorithmic or allocation waste from hardware stalls (memory cache misses vs. core execution limits) before low-level tuning.
 
 ## Audit measurement validity before trusting numbers
@@ -43,6 +43,6 @@ Locate the dominant bottleneck with representative measurements before changing 
 
 **Coordinated omission.** During a 400ms pause, blocked closed-loop workers submit no new requests. To measure the delays that arrivals during the pause would experience, schedule requests independently and measure latency from each intended send time.
 
-**Amdahl ceiling.** If a serial loop accounts for 6% of request time, even removing it entirely gives at most a 1.064× speedup. Halving its cost saves only 3% of request time. Compare that saving with measured variability and the latency budget.
+**Check the denominator.** Of 100 requests, 98 take 90 ms and two take 590 ms. Removing 500 ms of serial work from each slow request cuts total time by 10%. Mean latency falls from 100 to 90 ms (1.11× speedup), while nearest-rank p99 falls from 590 to 90 ms (6.56×).
 
 References: Brendan Gregg, *Systems Performance*; John D. C. Little, *A Proof for the Queuing Formula: L = λW* (Operations Research 1961); Jeffrey Dean and Luiz André Barroso, *The Tail at Scale* (CACM 2013); Todd Mytkowicz et al., *Producing Wrong Data Without Doing Anything Obviously Wrong!* (ASPLOS 2009); Gil Tene, *How NOT to Measure Latency* (and Marc Brooker, *Open and Closed, Omission and Collapse*).

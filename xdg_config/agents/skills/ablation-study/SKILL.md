@@ -12,14 +12,14 @@ Isolate one factor's causal effect by comparing the full baseline against a matc
 ## Design the comparison
 
 - Predict which outcome should change, on which inputs, and what result would weaken the explanation.
-- Fix the primary metric, the minimum decision-changing difference, and which checks are pre-specified vs. exploratory before running.
+- Choose the primary metric and label exploratory checks before running. Use an agreed minimum decision-changing difference when available. If none is established, report the effect without inventing a threshold.
 - Hold implementation, inputs, initial state, and evaluation identical. Never bundle unrelated preprocessing, heuristics, or tuning tweaks with the factor under test.
 - Define failure accounting up front. Score failed runs on the primary metric and report failure rates alongside latency or cost instead of dropping them, with explicit rerun rules for infrastructure faults.
 - Match the intervention to the question:
   - **Required component:** Substitute a simpler mechanism behind the same interface when removal breaks the system.
   - **Trained model:** Disable the factor at evaluation to test reliance, or retrain without it under the same training and tuning budget to test learning.
-  - **Compensating factors:** Run all four combinations—full, each factor removed alone, and both removed—to expose interaction effects.
-  - **Change-set pruning:** Against the pre-change baseline, ablate logical edits (not files mechanically) in an isolated copy or worktree to keep the minimal set meeting acceptance criteria. Test synergistic edits together so interaction effects are not removed.
+  - **Interactions:** Measure both factors together, each alone, and neither. On the chosen metric scale, compare the effect of one factor with and without the other.
+  - **Change-set pruning:** Check the original failure on the pre-change baseline. In an isolated copy, remove logical edits from the passing patch. Test coupled edits together and recheck the final combination. Report the scope of the search before claiming minimality.
 
 ## Run matched pairs
 
@@ -32,7 +32,7 @@ Verify that the baseline exercises the factor and the variant bypasses or replac
 ## Interpret and report
 
 - Report both configurations' values, the difference's size and direction, reproduction conditions, and covered inputs. For design-only or blocked runs, report the plan and decision criteria without measured results.
-- For noisy metrics, quantify uncertainty across independent pairs (such as a confidence interval for the mean difference). Test direction against zero separately from practical significance against the decision threshold.
+- For noisy metrics, quantify uncertainty across independent pairs (such as a confidence interval for the mean difference). Assess direction against zero and practical significance against any agreed decision threshold separately.
 - For deterministic metrics, report exact paired differences and confirm that unaffected controls stay unchanged.
 - Do not treat non-significant results as proof of no effect without checking statistical power.
 - Pre-specify affected input slices before inspecting outcomes and label post-hoc slices exploratory.
@@ -44,6 +44,6 @@ Verify that the baseline exercises the factor and the variant bypasses or replac
 
 **Does the reranker improve retrieval quality?** Evaluate the fixed pipeline and a variant without the reranker on the same query set. Confirm latency and error rates stay acceptable, compute a confidence interval across paired per-query NDCG differences (or per-seed means if stochastic), and compare it against zero separately from the minimum deployment threshold.
 
-**Is every edit in a multi-change patch necessary?** Against the pre-change baseline, ablate each logical hunk against the acceptance checks. Drop a speculative helper cache whose removal leaves correctness and latency unchanged, but keep a schema tweak and parser guard together when removing either alone reintroduces the failure (interaction effect).
+**Can two edits be removed together?** A writer and reader both switch formats. Reverting either alone breaks the round trip. Revert both while keeping the rest of the fix. If the regression and compatibility tests pass, neither format edit is needed for those cases. Single deletions cannot establish a globally smallest patch.
 
 References: Ron Kohavi, Diane Tang, and Ya Xu, *Trustworthy Online Controlled Experiments*; Paul R. Cohen, *Empirical Methods for Artificial Intelligence*; Zachary C. Lipton and Jacob Steinhardt, *Troubling Trends in Machine Learning Scholarship* (ACM Queue 2019); Xavier Bouthillier et al., *Accounting for Variance in Machine Learning Benchmarks* (MLSys 2021).
