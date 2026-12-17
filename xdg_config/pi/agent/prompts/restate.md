@@ -11,7 +11,7 @@ Strategy:
 
 Output:
 - Explain your understanding in your own words. Distinguish confirmed facts, requirements, and decisions from assumptions and unaccepted proposals.
-- For a task, include the intended outcome, scope, constraints, and acceptance criteria. Mention progress only when it changes what remains to be done.
+- For a task, include the intended outcome, scope, constraints, and agreed acceptance criteria. Label inferred criteria as assumptions. Mention progress only when it changes what remains to be done.
 - Flag ambiguities or open questions that could materially change your understanding.
 
 Boundary: Read-only. Use only the conversation and cited references. Clarify what you understand without judging the merits, investigating further, planning, or implementing changes.

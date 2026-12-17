@@ -8,13 +8,13 @@ Plan: ${@:-the latest agreed solution in the current session}
 Strategy:
 - Ground the plan in the latest effective requirement, hard constraints, and non-goals in the current session. If no solution has been agreed on yet, stop instead of choosing one.
 - Inspect the relevant code, types, contracts, and existing tests. Define observable, implementation-independent acceptance criteria.
-- Derive concrete test cases from the criteria before designing the implementation. Use them to constrain the design and explain why it satisfies the criteria and preserves the required invariants.
-- Leave no architectural, interface, or edge-case design decisions to the implementer; if existing code conflicts with the agreed solution or a key decision or threshold is still open, stop detailing the blocked part instead of guessing.
+- Derive test cases from the criteria. Use them to check the design against the required invariants.
+- Focus on decisions that affect correctness, scope, contracts, or costly trade-offs. Leave reversible implementation details open. If a conflict or missing decision blocks part of the plan, identify the dependency and continue with independent steps.
 
 Output:
 - Lead with scope, non-goals, acceptance criteria, and any blocking conflicts, open questions, or unverified external contracts.
-- Before the implementation steps, present the test cases mapped to acceptance criteria and identify existing coverage and gaps.
-- For unblocked parts, specify the target file boundary (create, modify, or delete), key type or interface signatures, minimal ordered steps, how to verify each step against the criteria, settled trade-offs with rejected alternatives, and any docs, ADRs, or contracts to update.
-- Include a minimal diagram when the change crosses component boundaries or alters flow or state (omit for localized changes).
+- Map acceptance criteria to existing checks and missing test cases, then give the smallest ordered steps, affected files, and how to verify each step.
+- Scale detail to the change. For a local fix, the affected behavior, edit location, and regression check may suffice. Include interface signatures, settled trade-offs, or documentation updates when they constrain implementation.
+- Include a minimal diagram when it clarifies a change across components, flows, or states.
 
 Boundary: Read-only for this step; do not modify files or implement the plan.

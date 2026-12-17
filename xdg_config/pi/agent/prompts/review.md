@@ -12,8 +12,8 @@ Strategy:
 - When reviewing a commit, an explicit diff, or working-tree changes (including untracked files), report and stop if there are no changes in scope.
 
 Output:
-- Lead with what you reviewed, whether it is sound, and why. State what missing or stale evidence prevents you from concluding.
-- Order findings by impact. Cite the relevant claim, passage, or file location, explain the consequence, and suggest the smallest correction.
-- If no material issues emerge, say so.
+- Lead with the target, comparison baseline when applicable, and verdict. State what missing or stale evidence limits the conclusion.
+- Order findings by impact. For multiple findings, assign stable IDs (F1, F2, …) and retain them when revisiting the same issues. Cite the claim or location, explain the consequence, and suggest the smallest correction.
+- Separate confirmed defects from unverified risks and preferences. Say explicitly when no material issues emerge.
 
 Boundary: Read-only. Evaluate and suggest corrections; do not make the decision for the user, edit files, or run auto-fixers.
