@@ -1,5 +1,5 @@
 /**
- * Pi extension that surfaces each tool call's recorded `durationMs` to the model in LLM context.
+ * Show the model tool durations and elapsed time since user input and visible replies.
  *
  * Runs on the `context` event (which receives a cloned transcript right before provider serialization)
  * so TUI rendering, session persistence, and prompt-cache prefix stability stay unaffected.

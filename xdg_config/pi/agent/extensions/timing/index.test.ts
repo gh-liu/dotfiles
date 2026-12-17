@@ -75,7 +75,7 @@ describe("annotateToolDurations", () => {
 
   test("appends a duration text block without mutating original messages", () => {
     const originalContent: TextContent[] = [{ type: "text", text: "PASS" }];
-    const toolMessage = makeToolResult({ content: originalContent, durationMs: 42_300 });
+    const toolMessage = makeToolResult({ content: originalContent, durationMs: 42_300, timestamp: 1_700_000_045_000 });
     const userMessage = makeUserMessage("test");
     const messages: ContextMessage[] = [userMessage, toolMessage];
 
@@ -85,7 +85,7 @@ describe("annotateToolDurations", () => {
     expect(annotated?.[1]).not.toBe(toolMessage);
     expect((annotated?.[1] as ToolResultMessage).content).toEqual([
       { type: "text", text: "PASS" },
-      { type: "text", text: "[tool duration: 42.3s]" },
+      { type: "text", text: "[tool duration: 42.3s]\n[turn elapsed: 45.0s; since last update: none]" },
     ]);
     expect(originalContent).toEqual([{ type: "text", text: "PASS" }]);
   });
@@ -193,23 +193,84 @@ describe("annotateToolDurations", () => {
     });
   });
 
+  test("uses elapsed wall time and the end of the last visible reply across tool rounds", () => {
+    const user = makeUserMessage("investigate");
+    const start = user.timestamp;
+    const progress = {
+      role: "assistant", timestamp: start + 5_000, durationMs: 7_000,
+      content: [{ type: "text", text: "Checking." }, { type: "toolCall" }],
+    };
+    const first = makeToolResult({ timestamp: start + 15_000, durationMs: 3_000 });
+    const silent = {
+      role: "assistant", timestamp: start + 16_000, durationMs: 4_000,
+      content: [{ type: "thinking" }, { type: "text", text: "  " }, { type: "toolCall" }],
+    };
+    const second = makeToolResult({ timestamp: start + 77_000, durationMs: 57_000 });
+    const batch = [user, progress, first];
+    const prefix = annotateToolDurations(batch)!;
+    const later = { ...progress, timestamp: start + 80_000 };
+    const third = makeToolResult({ timestamp: start + 90_000, durationMs: 3_000 });
+    const output = annotateToolDurations([...batch, silent, second, later, third])!;
+    expect(output.slice(0, batch.length)).toEqual(prefix);
+    const tags = output.flatMap(message => {
+      if (message.role !== "toolResult") return [];
+      return (message.content.at(-1) as TextContent).text;
+    });
+    expect(tags).toEqual([
+      "[tool duration: 3.0s]\n[turn elapsed: 15.0s; since last update: 3.0s]",
+      "[tool duration: 57.0s]\n[turn elapsed: 1m 17s; since last update: 1m 5s]",
+      "[tool duration: 3.0s]\n[turn elapsed: 1m 30s; since last update: 3.0s]",
+    ]);
+    expect(annotateToolDurations(output)).toBeUndefined();
+    expect(first.content).toHaveLength(1);
+  });
+
+  test("resets both clocks on new user input and never sums parallel tool durations", () => {
+    const user = makeUserMessage("next");
+    const start = user.timestamp;
+    const output = annotateToolDurations([
+      { ...user, timestamp: start - 30_000 },
+      { role: "assistant", timestamp: start - 5_000, durationMs: 1_000, content: [{ type: "text", text: "Old" }] },
+      user,
+      makeToolResult({ timestamp: start + 6_000, durationMs: 4_000 }),
+      makeToolResult({ timestamp: start + 6_000, durationMs: 3_000, toolCallId: "parallel" }),
+    ])!;
+    expect((output.at(-1) as ToolResultMessage).content.at(-1)).toEqual({
+      type: "text", text: "[tool duration: 3.0s]\n[turn elapsed: 6.0s; since last update: none]",
+    });
+  });
+
+  test("does not invent elapsed time for missing or inconsistent timestamps", () => {
+    const user = makeUserMessage("start");
+    const output = annotateToolDurations([
+      user,
+      makeToolResult({ timestamp: user.timestamp - 1, durationMs: 50 }),
+      { role: "assistant", timestamp: user.timestamp, content: [{ type: "text", text: "Legacy reply" }] },
+      makeToolResult({ timestamp: user.timestamp + 5_000, durationMs: 100 }),
+    ])!;
+    expect((output[1] as ToolResultMessage).content.at(-1)).toEqual({ type: "text", text: "[tool duration: 50ms]" });
+    expect((output[3] as ToolResultMessage).content.at(-1)).toEqual({
+      type: "text", text: "[tool duration: 100ms]\n[turn elapsed: 5.0s; since last update: unknown]",
+    });
+  });
+
   test("is idempotent and keeps prefix stable as new turns append", () => {
     const firstBatch: ContextMessage[] = [
       makeUserMessage("first"),
-      makeToolResult({ toolCallId: "c1", durationMs: 5_000 }),
+      makeToolResult({ toolCallId: "c1", durationMs: 5_000, timestamp: 1_700_000_006_000 }),
     ];
     const annotatedOnce = annotateToolDurations(firstBatch)!;
     expect(annotateToolDurations(annotatedOnce)).toBeUndefined();
 
     const extended: ContextMessage[] = [
       ...firstBatch,
-      makeToolResult({ toolCallId: "c2", durationMs: 12_000 }),
+      makeToolResult({ toolCallId: "c2", durationMs: 12_000, timestamp: 1_700_000_020_000 }),
     ];
     const annotatedExtended = annotateToolDurations(extended)!;
     expect(annotatedExtended.slice(0, 2)).toEqual(annotatedOnce);
     expect((annotatedExtended[2] as ToolResultMessage).content.at(-1)).toEqual({
       type: "text",
-      text: formatDurationTag(12_000),
+      text: `${formatDurationTag(12_000)}\n[turn elapsed: 20.0s; since last update: none]`,
     });
   });
 });
@@ -266,6 +327,7 @@ describe("timing extension registration", () => {
     const originalTool = makeToolResult({
       content: [{ type: "text", text: "14 passed" }],
       durationMs: 65_000,
+      timestamp: 1_700_000_070_000,
     });
     const inputMessages: ContextMessage[] = [systemMessage, makeUserMessage("test"), originalTool];
 
@@ -274,7 +336,7 @@ describe("timing extension registration", () => {
     expect(output[0]).toEqual(systemMessage);
     expect((output[2] as ToolResultMessage).content).toEqual([
       { type: "text", text: "14 passed" },
-      { type: "text", text: "[tool duration: 1m 5s]" },
+      { type: "text", text: "[tool duration: 1m 5s]\n[turn elapsed: 1m 10s; since last update: none]" },
     ]);
     expect(originalTool.content).toEqual([{ type: "text", text: "14 passed" }]);
   });

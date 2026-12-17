@@ -169,7 +169,9 @@ test("real parent/child sessions isolate tool output, preserve guidance and retu
       .flatMap((body) => body.messages)
       .find((message: any) => message.role === "tool");
     expect(childToolResult?.content).toMatch(/\[tool duration: [^;\]]+; calls: read [^\]]+\]/);
+    expect(childToolResult?.content).toMatch(/\[turn elapsed: [^;]+; since last update: none\]/);
     expect(childRecord).not.toContain("[tool duration:");
+    expect(childRecord).not.toContain("[turn elapsed:");
   } finally { session.dispose(); }
 }, 15000);
 

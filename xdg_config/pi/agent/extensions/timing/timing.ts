@@ -13,10 +13,16 @@ interface ContentBlockLike {
   readonly text?: string;
 }
 
-interface ToolResultLike {
+interface TimelineMessage {
+  readonly role: string;
+  readonly timestamp?: unknown;
+  readonly durationMs?: unknown;
+  readonly content?: unknown;
+}
+
+interface ToolResultLike extends TimelineMessage {
   readonly role: "toolResult";
   readonly content?: readonly ContentBlockLike[];
-  readonly durationMs?: unknown;
   readonly details?: unknown;
   readonly nestedCalls?: { readonly calls?: unknown };
 }
@@ -139,7 +145,13 @@ export function formatDurationTag(durationMs: number, nestedSummary?: string): s
     : `${DURATION_TAG_PREFIX}${outer}${DURATION_TAG_SUFFIX}`;
 }
 
-function isToolResultMessage(message: { readonly role: string }): message is ToolResultLike {
+function hasVisibleText(message: TimelineMessage): boolean {
+  return Array.isArray(message.content) && message.content.some(
+    (block) => block?.type === "text" && typeof block.text === "string" && block.text.trim().length > 0,
+  );
+}
+
+function isToolResultMessage(message: TimelineMessage): message is ToolResultLike {
   return message.role === "toolResult";
 }
 
@@ -158,17 +170,28 @@ function hasDurationTag(content: readonly ContentBlockLike[]): boolean {
  * Includes a compact nested-call duration breakdown for tools like `codemode`.
  *
  * Returns `undefined` when no message needs annotation so callers can leave context untouched.
- * Because each annotation depends only on the message's own immutable fields, repeated calls
- * over an extending transcript preserve prompt-cache prefix stability.
+ * Only use the transcript up to each result so appending messages preserves cached prefixes.
  */
-export function annotateToolDurations<TMessage extends { readonly role: string }>(
+export function annotateToolDurations<TMessage extends TimelineMessage>(
   messages: readonly TMessage[],
   options: AnnotateToolDurationsOptions = {},
 ): TMessage[] | undefined {
   const minDurationMs = options.minDurationMs ?? 0;
   let changed = false;
+  let turnStart: number | undefined;
+  let lastUpdate: number | "none" | "unknown" = "none";
 
   const next = messages.map((message) => {
+    const { timestamp } = message;
+    if (message.role === "user") {
+      turnStart = isValidDuration(timestamp) ? timestamp : undefined;
+      lastUpdate = "none";
+    } else if (message.role === "assistant" && hasVisibleText(message)) {
+      // Pi timestamps the start of the model request, before it generates the reply.
+      lastUpdate = isValidDuration(timestamp) && isValidDuration(message.durationMs)
+        ? timestamp + message.durationMs
+        : "unknown";
+    }
     if (!isToolResultMessage(message)) return message;
 
     const { durationMs } = message;
@@ -183,7 +206,17 @@ export function annotateToolDurations<TMessage extends { readonly role: string }
 
     changed = true;
     const nestedSummary = summarizeNestedCalls(extractNestedCalls(message));
-    const tagBlock = { type: "text" as const, text: formatDurationTag(durationMs, nestedSummary) };
+    let text = formatDurationTag(durationMs, nestedSummary);
+    if (turnStart !== undefined && isValidDuration(timestamp) && timestamp >= turnStart) {
+      let since: string = "unknown";
+      if (typeof lastUpdate !== "number") {
+        since = lastUpdate;
+      } else if (lastUpdate >= turnStart && lastUpdate <= timestamp) {
+        since = formatDurationMs(timestamp - lastUpdate);
+      }
+      text += `\n[turn elapsed: ${formatDurationMs(timestamp - turnStart)}; since last update: ${since}]`;
+    }
+    const tagBlock = { type: "text" as const, text };
     return {
       ...message,
       content: [...content, tagBlock],
