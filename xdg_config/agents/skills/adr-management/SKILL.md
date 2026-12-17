@@ -11,7 +11,7 @@ Use Architecture Decision Records (ADRs) to preserve the constraints, trade-offs
 
 ## Consult and scope ADRs
 
-- When a change touches architectural boundaries, cross-cutting conventions, storage formats, or external integrations, check active ADRs first to confirm which constraints apply. If the requested change conflicts with an active `Accepted` ADR, stop and confirm whether to follow the constraint or supersede it.
+- Check active ADRs for constraints on architectural boundaries, cross-cutting conventions, storage formats, and integrations. When a request conflicts with an accepted decision, identify the affected work. Continue authorized analysis or drafting. Defer conflicting implementation until the project resolves the decision.
 - Write an ADR only for decisions that are costly to reverse or constrain future work across components. Leave local implementation choices to code and tests.
 
 ## Record decision rationale and lifecycle
@@ -19,7 +19,8 @@ Use Architecture Decision Records (ADRs) to preserve the constraints, trade-offs
 - Document the driving constraints, supporting evidence, and only the viable alternatives actually evaluated—never pad the record with dummy options or sales language.
 - Record concrete long-term costs, operational burden, and coupling consequences of the chosen option, and link related active ADRs so cross-record dependencies stay traceable.
 - Document applicability boundaries and re-evaluation triggers for key assumptions (workload, scale, team, or external systems), separating changes that invalidate the decision from metric signals and windows that trigger review.
-- Draft new ADRs as `Proposed` and edit them in place while open. Once `Accepted`, never overwrite history: mark it `Deprecated` if no replacement applies, or create a new ADR with `Supersedes: ADR-<old>` and update the old status to `Superseded by ADR-<new>` only when the new ADR becomes `Accepted`.
+- Follow the project's status names and approval process. Preserve accepted decisions and record replacements in new ADRs. When the project has no convention, draft as `Proposed` and edit in place until `Accepted`.
+- Link the proposed replacement to the old record. Mark the old decision as superseded only after the replacement is accepted. In the default template, use `Supersedes` and `Superseded by` for those links, and `Deprecated` for retirement without a replacement.
 
 ## Format the record
 

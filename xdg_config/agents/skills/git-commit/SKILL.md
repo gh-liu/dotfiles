@@ -17,7 +17,7 @@ If asked only to draft or review a message, propose a split, or audit a commit s
 - Derive the intended outcomes from the request, contracts, and tests before assigning files. Trace shared code to other callers, including those whose files did not change.
 - For a mixed change, follow [commit boundaries](references/commit-boundaries.md). Map each proposed subject to one problem, the observable result, prerequisites, a decisive check, and the hunks that belong with it. Order by dependency, not implementation chronology.
 - Split independently useful outcomes. Keep necessary callers, tests, docs, and generated artifacts with the change they validate. Combine steps that need a later commit to fulfill their own claim. There is no target commit count.
-- If pending edits complete or correct an unpushed commit, stop before committing those edits. Propose folding them into their original commit and wait for confirmation before rewriting history.
+- If pending edits complete or correct an unpushed commit, identify the target and check for explicit authorization to fold those edits into it. If missing, propose the fold and wait before committing those edits. A request to commit alone does not authorize a rewrite.
 
 ## Stage and commit atomically
 

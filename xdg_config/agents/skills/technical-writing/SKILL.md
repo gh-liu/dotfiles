@@ -13,7 +13,7 @@ Technical writing helps a specific audience decide, follow a procedure, or take 
 
 Identify who will read the text and what they need to do afterward. When revising an existing document, preserve its language, technical details, and level of certainty.
 
-- **Making a decision.** State what needs deciding and the recommended option first (or summarize options neutrally when no recommendation is requested), followed by constraints, evidence, trade-offs, and unverified conditions that would flip the choice.
+- **Making a decision.** Lead with the decision and the reason for the recommendation. Compare options under the same constraints. If the reader asked for a neutral comparison or the evidence cannot support a choice, show the trade-offs and what would settle them.
 - **Following a procedure.** Put preconditions first and real risks before their step. Order steps for execution, keep commands copyable, and include verification, rollback or recovery for state-changing steps, and failure investigation points.
 - **Reviewing a pull request.** Lead the PR description with the change in observable behavior, affected callers, and verification results. Highlight the trade-off or remaining risk that needs the reviewer’s attention.
 - **Taking over work.** Lead with current status and impact scope, then completed work, verification results (flagging any results made stale by later edits), remaining tasks, blockers, and durable on-disk artifacts with their persistence state separately from session-only findings.
@@ -27,7 +27,7 @@ Identify who will read the text and what they need to do afterward. When revisin
 
 ## Examples
 
-**Separate observation, inference, and next step.** Instead of *"Cache invalidation is broken, so retry the request"*, write: *"Logs show this response hit the cache. Stale cache invalidation may explain the outdated data. Retry the same request bypassing the cache and compare both responses."*
+**Separate observation, inference, and recommendation.** “Logs show this read hit the cache. Stale data could explain the discrepancy. Repeat the same read with the cache bypassed and compare the responses.”
 
 **Keep scope and uncertainty intact.** Instead of *"Timeout retries are fixed"*, write: *"The regression test for timeout retries passed. Retry behavior in production still needs verification."*
 

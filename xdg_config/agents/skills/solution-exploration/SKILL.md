@@ -29,8 +29,8 @@ Compare viable engineering solutions for a defined problem. Start with a minimal
 - Identify where each design moves complexity rather than eliminating it (such as async watermarks, backpressure, retries, or cross-mechanism recovery). Compare structural coupling (shared schemas, libraries, deployment units), runtime coupling (synchronous calls, coordination, consistency), partial rollout, reversibility, and operational burden.
 - Across network or process boundaries, reject implicit single-machine assumptions (reliable network, zero latency, homogeneous topology). Treat retries, timeouts, and hedging as load amplifiers that require end-to-end deadlines, attempt budgets, and idempotency.
 - For each option, distinguish external contracts that must be verified before adoption from assumptions that can be tested later.
-- Present trade-offs neutrally unless the user requests a recommendation. When recommending an option, explain what evidence would change it.
-- Leave choices that change scope or guarantees, or are expensive to reverse, to the user.
+- When the user must decide, recommend a viable option if the evidence supports one. Explain what would change the recommendation. If an unresolved trade-off determines the choice, show which option wins under each assumption. Honor explicit requests for neutral comparison.
+- Leave changes to scope, guarantees, and costly commitments to the user.
 
 ## Examples
 
