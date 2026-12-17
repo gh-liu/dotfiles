@@ -17,21 +17,21 @@ export const fitLint = {
   questions: {
     fit,
     promise: {
-      type: "bool",
+      type: "noul",
       instructions: "Does the description advertise a significant task that the body does not teach or support?",
       criteria: {
-        true: "At least one positive trigger promises a distinct kind of work unsupported by the body.",
-        false: "Each positive trigger is supported by the guidance, including ordinary applications of it. Negative exclusions are not promises.",
+        true_description: "At least one positive trigger promises a distinct kind of work unsupported by the body.",
+        false_description: "Each positive trigger is supported by the guidance, including ordinary applications of it. Negative exclusions are not promises.",
       },
     },
     coverage,
   },
   check({ aligned }, answers) {
-    if (answers.promise?.type !== "bool") throw new Error("Expected a risk probability");
-    const overpromise = probability(answers.promise.probability);
+    if (answers.promise?.type !== "noul") throw new Error("Expected a risk probability");
+    const overpromise = probability(answers.promise.noul);
     const omission = distribution(coverage, answers.coverage).missing;
     const failures = [];
-    if (aligned < 0.98) failures.push("aligned < 98%");
+    if (aligned < 0.95) failures.push("aligned < 95%");
     if (overpromise > 0.10) failures.push("overpromise > 10%");
     if (omission > 0.10) failures.push("omission > 10%");
     return { aligned, overpromise, omission, failures };

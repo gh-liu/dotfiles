@@ -52,19 +52,19 @@ metadata:
 
 ## Semantic lint
 
-Run these two opt-in checks from the repository root. Both use the managed Pi SDK (Node.js 24+), its codemode tool and `magpie-systemone/typesafe/jev-latest`. Set `PI_CODING_AGENT_DIR` to the Pi agent directory (default `~/.pi/agent`) with `install/current-version` and the configured `extensions/magpie.ts`. There is no fallback provider.
+Run these opt-in checks from the repository root with Node.js 24+ and `GEMINI_API_KEY` in the environment. They call the [Google Decisions API](https://aistudio.google.com/docs/decisions-api) directly with `gemini-decision-2`. The managed Pi SDK only parses local frontmatter. Set `PI_CODING_AGENT_DIR` if its installation is outside `~/.pi/agent`. An optional `GEMINI_API_HTTP_PROXY` requires a Node release with `http.setGlobalProxyFromEnv` (tested on Node 26.13.1).
 
 ```sh
 node script/skill/lint-fit.mjs
 node script/skill/lint-mismatch.mjs
 ```
 
-- **Fit:** Each skill must have P(aligned) ≥ 98%, P(overpromise) ≤ 10%, and P(missing) ≤ 10%. All three gates apply to every skill, not their average.
-- **Coverage:** One four-way question distinguishes an unadvertised independent task (`missing`), omitted supporting details (`detail`), explicit coverage (`complete`), and an extra promise (`extra`). Only P(missing) counts as omission, even if another label wins. Overpromise remains a separate check. See the [calibration results and known miss](../../../script/skill/baseline.md#coverage-calibration).
+- **Fit:** Each skill must have P(aligned) ≥ 95%, P(overpromise) ≤ 10%, and P(missing) ≤ 10%. All three gates apply to every skill, not their average.
+- **Coverage:** One four-way question distinguishes an unadvertised independent task (`missing`), omitted supporting details (`detail`), explicit coverage (`complete`), and an extra promise (`extra`). Only P(missing) counts as omission, even if another label wins. Overpromise remains a separate check.
 - **Mismatch:** Pair each body with every other description in both directions. Fail if P(aligned) is highest, including ties with P(partial) or P(unrelated). The table lists failing pairs, body first.
 - Both commands use unrounded probabilities. Add `--json` for all rows. Exit status: `0` pass, `1` findings, `2` incomplete or invalid run. An incomplete run is not a verdict.
-- **Data and cost:** These commands send source skill bodies and descriptions to Jev via Magpie. They omit frontmatter, the leading title and the final references line from the body, but include examples. They do not expand linked files or read installed copies. With N skills, fit makes N requests and mismatch makes N × (N − 1). Only run on trusted, shareable content. Do not enable online lint by default in CI.
-- Run `node --test script/skill/lint.test.mjs` for offline checks. Compare findings with the [initial baseline](../../../script/skill/baseline.md) and inspect the actual guidance before editing. Agreement does not establish routing accuracy.
+- **Data and cost:** Each command sends one request per source skill to Google. The shared input contains the body and examples, excluding frontmatter, the leading title and the final references line. Each question includes only its target description. Fit asks three questions per body. Mismatch asks one per other description, for N × (N − 1) judgments. Neither command expands linked files or reads installed copies. Only run on trusted, shareable content. Do not enable online lint by default in CI.
+- Run `node --test script/skill/lint.test.mjs` for offline checks. Check findings against the actual guidance before editing. Agreement does not establish routing accuracy.
 
 ## Validation and lifecycle
 

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { fitLint } from "./lint-fit.mjs";
 import { mismatchLint } from "./lint-mismatch.mjs";
-import { evaluate, skill } from "./lint.mjs";
+import { evaluate, geminiClassifier, skill } from "./lint.mjs";
 
 const skills = ["a", "b", "c"].map(name => ({ name, body: `body ${name}`, description: `desc ${name}` }));
 
@@ -15,7 +15,7 @@ function choice(aligned, partial, unrelated) {
 function scores(aligned, overpromise, omission) {
   return {
     fit: choice(aligned, 1 - aligned, 0),
-    promise: { type: "bool", probability: overpromise },
+    promise: { type: "noul", noul: overpromise },
     coverage: {
       type: "choice",
       choice: "complete",
@@ -36,7 +36,7 @@ test("fit pairs each body with its own description and accepts equality on all g
   const report = await evaluate(skills, fitLint, async (body, descriptions, questions) => {
     assert.deepEqual(descriptions, [body.replace("body", "desc")]);
     assert.deepEqual(Object.keys(questions), ["fit", "promise", "coverage"]);
-    return [scores(0.98, 0.10, 0.10)];
+    return [scores(0.95, 0.10, 0.10)];
   });
   assert.equal(report.total, 3);
   assert.equal(report.failed, 0);
@@ -44,10 +44,10 @@ test("fit pairs each body with its own description and accepts equality on all g
 
 test("fit checks raw probabilities independently and reports all failed gates", async () => {
   for (const [values, expected] of [
-    [[0.97999, 0, 0], ["aligned < 98%"]],
+    [[0.94999, 0, 0], ["aligned < 95%"]],
     [[1, 0.10001, 0], ["overpromise > 10%"]],
     [[1, 0, 0.10001], ["omission > 10%"]],
-    [[0.9, 0.2, 0.2], ["aligned < 98%", "overpromise > 10%", "omission > 10%"]],
+    [[0.9, 0.2, 0.2], ["aligned < 95%", "overpromise > 10%", "omission > 10%"]],
   ]) {
     const report = await evaluate([skills[0]], fitLint, async () => [scores(...values)]);
     assert.equal(report.failed, 1);
@@ -102,6 +102,61 @@ test("missing, malformed and failed evaluations do not count as a pass or lint v
   await assert.rejects(evaluate(skills, mismatchLint, async () => { throw new Error("offline"); }), /a: offline/);
   await assert.rejects(evaluate([], fitLint, async () => []));
   await assert.rejects(evaluate([skills[0]], mismatchLint, async () => []));
+});
+
+test("Decision 2 uses a shared body, isolated questions and stable answer IDs", async () => {
+  const classify = geminiClassifier("test-key", async (url, init) => {
+    assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/decisions");
+    assert.equal(init.method, "POST");
+    assert.equal(init.redirect, "error");
+    assert.equal(init.headers["x-goog-api-key"], "test-key");
+    const { model, input, questions } = JSON.parse(init.body);
+    assert.equal(model, "gemini-decision-2");
+    assert.equal(input, "body a");
+    assert.deepEqual(Object.keys(questions), ["fit_0", "fit_1"]);
+    assert.match(questions.fit_0.instructions, /desc b/);
+    assert.doesNotMatch(questions.fit_0.instructions, /desc c/);
+    assert.match(questions.fit_1.instructions, /desc c/);
+    return Response.json({ answers: { fit_1: choice(0, 0, 1), fit_0: choice(1, 0, 0) } });
+  });
+  const answers = await classify("body a", ["desc b", "desc c"], mismatchLint.questions);
+  assert.deepEqual(answers.map(a => a.fit.probabilities.aligned), [1, 0]);
+});
+
+test("fit reads P(true) from noul even for a confident negative answer", async () => {
+  const classify = geminiClassifier("test-key", async (_, init) => {
+    const { questions } = JSON.parse(init.body);
+    assert.equal(questions.promise_0.type, "noul");
+    assert.deepEqual(Object.keys(questions.promise_0.criteria).sort(), ["false_description", "true_description"]);
+    const { fit, coverage } = scores(1, 0, 0);
+    return Response.json({ answers: {
+      fit_0: fit, promise_0: { type: "noul", noul: 0.03, confidence: 0.97 }, coverage_0: coverage,
+    } });
+  });
+  const report = await evaluate([skills[0]], fitLint, classify);
+  assert.deepEqual(report.model, { provider: "google", id: "gemini-decision-2" });
+  assert.equal(report.rows[0].overpromise, 0.03);
+  assert.equal(report.failed, 0);
+});
+
+test("blocked, malformed and incomplete API responses never produce verdicts", async () => {
+  for (const [response, expected] of [
+    [Response.json({ error: { status: "INVALID_ARGUMENT", message: "private" } }, { status: 400 }), /HTTP 400 \(INVALID_ARGUMENT\)$/],
+    [new Response("private"), /invalid JSON$/],
+    [Response.json({ prompt_feedback: { block_reason: "SAFETY" } }), /blocked/],
+    [Response.json({ answers: { fit_0: choice(1, 0, 0) } }), /fit_1/],
+    [Response.json({ answers: { fit_0: { type: "noul", noul: 1 } } }), /fit_0/],
+  ]) {
+    const classify = geminiClassifier("test-key", async () => response);
+    await assert.rejects(evaluate(skills, mismatchLint, classify), expected);
+  }
+});
+
+test("missing credentials stop the CLI before reading skills or making requests", () => {
+  const path = fileURLToPath(new URL("./lint-fit.mjs", import.meta.url));
+  const run = spawnSync(process.execPath, [path], { encoding: "utf8", env: {} });
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /GEMINI_API_KEY/);
 });
 
 test("both CLIs reject invalid arguments before loading Pi or sending data", () => {

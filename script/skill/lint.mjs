@@ -1,11 +1,12 @@
 // Shared runner for the two opt-in, online skill lints. No chat prompt or saved session.
 import { readFileSync, readdirSync } from "node:fs";
+import http from "node:http";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../xdg_config/agents/skills/", import.meta.url));
-const model = { provider: "magpie-systemone", id: "typesafe/jev-latest" };
+const model = { provider: "google", id: "gemini-decision-2" };
 
 export const fit = {
   type: "choice",
@@ -70,45 +71,57 @@ export async function evaluate(skills, lint, classify) {
 }
 
 async function run(lint) {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) throw new Error("Set GEMINI_API_KEY to run semantic lint");
   const agentDir = resolve(process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi/agent"));
   const install = join(agentDir, "install");
   const version = readFileSync(join(install, "current-version"), "utf8").trim();
   const pi = await import(join(install, "releases", version, "node_modules/@earendil-works/pi-coding-agent/dist/index.js"));
   const skills = readSkills(pi.parseFrontmatter);
-  const settingsManager = pi.SettingsManager.inMemory();
-  const resourceLoader = new pi.DefaultResourceLoader({
-    cwd: process.cwd(), agentDir, settingsManager,
-    noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true,
-    additionalExtensionPaths: [join(agentDir, "extensions/magpie.ts")],
-    extensionFactories: [pi.createCodemodeExtension()],
-  });
-  await resourceLoader.reload();
-  const { session } = await pi.createAgentSession({
-    agentDir, resourceLoader, settingsManager, sessionManager: pi.SessionManager.inMemory(), tools: ["codemode"],
-  });
+  const proxy = process.env.GEMINI_API_HTTP_PROXY;
+  if (proxy && !http.setGlobalProxyFromEnv) throw new Error("GEMINI_API_HTTP_PROXY requires Node with http.setGlobalProxyFromEnv");
+  const restore = proxy && http.setGlobalProxyFromEnv({ HTTPS_PROXY: proxy });
   try {
-    const tool = session.agent.state.tools.find(t => t.name === "codemode");
-    if (!tool) throw new Error("Pi codemode unavailable");
-    return await evaluate(skills, lint, async (body, descriptions, questions) => {
-      // Each pair gets its own state. Other candidates must not influence the judgment.
-      const code = `
-        const {model, body, descriptions, questions} = ${JSON.stringify({model, body, descriptions, questions})};
-        return Promise.all(descriptions.map(async (description, i) => {
-          const r = await models.classify(model, {state: {body, description}, questions});
-          if (r.stopReason !== "stop") throw new Error("Jev failed at pair " + (i + 1));
-          return r.answers;
-        }));
-      `;
-      const result = await tool.execute("skill-lint", { code });
-      if (result.isError) throw new Error("Codemode or Jev failed; check Magpie availability and quota");
-      // Pi returns the execution header followed by the one JSON output.
-      const output = result.content[1]?.text;
-      if (!output || result.content.length !== 2) throw new Error("Expected one codemode result");
-      return JSON.parse(output);
-    });
+    return await evaluate(skills, lint, geminiClassifier(apiKey));
   } finally {
-    session.dispose();
+    if (restore) restore();
   }
+}
+
+export function geminiClassifier(apiKey, request = fetch) {
+  return async (body, descriptions, questions) => {
+    // The API evaluates each question independently against the same body.
+    const batch = {};
+    for (const [i, description] of descriptions.entries()) {
+      for (const [name, question] of Object.entries(questions)) {
+        batch[`${name}_${i}`] = {
+          ...question,
+          instructions: `${question.instructions}\nThe input is the skill body. The routing description is this JSON string: ${JSON.stringify(description)}`,
+        };
+      }
+    }
+    const response = await request("https://generativelanguage.googleapis.com/v1beta/decisions", {
+      method: "POST",
+      redirect: "error",
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({ model: model.id, input: body, questions: batch }),
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => null);
+      const status = error?.error?.status;
+      const reason = /^[A-Z_]+$/.test(status) ? ` (${status})` : "";
+      throw new Error(`Decisions API HTTP ${response.status}${reason}`);
+    }
+    const result = await response.json().catch(() => { throw new Error("Decisions API returned invalid JSON"); });
+    if (result.prompt_feedback?.block_reason) throw new Error("Decisions API blocked the input");
+    return descriptions.map((_, i) => Object.fromEntries(Object.keys(questions).map(name => {
+      const id = `${name}_${i}`;
+      const answer = result.answers?.[id];
+      if (answer?.type !== questions[name].type) throw new Error(`Missing or invalid answer for ${id}`);
+      return [name, answer];
+    })));
+  };
 }
 
 export async function main(moduleUrl, lint) {
