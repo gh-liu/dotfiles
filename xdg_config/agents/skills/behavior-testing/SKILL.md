@@ -39,7 +39,7 @@ Behavior tests protect observable contracts while allowing internal refactoring.
 
 ## Examples
 
-**Behavior and failure side effects over mocks.** To test an idempotent order handler when payment times out, inject a fake payment client at the gateway interface rather than asserting internal repository calls, and assert both the returned timeout error and that no order record was committed.
+**Payment timeout.** Have a fake provider charge once but lose the response. Allow the order to stay pending until reconciliation. Retry with the same key, reconcile, and assert exactly one charge and one paid order. Separately simulate a definitive refusal and check that the order stays unpaid.
 
 **State compatibility invariant.** After adding an optional `timezone` field to saved schedules, test both saving and loading a schedule with `timezone` set and loading a legacy fixture without `timezone` to confirm backward-compatible fallback.
 

@@ -38,9 +38,9 @@ Author or revise a software specification that turns an agreed direction into an
 
 ## Examples
 
-**External contract vs. leaked internals.** Instead of *"Store idempotency keys in a `sync.Map` keyed by SHA-256 of the body and evict with a background ticker every 10 minutes"*, write: *"Normative: Repeating `POST /charges` with the same `Idempotency-Key` within 24 hours MUST return the original status and body without creating a second charge. Reusing a key with a different payload MUST fail with `409 Conflict`."*
+**Idempotent charges.** For 24 hours after a `POST /charges` completes, a retry by the same merchant with the same key and equivalent payload MUST return the original status and body. A different payload under that key MUST return `409 Conflict`. Neither case may create another charge. Define payload equivalence and in-flight retries separately.
 
-**Negative space in a state-transition table.** Instead of *"Order transitions from `pending` to `paid` when the webhook arrives"*, write: *"On `payment.succeeded`: `pending -> paid` (persist receipt); `paid -> paid` (idempotent no-op, return `200`); `cancelled -> cancelled` (MUST NOT mark paid; enqueue refund reconciliation). Unknown `order_id` MUST return `404`."*
+**Late payment.** On `payment.succeeded`, a pending order becomes paid and records the receipt. A replay returns `200` without changing the paid order. A cancelled order MUST stay cancelled and schedule refund reconciliation once per payment, even on redelivery. An unknown `order_id` returns `404`.
 
 **Explicit open question over silent disambiguation.** Instead of *"Handle stale reads gracefully during replica lag"*, write: *"Open question: When the read replica lags behind a committed write, should `GET /account` wait up to 200ms, route to primary, or return stale data with a staleness header? Implementation is blocked until resolved."*
 
