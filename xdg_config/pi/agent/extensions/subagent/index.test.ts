@@ -8,7 +8,7 @@ import {
   createAgentSession, DefaultResourceLoader, initTheme, ModelRuntime, ProjectTrustStore, SessionManager, SettingsManager,
   type ExtensionToolContext,
 } from "@earendil-works/pi-coding-agent";
-import { scout, subagent, worker } from "./index.ts";
+import { scout, subagent } from "./index.ts";
 import { renderResult } from "./ui/renderer.ts";
 import { bounded, formatBoundedError } from "./core/bounds.ts";
 import { sessionUsage } from "./core/telemetry.ts";
@@ -281,32 +281,6 @@ test.each([
   expect(requests[0].messages).toContainEqual(expect.objectContaining({ role: "user", content: [{ type: "text", text: task }] }));
 });
 
-test("worker merges role defaults from the delegating project and honors explicit overrides", async () => {
-  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ worker: { model: "fixture/test", thinkingLevel: "low" } }));
-  await mkdir(join(root, ".pi"));
-  await mkdir(join(root, "worktree"));
-  await writeFile(join(root, ".pi/settings.json"), JSON.stringify({ worker: { thinkingLevel: "high" } }));
-  respond = (_, response) => answer(response, { content: "Verified" });
-  const ctx = await context();
-  const params = { description: "Verify", task: "Check fixture", cwd: "worktree" };
-  const run = (args = {}) => worker.execute("worker", { ...params, ...args }, undefined, undefined, ctx);
-  ctx.model = undefined;
-  expect((await run()).details).toMatchObject({ status: "ok", effectiveModel: "fixture/test", requestedThinking: "low" });
-  ctx.isProjectTrusted = () => true;
-  expect((await run()).details.requestedThinking).toBe("high");
-  expect((await run({ thinking: "off" })).details.requestedThinking).toBe("off");
-  expect((await run({ model: "fixture/missing" })).isError).toBe(true);
-  expect(requests).toHaveLength(3);
-});
-
-test("invalid worker settings fail before launch and preserve the read-only boundary", async () => {
-  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ worker: { thinkingLevel: "unknown" } }));
-  const result = await worker.execute("bad", { description: "Inspect", task: "Inspect", readOnly: true }, undefined, undefined, await context());
-  expect(result.details).toMatchObject({ status: "error", writeBoundary: "strict-readonly" });
-  expect(result.content[0]).toMatchObject({ text: expect.stringContaining("Invalid worker.thinkingLevel") });
-  expect(requests).toHaveLength(0);
-});
-
 test.each([undefined, "fixture/test", "fixture/vendor/other", "alternate/test"])("model selection and display: %s", async (model) => {
   const config = JSON.parse(await readFile(join(agentDir, "models.json"), "utf8"));
   config.providers.fixture.models.push({ id: "vendor/other", contextWindow: 128000, maxTokens: 4096 });
@@ -477,34 +451,15 @@ test("thinking text is visible only when expanded, including live and restored a
   expect(render(true, false)).not.toContain("OLD_THINKING");
 });
 
-test("worker instructions and settings do not leak into general delegation", async () => {
-  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ worker: { thinkingLevel: "high" } }));
-  respond = (_, response) => answer(response, { content: "Done" });
-  const ctx = await context();
-  const params = { description: "Check", task: "Inspect fixture", readOnly: true };
-  for (const delegate of [subagent, worker]) {
-    const result = await delegate.execute(delegate.name, params, undefined, undefined, ctx);
-    expect(result.details).toMatchObject({
-      status: "ok",
-      writeBoundary: "strict-readonly",
-      requestedThinking: delegate === worker ? "high" : "off",
-    });
-  }
-  const prompts = requests.map(req => JSON.stringify(req.messages));
-  expect(prompts[0]).not.toContain("You are Worker");
-  expect(prompts[1]).toContain("You are Worker");
-  expect(prompts[1]).toContain("verify it against the acceptance checks");
-});
-
-test.each([subagent, worker])("$name exposes plain enum schema, parallel mode, and model-only exposure", (delegate) => {
+test("subagent exposes plain enum schema, parallel mode, and model-only exposure", () => {
   const readme = fileURLToPath(new URL("./README.md", import.meta.url));
-  expect(delegate.exposure).toBe("model-only");
-  expect(delegate.executionMode).toBe("parallel");
-  expect(delegate.promptSnippet).toContain("isolated agent");
-  expect(delegate.description).toContain(readme);
-  expect(delegate.description).toContain("never bypass user approvals");
-  expect(delegate.description.replace(readme, "").length).toBeLessThanOrEqual(400);
-  const properties = (delegate.parameters as any).properties;
+  expect(subagent.exposure).toBe("model-only");
+  expect(subagent.executionMode).toBe("parallel");
+  expect(subagent.promptSnippet).toContain("isolated agent");
+  expect(subagent.description).toContain(readme);
+  expect(subagent.description).toContain("never bypass user approvals");
+  expect(subagent.description.replace(readme, "").length).toBeLessThanOrEqual(400);
+  const properties = (subagent.parameters as any).properties;
   const thinking = properties.thinking;
   expect(thinking).toMatchObject({
     type: "string",

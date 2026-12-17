@@ -16,4 +16,4 @@ Properties:
 - **No UI or session noise**: TUI rendering and persisted JSONL entries stay unchanged.
 - **Prompt-cache safe**: Annotation is a pure function of each message's own immutable fields, so historical message prefixes remain identical across turns.
 - **Zero timer state**: Works across parallel tool calls, resumed sessions, `/fork`, `/clone`, and `/tree`.
-- **Child sessions**: Explicitly wired into `subagent` / `worker` / `scout` / `oracle` child sessions without lifting their `noExtensions: true` isolation boundary.
+- **Child sessions**: Explicitly wired into `subagent` / `scout` / `oracle` child sessions without lifting their `noExtensions: true` isolation boundary.

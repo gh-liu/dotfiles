@@ -94,7 +94,6 @@ test("inherits parent model and thinkingLevel when oracle config is empty, defau
   expect(toolNames).not.toContain("write");
   expect(toolNames).not.toContain("edit");
   expect(toolNames).not.toContain("subagent");
-  expect(toolNames).not.toContain("worker");
   expect(toolNames).not.toContain("oracle");
 
   const systemMsg = req.messages.find((m: any) => m.role === "system")?.content ?? "";

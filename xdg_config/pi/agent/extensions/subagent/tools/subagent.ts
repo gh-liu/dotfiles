@@ -18,7 +18,7 @@ import { renderCall, renderResult } from "../ui/renderer.ts";
 export const WRITE_TOOLS = ["read", "write", "edit", "bash", "codemode"];
 export const READ_ONLY_TOOLS = ["read", "grep", "find", "ls", "codemode"];
 export const ADVISORY_READ_ONLY_TOOLS = [...READ_ONLY_TOOLS, "bash"];
-export const EXCLUDED_TOOLS = ["subagent", "worker", "oracle", "scout"];
+export const EXCLUDED_TOOLS = ["subagent", "oracle", "scout"];
 
 const readmePath = fileURLToPath(new URL("../README.md", import.meta.url));
 
@@ -104,8 +104,8 @@ export const delegationParameters = Type.Object({
 export const subagent = defineTool({
   name: "subagent",
   label: "Subagent",
-  description: `Delegate a self-contained task to an isolated agent (no parent history, edits persist on cancellation, never bypass user approvals). Use only when scout (facts), oracle (judgment), and worker (implementation) do not fit, e.g. isolated diagnosis or experiments. Inherits parent model and thinking unless overridden. Before first use, read the Delegation and Subagent sections of ${readmePath}.`,
-  promptSnippet: "Use an isolated agent for other tasks, such as diagnosis or experiments, when no specialist fits.",
+  description: `Delegate self-contained work (no parent history, edits persist on cancellation, never bypass user approvals). Use for independent parallel tasks, long or noisy loops when only the result matters, clean-room implementation or experiments, or strict readOnly analysis. Prefer scout for facts and oracle for expert judgment. Before first use, read the Delegation and Subagent sections of ${readmePath}.`,
+  promptSnippet: "Use an isolated agent for independent parallel work, a single long or noisy build/test/debug loop when only the result matters, clean-room execution, or strict read-only analysis. Prefer scout for facts and oracle for expert judgment.",
   exposure: "model-only",
   executionMode: "parallel",
   parameters: delegationParameters,

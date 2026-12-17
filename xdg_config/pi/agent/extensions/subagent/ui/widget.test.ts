@@ -37,10 +37,10 @@ test("widget settings default to on and report invalid values", () => {
   }
 });
 
-test.each(["subagent", "worker"])("%s tracks read-only and model overrides", (name) => {
+test("subagent tracks read-only and model overrides", () => {
   const store = new SubagentWidgetStore();
-  store.start(start("task", name), "/repo");
-  expect(store.runs).toMatchObject([{ toolName: name, readOnly: true, modelOverride: "provider/model" }]);
+  store.start(start("task", "subagent"), "/repo");
+  expect(store.runs).toMatchObject([{ toolName: "subagent", readOnly: true, modelOverride: "provider/model" }]);
 });
 
 test("Scout shows a read-only badge before and after updates", () => {
