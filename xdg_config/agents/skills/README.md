@@ -2,6 +2,16 @@
 
 Authoring conventions for self-maintained L2 skills, based on the [Agent Skills specification](https://agentskills.io/specification). See [../README.md](../README.md) for L0–L3 placement rules and `skillsu` sync after edits.
 
+## Content scope
+
+Each piece of skill guidance should help answer at least one of three questions.
+
+- **Working agreements — How do we work with people?** Cover collaboration, communication, decision authority, and when to seek input.
+- **Engineering taste — How do we make good engineering decisions?** Explain trade-offs, judgment criteria, and when a default would be wrong.
+- **Engineering practices — How do we do good engineering?** Describe methods, tools, procedures, and ways to verify the outcome.
+
+A skill may address any subset of these questions. Evaluate supporting facts, concepts, and examples in the context of the decision or action they inform. These questions require no extra sections or labels.
+
 ## Layout and frontmatter
 
 Each skill lives in `<name>/SKILL.md`, with optional supporting files under `scripts/`, `references/`, or `assets/` linked by relative paths. Move large templates, reference tables, datasets, or extended examples into `references/` to keep `SKILL.md` focused.
