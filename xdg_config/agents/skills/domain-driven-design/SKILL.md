@@ -30,6 +30,7 @@ Domain-driven design (DDD) models business decisions in the language of the doma
 - Track an entity by identity across changes. Use an immutable value object when equal values are interchangeable. For example, if a later address book edit must not change an existing order, store a shipping address snapshot on the order.
 - Put decisions on the objects that own the facts, or in a domain service when no one object naturally owns the rule. Keep I/O and transaction coordination in the application layer.
 - If a hard rule spans proposed aggregates, revisit ownership or provide an explicit atomic guarantee. Do not silently replace it with eventual consistency. When delay is acceptable, name the pending state, completion or recovery owner, and what a duplicate, late, or failed message does.
+- For retries, define what identifies one business intent, who remembers it, and for how long. Test both a reused key with different parameters and two legitimate commands with identical payloads.
 
 ## Challenge the model against the system
 
@@ -48,4 +49,4 @@ Domain-driven design (DDD) models business decisions in the language of the doma
 
 For research findings, source data, and the limits of these heuristics, see [Evidence and field notes](references/evidence.md).
 
-References: Eric Evans, *Domain-Driven Design Reference*; Vaughn Vernon, *Effective Aggregate Design*; Martin Fowler, *Bounded Context* and *Ubiquitous Language*.
+References: Eric Evans, *Domain-Driven Design Reference*; Vaughn Vernon, *Effective Aggregate Design*; Martin Fowler, *Bounded Context* and *Ubiquitous Language*; Malcolm Featonby, *Making Retries Safe with Idempotent APIs*.

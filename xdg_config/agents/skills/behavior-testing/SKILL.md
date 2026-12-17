@@ -14,7 +14,8 @@ Behavior tests protect observable contracts while allowing internal refactoring.
 - Run existing tests first if they already exercise the target success and failure paths through a realistic entry point before adding new ones.
 - Test observable behavior through the caller's entry point rather than mirroring private helpers or internal call sequences.
 - Prefer fast, deterministic integration or end-to-end tests when supported; narrow to unit tests for pure logic, dense edge-case matrices, or non-deterministic higher layers.
-- Prefer real implementations or lightweight fakes at architectural seams over heavy mocks; when seams are missing, run a direct, non-destructive entry-point check (such as a CLI command or dry-run) and note the testability gap.
+- Prefer real implementations or lightweight fakes at narrow seams. If the claim depends on a component guarantee such as transaction isolation, exercise that guarantee on the real component when authorized. State what a fake leaves unverified.
+- If there is no seam, run a non-destructive entry-point check such as a CLI dry run and note the testability gap.
 - Validate configuration or schema edits through the real loader, parser, validator, or dry-run command rather than eye inspection alone.
 
 ## Test contracts, edge cases, and failure paths
@@ -45,4 +46,4 @@ Behavior tests protect observable contracts while allowing internal refactoring.
 
 **Configuration entry-point check.** After editing a routing or lint configuration file, run the tool's real validation or dry-run command against representative inputs instead of relying on syntax highlighting alone.
 
-References: Michael C. Feathers, *Working Effectively with Legacy Code*; Gerard Meszaros, *xUnit Test Patterns*; Vladimir Khorikov, *Unit Testing Principles, Practices, and Patterns*; Ding Yuan et al., *Simple Testing Can Prevent Most Critical Failures* (OSDI 2014).
+References: Michael C. Feathers, *Working Effectively with Legacy Code*; Gerard Meszaros, *xUnit Test Patterns*; Vladimir Khorikov, *Unit Testing Principles, Practices, and Patterns*; Ding Yuan et al., *Simple Testing Can Prevent Most Critical Failures* (OSDI 2014); Titus Winters et al., *Software Engineering at Google* (Test Doubles).

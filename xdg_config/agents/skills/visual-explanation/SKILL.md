@@ -25,6 +25,7 @@ Choose the simplest visual explanation that answers a technical question. A usef
 - Use Mermaid where supported. In plain text, use an ASCII flow, tree, table, or pseudocode. Leave commands and source code as copyable text.
 - Show only the participants, states, relationships, or columns the reader needs. Split unrelated questions into separate visuals. Keep one level of abstraction per diagram.
 - Label arrows with what they carry and columns with what they measure. Add a short legend when line styles or shapes have meaning.
+- Give important distinctions a cue that survives loss of color, such as a direct label or a line style. For a complex image, include the conclusion and enough text or tabular data to recover the relevant comparison without seeing it.
 
 ## Examples
 
@@ -32,4 +33,4 @@ Choose the simplest visual explanation that answers a technical question. A usef
 
 **Separate planned from current elements.** In a migration flowchart, tag the new outbox worker `(planned)` and dashed edges so readers do not assume the worker already runs in production.
 
-References: Edward R. Tufte, *The Visual Display of Quantitative Information*; Simon Brown, *The C4 Model for Visualising Software Architecture*; William S. Cleveland and Robert McGill, *Graphical Perception* (JASA 1984).
+References: Edward R. Tufte, *The Visual Display of Quantitative Information*; Simon Brown, *The C4 Model for Visualising Software Architecture*; William S. Cleveland and Robert McGill, *Graphical Perception* (JASA 1984); W3C WAI, *Complex Images*.

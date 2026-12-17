@@ -19,6 +19,7 @@ Use Architecture Decision Records (ADRs) to preserve the constraints, trade-offs
 - Document the driving constraints, supporting evidence, and only the viable alternatives actually evaluated—never pad the record with dummy options or sales language.
 - Record concrete long-term costs, operational burden, and coupling consequences of the chosen option, and link related active ADRs so cross-record dependencies stay traceable.
 - Document applicability boundaries and re-evaluation triggers for key assumptions (workload, scale, team, or external systems), separating changes that invalidate the decision from metric signals and windows that trigger review.
+- When a review trigger fires, check which assumption changed and which parts of the decision still apply. A threshold crossing calls for review. It does not retire the accepted decision.
 - Follow the project's status names and approval process. Preserve accepted decisions and record replacements in new ADRs. When the project has no convention, draft as `Proposed` and edit in place until `Accepted`.
 - Link the proposed replacement to the old record. Mark the old decision as superseded only after the replacement is accepted. In the default template, use `Supersedes` and `Superseded by` for those links, and `Deprecated` for retirement without a replacement.
 

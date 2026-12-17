@@ -14,7 +14,7 @@ Read code to explain how a specific input produces an observable result. For a w
 - Pick a concrete call site or test. Map the entry point, the component boundaries it crosses, and the final output or side effect. For a small change, inspect only the relevant path.
 - Reconstruct the module's underlying theory—its core abstraction, governing invariants, ownership boundary, and where it breaks—rather than listing files in the order you opened them.
 - Verify each significant step against the implementation. Check helper preconditions, return values, side effects, and error branches rather than guessing from names.
-- Follow indirect calls through interface implementations, callbacks, event handlers, and configuration. Flag runtime choices that static evidence cannot resolve.
+- Follow indirect calls through interface implementations, callbacks, event handlers, and configuration. If static evidence leaves dispatch ambiguous, use an available call stack or correlated trace to identify the path for that input. Flag unresolved choices and avoid generalizing one trace to every configuration.
 
 ## Compare behavior before and after a diff
 
@@ -34,4 +34,4 @@ Read code to explain how a specific input produces an observable result. For a w
 
 **Name ownership, not just the symptom.** The renderer now frees the tab's frame buffer after the last callback reads it. Previously, closing the tab freed the buffer while a callback could still use it.
 
-References: Peter Naur, *Programming as Theory Building* (Microprocessing and Microprogramming 1985); Sean Goedecke, *How to read code*; Felienne Hermans, *The Programmer's Brain*.
+References: Peter Naur, *Programming as Theory Building* (Microprocessing and Microprogramming 1985); Sean Goedecke, *How to read code*; Felienne Hermans, *The Programmer's Brain*; Jonathan Sillito et al., *Questions Programmers Ask During Software Evolution Tasks*.

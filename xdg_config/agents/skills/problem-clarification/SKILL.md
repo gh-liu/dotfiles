@@ -1,6 +1,6 @@
 ---
 name: problem-clarification
-description: Clarify ambiguous requests with the user before designing a solution. Use when discovering the underlying need, separating requirements from proposed fixes, negotiating scope and priorities, or resolving unknowns with concrete scenarios.
+description: Clarify ambiguous software requirements before choosing a solution. Use when identifying the underlying need, resolving scope and priorities with the user, or confirming constraints and expected outcomes through concrete scenarios.
 metadata:
   kind: strategy
 ---
@@ -12,7 +12,7 @@ Clarify the need behind an ambiguous request before comparing solutions. Use the
 ## Discover the need behind the request
 
 - Separate confirmed facts, user-reported context, assumptions, and hypotheses; never invent unstated motivations, budgets, workloads, or thresholds.
-- Distinguish the problem (what is wrong or missing), the requirement (what condition must hold), and the solution (how the system changes). For solution-shaped requests, reconstruct the underlying problem as a testable hypothesis without dismissing the proposal, and verify it does not treat a symptom as a root cause.
+- Separate the problem, required outcome and proposed mechanism. Preserve a mechanism the user has mandated. If its purpose is unclear, use a recent concrete case to distinguish competing needs before comparing alternatives.
 - Separate the external environment (where domain rules and external contracts live) from the software under our control. Distinguish current environment behavior from post-change requirements, grounding each requirement in observable events and data crossing their interface.
 
 ## Resolve scope and priority questions with the user
@@ -32,10 +32,10 @@ Clarify the need behind an ambiguous request before comparing solutions. Use the
 
 ## Examples
 
-**Solution-shaped request.** `"Move session storage from MySQL to MongoDB"` may reflect an unverified hypothesis that current storage cannot meet write throughput or schema flexibility needs—reconstruct that underlying constraint before evaluating databases.
+**Solution-shaped request.** For “Move session storage to MongoDB,” check whether migration is already decided. If it is, clarify which session guarantees must survive the move. If it is a suggestion, use a representative workload to distinguish throughput limits from schema constraints.
 
 **Boundary interface vs. requirement.** In `Agent --[heartbeat event]--> Monitoring Service --[status]--> Operator`, heartbeat events are the interface mechanism, while accurate failure detection is the requirement.
 
 **Concrete clarification question.** Instead of `"What consistency do you need?"`, ask `"A write succeeds, but the read replica is two seconds behind. Should the next read wait, return stale data, or fail?"`
 
-References: Michael Jackson, *Problem Frames*; Pamela Zave and Michael Jackson, *Four Dark Corners of Requirements Engineering* (ACM TOSEM 1997); Ryan Singer, *Shape Up*.
+References: Michael Jackson, *Problem Frames*; Pamela Zave and Michael Jackson, *Four Dark Corners of Requirements Engineering* (ACM TOSEM 1997); Ryan Singer, *Shape Up*; GOV.UK, *Using In-Depth Interviews*.

@@ -1,6 +1,6 @@
 ---
 name: technical-writing
-description: Write and revise clear, verifiable technical prose. Use when structuring decision summaries, runbooks, handoffs, PR descriptions, or component contracts around reader needs and checking claims against evidence.
+description: Write and revise clear technical prose for a specific audience. Use when organizing decision summaries, procedures, handoffs, PR descriptions or component contracts around the reader’s task and verifying claims against evidence.
 metadata:
   kind: tactic
 ---
@@ -14,7 +14,7 @@ Technical writing helps a specific audience decide, follow a procedure, or take 
 Identify who will read the text and what they need to do afterward. When revising an existing document, preserve its language, technical details, and level of certainty.
 
 - **Making a decision.** Lead with the decision and the reason for the recommendation. Compare options under the same constraints. If the reader asked for a neutral comparison or the evidence cannot support a choice, show the trade-offs and what would settle them.
-- **Following a procedure.** Put preconditions first and real risks before their step. Order steps for execution, keep commands copyable, and include verification, rollback or recovery for state-changing steps, and failure investigation points.
+- **Following a procedure.** Order steps for execution, put prerequisites first and keep commands copyable. For each state change, describe the success signal and when to stop, investigate or recover. If retries could duplicate an effect, explain how to check whether the operation succeeded.
 - **Reviewing a pull request.** Lead the PR description with the change in observable behavior, affected callers, and verification results. Highlight the trade-off or remaining risk that needs the reviewer’s attention.
 - **Taking over work.** Lead with current status and impact scope, then completed work, verification results (flagging any results made stale by later edits), remaining tasks, blockers, and durable on-disk artifacts with their persistence state separately from session-only findings.
 - **Documenting a component contract.** Record external interfaces, invariants, side effects, error boundaries, and verification commands anchored to exact `file:symbol` references; omit internal loops, variable names, and private helpers. When checking docs against live code, report only concrete divergences rather than summarizing what still matches.
@@ -33,4 +33,4 @@ Identify who will read the text and what they need to do afterward. When revisin
 
 **Calibrate defensive caveats.** Drop *"Performance may vary depending on environment"* when no decision depends on it; relocate *"Running with `--force` drops local uncommitted state"* right before the command step where the operator chooses flags.
 
-References: ASD Simplified Technical English (ASD-STE100); Joseph M. Williams, *Style: Lessons in Clarity and Grace*; George D. Gopen and Judith A. Swan, *The Science of Scientific Writing* (American Scientist 1990); Barbara Minto, *The Pyramid Principle*.
+References: ASD Simplified Technical English (ASD-STE100); Joseph M. Williams, *Style: Lessons in Clarity and Grace*; George D. Gopen and Judith A. Swan, *The Science of Scientific Writing* (American Scientist 1990); Barbara Minto, *The Pyramid Principle*; Microsoft, *Writing Step-by-Step Instructions*.

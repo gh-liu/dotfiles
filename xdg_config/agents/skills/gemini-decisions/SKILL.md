@@ -1,6 +1,6 @@
 ---
 name: gemini-decisions
-description: Integrate and troubleshoot the Gemini Decisions API. Use when designing typed questions for Gemini Decision 2, building multimodal requests, interpreting probabilities and confidence, or distinguishing blocked and failed requests from negative answers.
+description: Use the Gemini Decisions API for closed-ended judgments. Use when building Gemini Decision 2 requests, choosing question types, interpreting probabilities, calibrating thresholds or diagnosing API errors and safety blocks.
 compatibility: Live requests require network access to the Gemini Decisions API and a GEMINI_API_KEY.
 metadata:
   kind: tactic
@@ -65,4 +65,10 @@ metadata:
 - If Google returns `User location is not supported for the API use`, check [available regions](https://ai.google.dev/gemini-api/docs/available-regions) instead of rewriting the question.
 - Check [`prompt_feedback.block_reason`](https://aistudio.google.com/api-reference/decisions#Resource:CreateDecisionResponse) before reading `answers`. If set, the entire request was blocked and no decisions were evaluated.
 - Match each `answers[id].type` to `questions[id].type` and read the field named by that type. Report missing or mismatched answers as errors, never as false or zero.
-- Calibrate thresholds per question type on representative labeled inputs, weighing false positives against false negatives. Escalate ambiguous or high-stakes outcomes rather than acting solely on the top answer.
+
+## Set action thresholds
+
+- Choose thresholds for the specific question and cost of false positives and false negatives. Tune on representative labeled examples and evaluate on separate cases. Escalate ambiguous or high-stakes outcomes.
+- If decisions depend on probability calibration, compare predicted event probabilities with observed frequencies on labeled data. Repeat after a material model or input shift. A `score` confidence value measures concentration, so it cannot stand in for the probability of a correct action.
+
+References: Google, *Decisions API*; Chuan Guo et al., *On Calibration of Modern Neural Networks*; Yaniv Ovadia et al., *Can You Trust Your Model’s Uncertainty? Evaluating Predictive Uncertainty Under Dataset Shift*.

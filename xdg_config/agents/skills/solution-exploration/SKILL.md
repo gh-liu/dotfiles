@@ -1,6 +1,6 @@
 ---
 name: solution-exploration
-description: Compare viable engineering solutions to a defined problem. Use when identifying or reconciling hard constraints, generating distinct alternatives to the smallest viable change, or assessing each option’s trade-offs, risks, costs, and assumptions.
+description: Compare viable engineering solutions to a defined problem. Use when establishing design constraints, generating distinct alternatives, or evaluating a minimal baseline and other options for trade-offs, operational risks and unverified assumptions.
 metadata:
   kind: strategy
 ---
@@ -16,7 +16,7 @@ Compare viable engineering solutions for a defined problem. Start with a minimal
 
 ## Generate distinct options
 
-- Start with the smallest change that meets every constraint, evolving from a working simple baseline rather than jumping to a complex rewrite (Gall's Law). Make alternatives differ in mechanism, boundary placement, or trade-off rather than wording.
+- Include the smallest change that satisfies every constraint. Separate independent choices from alternatives that compete for the same decision. Compare combinations when their interaction affects feasibility or cost, as with cache placement and invalidation across replicas.
 - For each additional layer, such as a proxy, queue, or cache, name a requirement or risk the baseline cannot address and a check that would demonstrate the benefit. Guard against the second-system effect when redesigning a v2 system—reject speculative features, configs, or generic platforms that lack a current requirement.
 - Weigh power against analyzable properties when designing abstractions: every added capability (such as Turing-complete configs or unrestricted plugins) sacrifices guarantees and future refactorability. Pre-register where each abstraction can leak under scale, congestion, or partial failure.
 - Keep end-to-end guarantees at the endpoints with the information to enforce them. A lower-layer check can improve performance without replacing the final correctness check.
@@ -24,7 +24,7 @@ Compare viable engineering solutions for a defined problem. Start with a minimal
 
 ## Compare trade-offs, risks, and assumptions
 
-- Exclude options that violate a hard constraint. If none survive, explain the conflict instead of relaxing a constraint. If only one survives, explain why rather than inventing another.
+- Exclude proven violations and explain why. If no option is confirmed, distinguish missing evidence from conflicting constraints without relaxing hard requirements. Name the check that would settle feasibility. If only one option works, explain why.
 - Compare the same scenarios and acceptance criteria across all viable solutions. Respect existing project patterns. Unless requirements say otherwise, prioritize correctness and security, then maintainability, then performance.
 - Identify where each design moves complexity rather than eliminating it (such as async watermarks, backpressure, retries, or cross-mechanism recovery). Compare structural coupling (shared schemas, libraries, deployment units), runtime coupling (synchronous calls, coordination, consistency), partial rollout, reversibility, and operational burden.
 - Across network or process boundaries, reject implicit single-machine assumptions (reliable network, zero latency, homogeneous topology). Treat retries, timeouts, and hedging as load amplifiers that require end-to-end deadlines, attempt budgets, and idempotency.
@@ -38,4 +38,4 @@ Compare viable engineering solutions for a defined problem. Start with a minimal
 
 **Conflicting hard constraints.** When a service requires both zero-downtime schema migration and synchronous strict foreign-key validation on a 200M-row table, report the lock-duration conflict instead of silently dropping a constraint, and present phased backfill trade-offs for the user to decide.
 
-References: Neal Ford, Mark Richards, Pramod Sadalage, and Zhamak Dehghani, *Software Architecture: The Hard Parts*; J. H. Saltzer, D. P. Reed, and D. D. Clark, *End-to-End Arguments in System Design* (ACM TOCS 1984); Frederick P. Brooks Jr., *The Mythical Man-Month*; Joel Spolsky, *The Law of Leaky Abstractions*; L. Peter Deutsch, *Fallacies of Distributed Computing*.
+References: Neal Ford, Mark Richards, Pramod Sadalage, and Zhamak Dehghani, *Software Architecture: The Hard Parts*; J. H. Saltzer, D. P. Reed, and D. D. Clark, *End-to-End Arguments in System Design* (ACM TOCS 1984); Frederick P. Brooks Jr., *The Mythical Man-Month*; Joel Spolsky, *The Law of Leaky Abstractions*; L. Peter Deutsch, *Fallacies of Distributed Computing*; Allan MacLean et al., *Questions, Options, and Criteria: Elements of Design Space Analysis*.

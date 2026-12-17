@@ -35,6 +35,7 @@ A verifier is a reusable judge for candidate outputs, such as generated code or 
 ## Calibrate the verifier against known outcomes
 
 - Calibrate with a known-good candidate and a plausible near-miss. Check that each gets the expected verdict for the right reason. Include a broken verifier run for the inconclusive path and a different valid implementation if the check might overfit one solution.
+- Where historical failures exist, check whether the verifier catches them as well as synthetic faults. Report false accepts, false rejects and inconclusive cases separately. Record the size and source of each set before comparing rates.
 - If a wrong candidate passes, add it to the calibration cases and strengthen the evidence. If a valid candidate fails, fix the verifier rather than forcing the candidate to match the reference. Re-run all calibration cases after every verifier change.
 - If the verifier works but its verdict does not address the user's goal, revisit the claim.
 - Report which calibration cases ran and which verdicts they produced. If you cannot run them, deliver the verifier as unvalidated and name the missing calibration cases.
@@ -45,4 +46,4 @@ A verifier is a reusable judge for candidate outputs, such as generated code or 
 
 **Model-graded summaries.** No reference summary exists, so narrow the claim to "every statement is supported by the source" and judge it with a model grader as a partial verifier. Calibrate the grader on reviewer-labeled summaries, including a fluent summary with one fabricated figure as the near-miss. Report refusals or malformed grader output as inconclusive, and state that a pass says nothing about coverage.
 
-References: Earl T. Barr et al., *The Oracle Problem in Software Testing: A Survey*; Jason Wei, *Asymmetry of verification and verifier's rule*; René Just et al., *Are Mutants a Valid Substitute for Real Faults in Software Testing?*; Anthropic, *Demystifying evals for AI agents*.
+References: Earl T. Barr et al., *The Oracle Problem in Software Testing: A Survey*; Jason Wei, *Asymmetry of verification and verifier's rule*; René Just et al., *Are Mutants a Valid Substitute for Real Faults in Software Testing?*; Anthropic, *Demystifying evals for AI agents*; Andreas Zeller et al., *The Fuzzing Book* (Mutation Analysis).

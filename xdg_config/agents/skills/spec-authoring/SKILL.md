@@ -12,7 +12,7 @@ Author or revise a software specification that turns an agreed direction into an
 ## Separate normative contracts from internals and context
 
 - Write normative clauses against external interfaces, wire or storage formats, persisted records, and visible side effects. Keep private helper names, internal data structures, and internal call sequences out of the specification unless they are part of the public contract.
-- Mark **normative** clauses explicitly (`MUST`, `MUST NOT`, `SHOULD`, `MAY`) and separate them from **informative** prose (background, motivation, worked examples) so reviewers and implementers know which statements bind the implementation.
+- Separate binding requirements from background and examples. Follow the project’s convention for requirement levels. If using BCP 14, declare it and reserve the special meanings for uppercase keywords such as `MUST`, `SHOULD`, and `MAY`.
 - Replace vague qualifiers (“handle appropriately”, “reasonable retry”, “gracefully”) with concrete rules so readers and coding agents do not silently resolve ambiguity in conflicting ways.
 - Organize settled decisions, explicit non-goals, and open questions into distinct sections. Leave unresolved contract choices explicitly open instead of inventing defaults to finish the draft.
 
@@ -22,6 +22,7 @@ Author or revise a software specification that turns an agreed direction into an
 - Document error and partial-failure contracts by caller action (retryable vs. terminal, invalid request vs. dependency failure, ambiguous timeout), stating what persisted state changes are allowed on failure and how callers or operators recover. State known abstraction leak conditions honestly (such as eventual consistency windows, ordering limits, or lock behavior) instead of hiding them.
 - For stateful resources or protocols, document off-nominal transitions alongside the normal path—illegal transitions, duplicate deliveries, out-of-order events, cancellation, and timeouts—explicitly stating both forbidden corruptions and terminal completion or recovery states.
 - When a specification spans persisted formats, public APIs, or rolling deployments, document compatibility and evolution rules—covering both documented schemas and observable behaviors callers may rely on (Hyrum's Law)—along with unknown-version handling, migration, rollback, and deprecation conditions.
+- Check compatibility in each supported direction. A new response enum value may be legal in the new schema while breaking an older reader. State how that reader handles unknown values or how rollout prevents the mismatch.
 
 ## Keep the specification lean and linked to executable truth
 
@@ -48,4 +49,4 @@ Author or revise a software specification that turns an agreed direction into an
 
 For empirical studies, failure data, and the limits of specification workflows, see [Evidence and field notes](references/evidence.md).
 
-References: Scott Bradner, *Key words for use in RFCs to Indicate Requirement Levels* (RFC 2119); David L. Parnas and Paul C. Clements, *A Rational Design Process: How and Why to Fake It* (IEEE TSE 1986); Daniel M. Berry, Erik Kamsties, and Michael M. Krieger, *From Contract Drafting to Software Specification*; Robyn R. Lutz, *Analyzing Software Requirements Errors in Safety-Critical, Embedded Systems* (IEEE RE 1993); Chris Newcombe et al., *How Amazon Web Services Uses Formal Methods* (CACM 2015); Shyam Agarwal et al., *Spec-Driven Development as Prescribed and as Practiced* (arXiv:2608.25202).
+References: Scott Bradner, *Key words for use in RFCs to Indicate Requirement Levels* (RFC 2119); David L. Parnas and Paul C. Clements, *A Rational Design Process: How and Why to Fake It* (IEEE TSE 1986); Daniel M. Berry, Erik Kamsties, and Michael M. Krieger, *From Contract Drafting to Software Specification*; Robyn R. Lutz, *Analyzing Software Requirements Errors in Safety-Critical, Embedded Systems* (IEEE RE 1993); Chris Newcombe et al., *How Amazon Web Services Uses Formal Methods* (CACM 2015); Shyam Agarwal et al., *Spec-Driven Development as Prescribed and as Practiced* (arXiv:2608.25202); Barry Leiba, *Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words* (RFC 8174); Google, *AIP-180: Backwards Compatibility*.

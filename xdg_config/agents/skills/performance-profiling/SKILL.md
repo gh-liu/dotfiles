@@ -1,6 +1,6 @@
 ---
 name: performance-profiling
-description: Locate performance bottlenecks under representative workloads. Use when investigating tail latency, throughput, CPU or memory usage, or verifying an end-to-end speedup.
+description: Locate performance bottlenecks and validate optimizations under representative workloads. Use when profiling CPU and wait time, assessing benchmark validity, estimating speedup limits or measuring end-to-end latency, throughput and resource costs.
 metadata:
   kind: practice
 ---
@@ -24,7 +24,7 @@ Locate the dominant bottleneck with representative measurements before changing 
 ## Audit measurement validity before trusting numbers
 
 - Profile release-like builds with realistic input sizes and data distributions. Debug builds and toy inputs distort inlining, allocation, and cache locality.
-- Distinguish **open-loop** workloads (arrivals independent of server speed) from **closed-loop** clients. Guard against **coordinated omission**, where a slow or paused server delays the load generator and hides queued tail latency.
+- Match the load model to production. Closed-loop clients wait for responses, which can hide arrivals during a stall (coordinated omission). For independent arrivals, compare scheduled, started, dropped and completed requests. A saturated generator can hide queueing delays even in an open-loop test.
 - Separate cold starts from steady state. Prevent dead-code elimination in microbenchmarks and alternate run order to reduce drift.
 - Cross-check steady-state concurrency, throughput, and mean latency with Little's Law (`L = λW`). Large disagreements expose mismatched measurement boundaries, dropped work, or non-steady-state distortion before you optimize.
 - Compare the measured effect against run-to-run variation and the gain needed to change the decision. Check sensitivity to binary layout and environment before attributing small shifts to the change.
@@ -45,4 +45,4 @@ Locate the dominant bottleneck with representative measurements before changing 
 
 **Check the denominator.** Of 100 requests, 98 take 90 ms and two take 590 ms. Removing 500 ms of serial work from each slow request cuts total time by 10%. Mean latency falls from 100 to 90 ms (1.11× speedup), while nearest-rank p99 falls from 590 to 90 ms (6.56×).
 
-References: Brendan Gregg, *Systems Performance*; John D. C. Little, *A Proof for the Queuing Formula: L = λW* (Operations Research 1961); Jeffrey Dean and Luiz André Barroso, *The Tail at Scale* (CACM 2013); Todd Mytkowicz et al., *Producing Wrong Data Without Doing Anything Obviously Wrong!* (ASPLOS 2009); Gil Tene, *How NOT to Measure Latency* (and Marc Brooker, *Open and Closed, Omission and Collapse*).
+References: Brendan Gregg, *Systems Performance*; John D. C. Little, *A Proof for the Queuing Formula: L = λW* (Operations Research 1961); Jeffrey Dean and Luiz André Barroso, *The Tail at Scale* (CACM 2013); Todd Mytkowicz et al., *Producing Wrong Data Without Doing Anything Obviously Wrong!* (ASPLOS 2009); Gil Tene, *How NOT to Measure Latency* (and Marc Brooker, *Open and Closed, Omission and Collapse*); Grafana Labs, *Open and Closed Models*.

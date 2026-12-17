@@ -1,6 +1,6 @@
 ---
 name: git-commit
-description: Create atomic Git commits and write or review commit messages. Use when planning how to split changes, staging and verifying individual commits, auditing a commit series for atomicity, or folding follow-up edits into unpushed history with git-absorb or fixup.
+description: Plan, stage, verify and review atomic Git commits. Use when deciding commit boundaries, checking a series, drafting commit messages or incorporating follow-up edits into unpushed commits.
 metadata:
   kind: tactic
 ---
@@ -32,7 +32,7 @@ If asked only to draft or review a message, propose a split, or audit a commit s
 
 - Read `git log --reverse --stat <base>..HEAD` and `git diff <base> HEAD`. Use the starting tip for new commits or the parent of the earliest rewritten commit for a rewrite. For a root series, inspect `git log --reverse --stat HEAD` and compare `HEAD` against the empty tree (`git diff "$(git hash-object -t tree /dev/null)" HEAD`) for the net diff.
 - Compare each subject and body with its own patch (`git show <sha>`). Flag any later commit that supplies a missing caller, test, generated file, or lint fix for an earlier commit.
-- Compare the net change with the intended scope and verify the integrated result. Report unverified steps or misplaced changes.
+- Compare the net change with the intended scope and verify the integrated result. If a check ran only on the final tree, identify which intermediate commits remain unverified. Report skipped checks or misplaced changes.
 
 ## Fold follow-up edits into local commits
 
@@ -64,4 +64,4 @@ Not verified:
 - Excel locale auto-formatting on Windows.
 ```
 
-References: Chris Beams, *How to Write a Git Commit Message*; Kim Herzig and Andreas Zeller, *The Impact of Tangled Code Changes* (MSR 2013); Leslie Lamport, *State the Problem Before Describing the Solution* (ACM SIGSOFT SEN 1978).
+References: Chris Beams, *How to Write a Git Commit Message*; Kim Herzig and Andreas Zeller, *The Impact of Tangled Code Changes* (MSR 2013); Leslie Lamport, *State the Problem Before Describing the Solution* (ACM SIGSOFT SEN 1978); Scott Chacon and Ben Straub, *Pro Git*.

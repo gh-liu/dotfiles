@@ -22,6 +22,7 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 
 - Parse untrusted input into constrained domain types instead of running void or boolean `validate()` checks that discard proof. Perform cheap auth or size guards before expensive parsing when DoS matters.
 - Replace scattered boolean flags and mutually dependent optional fields with explicit tagged states or sum types so illegal state combinations cannot be constructed.
+- Distinguish facts that remain true for a value from facts that can change between checking and writing. A typed account ID can guarantee valid syntax. Enforce uniqueness at the shared write boundary where concurrent requests compete.
 - For finite control lifecycles, centralize `State × Event -> State` transitions in one table or match expression and handle undefined transitions explicitly instead of swallowing them in a catch-all branch.
 - For non-trivial loops, cursors, or index intervals, state the boundary invariant explicitly and make each branch preserve it rather than patching off-by-one errors with trial-and-error `+1`/`-1` tweaks.
 - Derive or reuse types directly from libraries and source schemas instead of mirroring parallel definitions that drift out of sync.

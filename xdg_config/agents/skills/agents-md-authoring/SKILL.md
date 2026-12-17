@@ -35,7 +35,8 @@ Use this guidance when the instructions themselves are the deliverable. Reading 
 
 - Resolve linked paths and verify command names, prerequisites, and targets against the project. Run safe checks within scope. Distinguish static inspection from observed execution.
 - Compare a task that should trigger the rule with a nearby task that should remain unaffected. Check the effective instructions from each relevant starting directory. For a deletion, identify what still prevents the original mistake or why the risk has gone away.
-- To test behavioral impact, replay the same request in fresh contexts with and without the rule. Hold the tool, model, starting directory, and repository state fixed apart from the instruction. Compare actions or artifacts against the expected decision. Report untested cases and distinguish a predicted effect from an observed one.
+- To measure behavioral impact, replay the same request in fresh contexts with and without the rule. Hold the tool, model, starting directory, and repository state fixed apart from the instruction.
+- Check separately whether the tool loaded the rule, the agent changed its action, and the task succeeded. For efficiency claims, compare cost or time alongside task outcomes. Report untested cases and distinguish predicted effects from observations.
 
 ## Examples
 
@@ -44,3 +45,5 @@ Use this guidance when the instructions themselves are the deliverable. Reading 
 **Local exception.** The root guide recommends `make test`, but it skips `native/`. If the guide claims full coverage, correct that claim. Document the native test command where native tasks will see it. Check that a native fix runs the missing suite and a docs edit does not acquire a native toolchain requirement.
 
 **Retired workaround.** A pinned tool once required serial tests. Confirm the supported versions no longer have the defect and check a parallel run before removing the workaround. Preserve the restriction for any supported environment still affected.
+
+References: Thibaud Gloaguen et al., *Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents?*; Jai Lal Lulla et al., *On the Impact of AGENTS.md Files on the Efficiency of AI Coding Agents*.

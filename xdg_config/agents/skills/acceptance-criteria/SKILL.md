@@ -1,6 +1,6 @@
 ---
 name: acceptance-criteria
-description: Turn a known requirement into concrete acceptance criteria before implementation. Use when defining observable pass/fail conditions, setting performance or reliability thresholds, and deriving test cases for invariants, safety, and progress. Specify the checks rather than implementing a grader.
+description: Define implementation-independent acceptance criteria and concrete scenarios for a known requirement. Use when specifying observable outcomes, measurable thresholds or safety and progress guarantees. Skip implementation of test suites and graders.
 metadata:
   kind: strategy
 ---
@@ -24,6 +24,7 @@ Define what must be observable for a known requirement to pass. The output is a 
 ## Pair safety with liveness
 
 - For stateful or concurrent behavior, specify both what must never happen (duplicate effects, stale overwrites, data loss) and what must eventually happen (completion, recovery, convergence).
+- State which progress assumptions matter, such as dependency recovery or fair scheduling. Without an agreed deadline, an unfinished run alone cannot establish that completion is impossible.
 - Try to satisfy the criterion by doing nothing, dropping requests, or always returning an error. If that works, add the missing progress guarantee.
 
 ## Derive scenarios that constrain the design
@@ -40,6 +41,6 @@ Define what must be observable for a known requirement to pass. The output is a 
 
 **Safety + liveness for hot reload.** Instead of *"Support hot config reload"*, write *"All healthy nodes converge to the latest config version within 5 seconds of publish (liveness), and an out-of-order older version never overwrites a newer version (safety; near-miss: eventual convergence that briefly reverts to an older version during retry must fail)."*
 
-**Outcome over mechanism for deduplication.** Instead of *"Store processed message IDs in Redis with a 24h TTL"*, write *"A valid event eventually produces its business effect. Concurrent retries or redelivery after a worker restart must not repeat that effect for the same event ID within the 24-hour deduplication window." Deliver the same ID twice concurrently before either attempt finishes. Expect exactly one effect: two expose a race, and zero exposes a design that drops both deliveries.*
+**Deduplication and progress.** For an agreed 24-hour window, deliver the same valid event ID concurrently and replay it after a restart within that window. Require one eventual business effect. Two effects violate safety. Dropping every delivery with no recovery path violates progress. Check that a distinct event with the same payload can still succeed.
 
-References: Tom Gilb, *Competitive Engineering*; Suzanne Robertson and James Robertson, *Mastering the Requirements Process*; Len Bass, Paul Clements, and Rick Kazman, *Software Architecture in Practice*; Gojko Adzic, *Specification by Example*; Bowen Alpern and Fred B. Schneider, *Recognizing Safety and Liveness* (Distributed Computing 1987).
+References: Tom Gilb, *Competitive Engineering*; Suzanne Robertson and James Robertson, *Mastering the Requirements Process*; Len Bass, Paul Clements, and Rick Kazman, *Software Architecture in Practice*; Gojko Adzic, *Specification by Example*; Bowen Alpern and Fred B. Schneider, *Recognizing Safety and Liveness* (Distributed Computing 1987); Bowen Alpern and Fred B. Schneider, *Defining Liveness*.

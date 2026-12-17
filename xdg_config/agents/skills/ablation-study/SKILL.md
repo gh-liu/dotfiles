@@ -27,11 +27,12 @@ Verify that the baseline exercises the factor and the variant bypasses or replac
 
 - **Stochastic runs:** Repeat across matched random seeds (and data splits or input orderings) with identical settings inside each pair.
 - **Timing runs:** Alternate run order; reset caches and shared state for cold starts, or warm up each variant independently before steady-state timing.
-- **Independent units:** Match repetition to the claim—for retraining, compute one paired difference per seed run rather than per example.
+- **Independent units:** Pair at the level the claim generalizes over. For retraining, compare per-seed results. For generalization across tasks, aggregate repeats within each task before comparing tasks.
 
 ## Interpret and report
 
-- Report both configurations' values, the difference's size and direction, reproduction conditions, and covered inputs. For design-only or blocked runs, report the plan and decision criteria without measured results.
+- Report both configurations’ measured values, paired differences, reproduction conditions and covered inputs. For blocked or design-only runs, report the plan and decision criteria without results.
+- Limit attribution to the tested configuration. Removing a factor from one system cannot establish what adding it to a different system would do.
 - For noisy metrics, quantify uncertainty across independent pairs (such as a confidence interval for the mean difference). Assess direction against zero and practical significance against any agreed decision threshold separately.
 - For deterministic metrics, report exact paired differences and confirm that unaffected controls stay unchanged.
 - Do not treat non-significant results as proof of no effect without checking statistical power.
@@ -46,4 +47,4 @@ Verify that the baseline exercises the factor and the variant bypasses or replac
 
 **Can two edits be removed together?** A writer and reader both switch formats. Reverting either alone breaks the round trip. Revert both while keeping the rest of the fix. If the regression and compatibility tests pass, neither format edit is needed for those cases. Single deletions cannot establish a globally smallest patch.
 
-References: Ron Kohavi, Diane Tang, and Ya Xu, *Trustworthy Online Controlled Experiments*; Paul R. Cohen, *Empirical Methods for Artificial Intelligence*; Zachary C. Lipton and Jacob Steinhardt, *Troubling Trends in Machine Learning Scholarship* (ACM Queue 2019); Xavier Bouthillier et al., *Accounting for Variance in Machine Learning Benchmarks* (MLSys 2021).
+References: Ron Kohavi, Diane Tang, and Ya Xu, *Trustworthy Online Controlled Experiments*; Paul R. Cohen, *Empirical Methods for Artificial Intelligence*; Zachary C. Lipton and Jacob Steinhardt, *Troubling Trends in Machine Learning Scholarship* (ACM Queue 2019); Xavier Bouthillier et al., *Accounting for Variance in Machine Learning Benchmarks* (MLSys 2021); NIST/SEMATECH, *Confidence Intervals for Differences Between Means*.

@@ -1,6 +1,6 @@
 ---
 name: code-and-design-review
-description: Review code and design artifacts without changing them. Use when auditing a spec, implementation plan, configuration, diff, commit, or PR for defects, unnecessary complexity, and test gaps, and reporting evidence-backed findings by severity.
+description: Review designs and code changes against their requirements without editing them. Use when assessing a proposal, spec, plan, configuration change, commit, diff or PR for defects, complexity, risks and missing tests.
 metadata:
   kind: strategy
 ---
@@ -25,6 +25,7 @@ Review a proposed design or implementation against its requirements, contracts, 
 
 - For an explicit diff, stop if it is empty. For working-tree reviews, check staged, unstaged, and untracked files in scope before reporting no changes.
 - Trace relevant callers, types, schemas, and dependency manifests before judging impact. For a diff, compare the same path before and after. Identify defects the change introduces, exposes, or worsens. Separate unrelated existing issues from regressions and flag uncertain attribution.
+- For configuration changes, trace how the consumer loads defaults and overrides. Check which value takes effect in the affected environment and whether the change alters behavior for existing users.
 - Check whether each change sits in the layer that owns its invariant or contract; flag logic patched onto a caller, transport, or UI boundary instead of the owning module.
 - Check available build, typecheck, lint, and test results before treating a change as ready, flagging missing, failing, or stale checks.
 - Verify failure paths, boundary conditions, concurrency, and rollback states against system invariants. Flag shotgun parsing where validation interleaves with irreversible side effects, or void checks that drop type proof.
@@ -39,7 +40,8 @@ Review a proposed design or implementation against its requirements, contracts, 
 
 - Lead with the overall judgment—including any missing, failing, stale, or incomplete verification—so the author knows immediately whether the change is ready or blocked.
 - For multi-file or cross-layer diffs, orient the reader with a brief layer or data-flow map that attaches key diff hunks (`file:line`) and related findings to the boundary they touch; skip the map for localized single-file edits.
-- Order actionable findings by severity (blocking defects and contract breaks first, then simplification opportunities and test gaps). Anchor each finding to `file:line` or, for a discussion, the specific claim. Describe a concrete consequence and propose a minimal fix.
+- Order findings by impact. Anchor each to `file:line` or a specific claim. For a behavior defect, trace a reachable trigger to the consequence. For a flawed argument, identify the unsupported premise or inference. Suggest the smallest correction.
+- If reachability depends on an unverified condition, report the risk and the evidence needed to settle it. Keep optional suggestions separate from blocking defects.
 - Flag any existing documentation, runbooks, or shared contracts that must be updated if the change or proposed fix alters an interface or invariant.
 - Escalate findings that rely on unwritten team conventions outside the codebase or document rather than contesting or dropping them silently.
 
@@ -51,4 +53,4 @@ Review a proposed design or implementation against its requirements, contracts, 
 
 **Layer-anchored diff walkthrough.** For a checkout change touching API, service, and repository files, outline the flow (`HTTP handler -> CheckoutService -> OrderRepo`), attach each file's key diff (`file:line`) and findings under its layer so misplaced validation in the handler stands out immediately, then list actionable findings by severity.
 
-References: Karl E. Wiegers, *Peer Reviews in Software*; Google Engineering Practices, *How to do a code review*; John Ousterhout, *A Philosophy of Software Design*; Titus Winters et al., *Software Engineering at Google* (Hyrum's Law).
+References: Karl E. Wiegers, *Peer Reviews in Software*; Google Engineering Practices, *How to do a code review*; John Ousterhout, *A Philosophy of Software Design*; Titus Winters et al., *Software Engineering at Google* (Hyrum's Law); Alberto Bacchelli and Christian Bird, *Expectations, Outcomes, and Challenges of Modern Code Review*.
