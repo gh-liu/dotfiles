@@ -24,7 +24,7 @@ Review a proposed design or implementation against its requirements, contracts, 
 ## Review implementations and changes
 
 - For an explicit diff, stop if it is empty. For working-tree reviews, check staged, unstaged, and untracked files in scope before reporting no changes.
-- Trace relevant callers, types, schemas, and dependency manifests before judging impact.
+- Trace relevant callers, types, schemas, and dependency manifests before judging impact. For a diff, compare the same path before and after. Identify defects the change introduces, exposes, or worsens. Separate unrelated existing issues from regressions and flag uncertain attribution.
 - Check whether each change sits in the layer that owns its invariant or contract; flag logic patched onto a caller, transport, or UI boundary instead of the owning module.
 - Check available build, typecheck, lint, and test results before treating a change as ready, flagging missing, failing, or stale checks.
 - Verify failure paths, boundary conditions, concurrency, and rollback states against system invariants. Flag shotgun parsing where validation interleaves with irreversible side effects, or void checks that drop type proof.

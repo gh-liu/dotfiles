@@ -37,8 +37,8 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 ## Separate refactoring from behavior changes
 
 - Complete preparatory structural tidying as strictly behavior-preserving steps before changing behavior so regressions stay easy to isolate.
-- Verify the original intent (git history, callers, or tests) before deleting logic that looks redundant or unused.
-- Sequence shared-interface migrations additively (expand, migrate callers and tests, then remove the old form) instead of a flag day.
+- Before deleting apparently redundant logic, check which callers, tests, or compatibility guarantees still rely on it. Consult history when the current evidence leaves its purpose unclear.
+- Migrate interfaces in stages when old and new versions must coexist across consumers, stored data, or rollback windows. Retire the old form once those obligations end. When all callers can change atomically and no compatibility constraint remains, update both sides together.
 
 ## Examples
 

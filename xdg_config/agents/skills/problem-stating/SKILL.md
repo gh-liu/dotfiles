@@ -25,7 +25,7 @@ Write or revise a problem statement from confirmed facts. It should tell readers
 
 **Solution-leaking vs. independent problem.** Instead of *"Problem: `buildFileUrl()` concatenates paths without calling `encodeSegment()`"*, write *"Problem: Opening tracked files whose paths contain `#` or `?` prints `Invalid URL` and opens an empty view; paths containing `%20` decode to spaces and fail with `path not found`."*
 
-**Correctness condition before mechanism.** Instead of *"Add a cache TTL of 60 seconds"*, state *"Repeated reads within one minute hit the upstream API and trigger rate limits; a valid fix bounds upstream requests per key without serving data older than one minute."*
+**A proposed TTL leaves two questions open.** “Cache results for 60 seconds” establishes neither throttling nor a freshness budget. Check what actually fails and how stale data may be. If logs show rate limits but the freshness requirement is unknown, describe the throttled reads and leave that limit open.
 
 **Symptom vs. cause.** State *"Problem: Retrying a timed-out checkout charges the card twice"* separately from *"Cause: The retry request generates a new idempotency key"*, so reviewers can agree on the defect even if they prefer a different fix.
 

@@ -7,7 +7,7 @@ metadata:
 
 # Failure diagnosis
 
-Diagnose an unexplained failure by finding where execution first diverges from the contract and which cause explains it. If primary evidence already confirms the cause, skip diagnosis and proceed to reporting or fixing.
+Trace each unexplained failure to the first divergence from its contract. If primary evidence already establishes the cause, report it directly or proceed with an authorized fix.
 
 ## Trace to the first divergence
 
@@ -23,13 +23,13 @@ Diagnose an unexplained failure by finding where execution first diverges from t
 
 ## Report the causal chain
 
-- Confirm the root cause explains all observed symptoms rather than only one; lead with that cause and trace the chain to each symptom, noting ruled-out alternatives and the trigger condition a regression check should cover.
-- If a blocker prevents confirmation, name the remaining candidate causes and the discriminating check needed to separate them.
+- Group symptoms by trigger and execution path. Trace each confirmed cause to the symptoms it explains. Check whether the same evidence holds for the other groups before attributing them to that cause.
+- For unresolved symptoms, name the remaining hypotheses and the check that would distinguish them. Report what a regression test should reproduce for each confirmed cause.
 
 ## Examples
 
 **Symptom vs. first divergence.** Checkout throws `NullPointerException` while formatting the receipt. Tracing backward shows `discountRule` becomes `null` during cart deserialization when an expired coupon is present, making deserialization the first divergence.
 
-**Minimal discriminating check.** Two hypotheses explain 502 errors after a deploy: upstream timeout or a missing TLS CA bundle. Inspecting one proxy error log entry distinguishes `upstream timed out` from `x509: certificate signed by unknown authority` before reading application code.
+**Same status, different failures.** Some 502s log `upstream timed out` and others log `x509: certificate signed by unknown authority`. Correlate each group with its upstream and deployment instance. Verify the certificate chain for TLS failures and trace where timed-out requests stalled. A certificate fix alone leaves the timeouts unexplained.
 
 References: Andreas Zeller, *Why Programs Fail* (and *Isolating Cause-Effect Chains from Computer Programs*, FSE 2002); David J. Agans, *Debugging*; Joel Spolsky, *The Law of Leaky Abstractions*.
