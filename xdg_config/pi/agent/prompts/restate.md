@@ -6,12 +6,12 @@ argument-hint: "[topic]"
 Restate your understanding of: ${@:-the current discussion in this session}
 
 Strategy:
-- Apply the latest instructions and corrections relevant to the topic. Focus on the current understanding, not a chronological recap.
-- If the topic is unclear, restate what is already known and flag what is missing rather than guessing.
+- Apply the latest relevant corrections. Paraphrase what holds now and drop superseded proposals.
+- If the topic is unclear, state what you can establish and identify the gap.
 
 Output:
-- Explain your understanding in your own words. Distinguish confirmed facts, requirements, and decisions from assumptions and unaccepted proposals.
-- For a task, include the intended outcome, scope, constraints, and agreed acceptance criteria. Label inferred criteria as assumptions. Mention progress only when it changes what remains to be done.
-- Flag ambiguities or open questions that could materially change your understanding.
+- Lead with the outcome as you understand it. For a task, include scope, constraints and agreed acceptance criteria. Mention progress only when it changes what remains.
+- Distinguish confirmed facts, requirements and decisions from assumptions, inferred criteria and proposals awaiting agreement. Keep the user's degree of commitment intact.
+- Where two readings would change the work, name the difference and ask the smallest question that resolves it. Omit routine requests for confirmation.
 
 Boundary: Read-only. Use only the conversation and cited references. Clarify what you understand without judging the merits, investigating further, planning, or implementing changes.
