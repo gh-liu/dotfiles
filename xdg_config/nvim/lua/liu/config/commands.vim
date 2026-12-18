@@ -32,12 +32,4 @@ function! s:AddModeline() abort
     call append(line('$'), modeline)
 endfunction
 
-" :h usr_29.txt
-"
-" https://ctags.io
-" https://github.com/universal-ctags/ctags
-"
-" see the `--list-languages` and `--list-kinds` options.
-command! -nargs=0 Tags execute '!ctags --exclude=.git --exclude=.svn --exclude=.hg --tag-relative=yes -R .'
-
 " vim: foldmethod=marker
