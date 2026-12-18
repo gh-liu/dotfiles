@@ -427,6 +427,8 @@ install_bins() {
 		# 	uv tool install mitmproxy
 		uv tool install awscli
 		uv tool install clickhousectl
+
+		uv tool install tombi
 	fi
 
 	# Cargo
@@ -513,7 +515,6 @@ install_lsp() {
 	if have_cmd cargo; then
 		# rustup component add rust-analyzer
 		# cargo install jinja-lsp
-		cargo install tombi
 		# cargo install --git https://github.com/ribru17/ts_query_ls.git ts_query_ls
 		cargo install vimdoc-language-server
 
