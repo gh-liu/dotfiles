@@ -583,7 +583,7 @@ require("conform").setup({
 		markdown = { "injected" },
 		json = { "jq" },
 		yaml = { "yamlfmt" },
-		toml = { "taplo" },
+		toml = { "tombi" },
 		proto = { "buf" },
 		sh = { "shfmt" },
 		zsh = { "shfmt" },

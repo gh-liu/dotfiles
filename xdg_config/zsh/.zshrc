@@ -341,9 +341,10 @@ path+=("$CARGO_BIN")
 # 7. lang: zig{{{
 path+=("$LIU_ENV/ziglang/zig")
 # }}}
-# 7. lang: js{{{
-export NVM_DIR="$HOME/env/nodejs/nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh" # This loads nvm
+# 7. lang: nodejs{{{
+path=("$LIU_ENV/nodejs/node/bin" $path)
+# }}}
+# 7. lang: bun{{{
 ## bun: curl -fsSL https://bun.sh/install | bash
 export BUN_INSTALL="$LIU_ENV/nodejs/bun"
 path=("$BUN_INSTALL/bin" $path)

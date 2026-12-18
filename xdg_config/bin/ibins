@@ -1,617 +1,353 @@
 #! /bin/bash
+# Install tools by scenario. Language runtimes (go/bun/uv/cargo/zig/...) come from `ilangs`.
 
-# ======= helper
-: "${OS:=$(uname -s | tr '[:upper:]' '[:lower:]')}"
-: "${ARCH:=$(uname -m)}"
-have_cmd() {
-	command -v "$1" >/dev/null 2>&1
-}
-link_local_bin() {
-	local src=$1
-	local name=${2:-$(basename "$src")}
-	mkdir -p ~/.local/bin
-	ln -sfn "$src" ~/.local/bin/"$name"
-}
-norm_arch() {
-	printf '%s' "$ARCH" | sed 's/^x86_64$/amd64/; s/^aarch64$/arm64/'
-}
-gh_latest_tag() {
-	gh release list --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName' -R "$1"
-}
+# Bootstrap {{{
+SCRIPT_PATH=${BASH_SOURCE[0]}
+while [[ -L "$SCRIPT_PATH" ]]; do
+	TARGET=$(readlink "$SCRIPT_PATH") || exit 1
+	[[ "$TARGET" == /* ]] || TARGET="$(dirname "$SCRIPT_PATH")/$TARGET"
+	SCRIPT_PATH=$TARGET
+done
+SCRIPT_DIR=$(cd -P -- "$(dirname -- "$SCRIPT_PATH")" && pwd) || exit 1
+# shellcheck source=lib/install.bash
+source "$SCRIPT_DIR/lib/install.bash" || exit 1
+# }}}
 
-gh_download_release() {
-	local repo=$1
-	local pattern=$2
-	local dir=$3
-	gh release download -R "$repo" --pattern "$pattern" --dir "$dir" --clobber
-}
+# Release installers {{{
 
-extract_archive() {
-	local archive=$1
-	local dir=${2:-.}
-
-	case "$archive" in
-	*.tar.gz | *.tgz)
-		tar -xzf "$archive" -C "$dir"
-		;;
-	*.tar.xz)
-		tar -xJf "$archive" -C "$dir"
-		;;
-	*.zip)
-		unzip -q "$archive" -d "$dir"
-		;;
-	*)
-		echo "unsupported archive: $archive" >&2
-		return 1
-		;;
-	esac
-}
-# ======= helper
-
-# ======= kubernetes / container
+# Kubernetes {{{
+# Manage Kubernetes resources and workloads.
 _install_kubectl() {
-	# https://dl.k8s.io/
-	local version
+	local version arch
 	version=$(curl -fsSL https://dl.k8s.io/release/stable.txt) || return 1
-	local bin="https://dl.k8s.io/release/${version}/bin/${OS}/$(norm_arch)/kubectl"
-	curl -o ~/.local/bin/kubectl -L "$bin"
-	chmod +x ~/.local/bin/kubectl
+	arch=$(norm_arch)
+	install_url_bin "https://dl.k8s.io/release/${version}/bin/${OS}/${arch}/kubectl" kubectl
 }
 
-_install_helm() {
-	go install helm.sh/helm/v4/cmd/helm@latest
-}
-
+# Run containers using a Docker-compatible CLI for containerd.
 _install_nerdctl() {
 	[[ "$OS" == darwin ]] && {
 		echo "nerdctl: no macOS release available, skipping" >&2
 		return 0
 	}
-	local arch tmpdir
-	arch=$(norm_arch)
-	tmpdir=$(mktemp -d)
-
-	local archive_pattern=nerdctl-[0-9]*-${OS}-${arch}.tar.gz
-	gh_download_release \
-		containerd/nerdctl \
-		"$archive_pattern" \
-		"$tmpdir" || return 1
-	extract_archive "$tmpdir"/$archive_pattern "$tmpdir" || return 1
-	mv "$tmpdir"/nerdctl ~/.local/bin/nerdctl || return 1
-	chmod +x ~/.local/bin/nerdctl || return 1
-	rm -rf "$tmpdir"
+	gh_install_bin containerd/nerdctl "nerdctl-[0-9]*-${OS}-$(norm_arch).tar.gz" nerdctl nerdctl
 }
 
+# Install the container runtime daemon.
 _install_containerd() {
 	[[ "$OS" == darwin ]] && {
 		echo "containerd: no macOS release available, skipping" >&2
 		return 0
 	}
-	local arch tmpdir
+	gh_install_bin containerd/containerd "containerd-[0-9]*-${OS}-$(norm_arch).tar.gz" containerd bin/containerd
+}
+
+# Install the distributed key-value store and its client and maintenance tools.
+_install_etcd() (
+	local arch ext stage dir bin archives
 	arch=$(norm_arch)
-	tmpdir=$(mktemp -d)
+	[[ "$OS" == darwin ]] && ext=zip || ext=tar.gz
+	stage=$(local_bin_stage) || return 1
+	trap 'rm -rf "$stage"' EXIT
 
-	local archive_pattern=containerd-[0-9]*-${OS}-${arch}.tar.gz
-	gh_download_release \
-		containerd/containerd \
-		"$archive_pattern" \
-		"$tmpdir" || return 1
-	extract_archive "$tmpdir"/$archive_pattern "$tmpdir" || return 1
-	mv "$tmpdir"/bin/containerd ~/.local/bin/containerd || return 1
-	chmod +x ~/.local/bin/containerd || return 1
-	rm -rf "$tmpdir"
-}
+	gh_download_release etcd-io/etcd "etcd-*-${OS}-${arch}.${ext}" "$stage" || return 1
+	archives=("$stage"/etcd-*-"$OS-$arch.$ext")
+	if [[ ${#archives[@]} != 1 || ! -f "${archives[0]}" ]]; then
+		echo "etcd: expected one release archive" >&2
+		return 1
+	fi
 
-_install_etcd() {
-	local arch ext tmpdir
-	arch=$(norm_arch)
-	[[ "$OS" == darwin ]] && ext="zip" || ext="tar.gz"
-	tmpdir=$(mktemp -d)
+	extract_archive "${archives[0]}" "$stage" || return 1
+	dir=${archives[0]%."$ext"}
+	for bin in etcd etcdctl etcdutl; do
+		if [[ ! -f "$dir/$bin" || ! -s "$dir/$bin" ]]; then
+			echo "etcd: $bin missing or empty in release archive" >&2
+			return 1
+		fi
+	done
+	for bin in etcd etcdctl etcdutl; do
+		install_local_bin "$dir/$bin" "$bin" || return 1
+	done
+)
+# }}}
 
-	local archive_pattern=etcd-*-${OS}-${arch}.${ext}
-	gh_download_release \
-		etcd-io/etcd \
-		"$archive_pattern" \
-		"$tmpdir" || return 1
-	extract_archive "$tmpdir"/$archive_pattern "$tmpdir" || return 1
-
-	local extracted_dir
-	extracted_dir=$(find "$tmpdir" -maxdepth 1 -type d -name "etcd-*-${OS}-${arch}" | head -n 1)
-	[[ -n "$extracted_dir" ]] || return 1
-
-	mv "$extracted_dir"/etcd ~/.local/bin/etcd || return 1
-	mv "$extracted_dir"/etcdctl ~/.local/bin/etcdctl || return 1
-	mv "$extracted_dir"/etcdutl ~/.local/bin/etcdutl || return 1
-	chmod +x ~/.local/bin/etcd ~/.local/bin/etcdctl ~/.local/bin/etcdutl || return 1
-	rm -rf "$tmpdir"
-}
-
-install_k8s() {
-	_install_kubectl
-	_install_helm
-	_install_nerdctl
-	_install_containerd
-	_install_etcd
-}
-
-# ======= infrastructure / IaC
+# IaC {{{
+# Provision infrastructure from declarative configuration.
 _install_terraform() {
-	local version arch pkg tmpdir
+	local version arch pkg
 	version=$(gh_latest_tag hashicorp/terraform) || return 1
 	version=${version#v}
 	arch=$(norm_arch)
 	pkg="terraform_${version}_${OS}_${arch}.zip"
-	tmpdir=$(mktemp -d)
-
-	curl -fsSL -o "$tmpdir/$pkg" \
-		"https://releases.hashicorp.com/terraform/$version/$pkg" || return 1
-	extract_archive "$tmpdir/$pkg" "$tmpdir" || return 1
-	mv "$tmpdir/terraform" ~/.local/bin/terraform || return 1
-	chmod +x ~/.local/bin/terraform || return 1
-	rm -rf "$tmpdir"
+	install_url_bin "https://releases.hashicorp.com/terraform/$version/$pkg" terraform terraform
 }
 
+# Orchestrate Terraform modules and environments.
 _install_terragrunt() {
-	local arch tmpdir
-	arch=$(norm_arch)
-	tmpdir=$(mktemp -d)
-
-	local asset=terragrunt_${OS}_${arch}
-	gh_download_release \
-		gruntwork-io/terragrunt \
-		"$asset" \
-		"$tmpdir" || return 1
-	mv "$tmpdir"/"$asset" ~/.local/bin/terragrunt || return 1
-	chmod +x ~/.local/bin/terragrunt || return 1
-	rm -rf "$tmpdir"
+	gh_install_bin gruntwork-io/terragrunt "terragrunt_${OS}_$(norm_arch)" terragrunt
 }
+# }}}
 
-install_iac() {
-	_install_terraform
-	_install_terragrunt
-}
-
-# ======= cli utilities
-_install_jq() {
-	local jq_os arch tmpdir
-	jq_os=$(printf '%s' "$OS" | sed 's/^darwin$/macos/')
-	arch=$(norm_arch)
-	tmpdir=$(mktemp -d)
-
-	gh_download_release \
-		jqlang/jq \
-		"jq-${jq_os}-${arch}" \
-		"$tmpdir"
-	mv "$tmpdir"/jq-${jq_os}-${arch} ~/.local/bin/jq
-	chmod +x ~/.local/bin/jq
-	rm -rf "$tmpdir"
-}
-
-_install_shellcheck() {
-	local sc_arch tmpdir
-	sc_arch=$(printf '%s' "$ARCH" | sed 's/^arm64$/aarch64/')
-	tmpdir=$(mktemp -d)
-	gh_download_release \
-		koalaman/shellcheck \
-		"shellcheck-v*.${OS}.${sc_arch}.tar.xz" \
-		"$tmpdir"
-	extract_archive "$tmpdir"/shellcheck-v*.${OS}.${sc_arch}.tar.xz "$tmpdir"
-	mv "$tmpdir"/shellcheck-v*/shellcheck ~/.local/bin/shellcheck
-	chmod +x ~/.local/bin/shellcheck
-	rm -rf "$tmpdir"
-}
-
-_install_mongosh() {
-	local mongosh_os mongosh_arch ext archive_pattern tmpdir extracted_dir
-	mongosh_os=$(printf '%s' "$OS" | sed 's/^darwin$/macos/')
-	mongosh_arch=$(printf '%s' "$ARCH" | sed 's/^x86_64$/x64/; s/^aarch64$/arm64/')
-	[[ "$mongosh_os" == linux ]] && ext=tgz || ext=zip
-	archive_pattern="mongosh-*.${mongosh_os}-${mongosh_arch}.${ext}"
-	tmpdir=$(mktemp -d)
-
-	gh_download_release \
-		mongodb-js/mongosh \
-		"$archive_pattern" \
-		"$tmpdir" || return 1
-	extract_archive "$tmpdir"/$archive_pattern "$tmpdir" || return 1
-
-	extracted_dir=$(find "$tmpdir" -maxdepth 1 -type d -name "mongosh-*" | head -n 1)
-	[[ -n "$extracted_dir" ]] || return 1
-
-	mv "$extracted_dir"/bin/mongosh ~/.local/bin/mongosh || return 1
-	chmod +x ~/.local/bin/mongosh || return 1
-	rm -rf "$tmpdir"
-}
-
-install_kulala_core() {
-	local kulala_os kulala_arch asset tmpdir
-	kulala_os=$OS
-	kulala_arch=$(printf '%s' "$ARCH" | sed 's/^x86_64$/x86_64/; s/^aarch64$/aarch64/; s/^arm64$/arm64/')
-	case "$kulala_os:$kulala_arch" in
-	linux:x86_64 | linux:aarch64 | darwin:x86_64 | darwin:arm64) ;;
-	*)
-		echo "kulala-core: unsupported platform: $kulala_os-$kulala_arch" >&2
-		return 1
-		;;
-	esac
-
-	asset="kulala-core-${kulala_os}-${kulala_arch}"
-	tmpdir=$(mktemp -d)
-	local version url
-	version=$(gh_latest_tag mistweaverco/kulala-core) || return 1
-	url="https://github.com/mistweaverco/kulala-core/releases/download/${version}/${asset}"
-	curl -fL --progress-bar -o "$tmpdir/$asset" "$url" || return 1
-	mv "$tmpdir/$asset" ~/.local/bin/kulala-core || return 1
-	chmod +x ~/.local/bin/kulala-core || return 1
-	rm -rf "$tmpdir"
-}
-
-# NOTE: https://github.com/tmux/tmux/wiki/Installing
-install_tmux() {
-	local version archive tmpdir src_dir prefix
-	version=$(gh_latest_tag tmux/tmux) || return 1
-	archive="tmux-${version}.tar.gz"
-	tmpdir=$(mktemp -d)
-	prefix="$HOME/tools/tmux"
-
-	gh_download_release \
-		tmux/tmux \
-		"$archive" \
-		"$tmpdir" || return 1
-	extract_archive "$tmpdir/$archive" "$tmpdir" || return 1
-
-	src_dir="$tmpdir/tmux-$version"
-	[[ -d "$src_dir" ]] || return 1
-
-	rm -rf "$prefix"
-	mkdir -p "$prefix" || return 1
-
-	(
-		cd "$src_dir" || exit 1
-		./configure --prefix="$prefix" || exit 1
-		make -j"$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)" || exit 1
-		make install || exit 1
-	) || return 1
-
-	link_local_bin "$prefix/bin/tmux" tmux || return 1
-	rm -rf "$tmpdir"
-}
-
-# ======= lsp
+# Editor {{{
+# Provide Lua diagnostics, navigation, and completion.
 _install_emmylua_ls() {
-	local emmylua_arch tmpdir
-	emmylua_arch=$(printf '%s' "$ARCH" | sed 's/^aarch64$/arm64/; s/^x86_64$/x64/')
-	tmpdir=$(mktemp -d)
-
-	local archive=emmylua_ls-${OS}-${emmylua_arch}.tar.gz
-	gh_download_release \
-		EmmyLuaLs/emmylua-analyzer-rust \
-		"$archive" \
-		"$tmpdir" || return 1
-	extract_archive "$tmpdir/$archive" "$tmpdir" || return 1
-	mv "$tmpdir"/emmylua_ls ~/.local/bin/emmylua_ls || return 1
-	chmod +x ~/.local/bin/emmylua_ls || return 1
-	rm -rf "$tmpdir"
+	local asset_arch
+	case "$OS:$ARCH" in
+	linux:aarch64 | linux:arm64) asset_arch=aarch64-glibc.2.17 ;;
+	*:x86_64) asset_arch=x64 ;;
+	*:aarch64) asset_arch=arm64 ;;
+	*) asset_arch=$ARCH ;;
+	esac
+	gh_install_bin EmmyLuaLs/emmylua-analyzer-rust "emmylua_ls-${OS}-${asset_arch}.tar.gz" emmylua_ls emmylua_ls
 }
 
-install_zls() {
-	local zls_os zls_arch version pkg tmpdir
-	zls_os=$(printf '%s' "$OS" | sed 's/^darwin$/macos/')
-	zls_arch=$(printf '%s' "$ARCH" | sed 's/^arm64$/aarch64/')
-	version="$(gh_latest_tag zigtools/zls)"
-	pkg="zls-${zls_arch}-${zls_os}.tar.xz"
-	tmpdir=$(mktemp -d)
-
-	echo "installing zls $version (${zls_arch}-${zls_os})..."
-	gh_download_release \
-		zigtools/zls \
-		"$pkg" \
-		"$tmpdir" || return 1
-	extract_archive "$tmpdir/$pkg" "$tmpdir" || return 1
-	mv "$tmpdir"/zls ~/.local/bin/zls || return 1
-	chmod +x ~/.local/bin/zls || return 1
-	rm -rf "$tmpdir"
-}
-
-# ======= nvimdep
+# Format Lua source.
 _install_stylua() {
-	local stylua_os stylua_arch tmpdir
+	local stylua_os stylua_arch
 	stylua_os=$(printf '%s' "$OS" | sed 's/^darwin$/macos/')
 	stylua_arch=$(printf '%s' "$ARCH" | sed 's/^arm64$/aarch64/')
-	tmpdir=$(mktemp -d)
-
-	local archive=stylua-${stylua_os}-${stylua_arch}.zip
-	gh_download_release \
-		JohnnyMorganz/StyLua \
-		"$archive" \
-		"$tmpdir"
-	extract_archive "$tmpdir/$archive" "$tmpdir"
-	mv "$tmpdir"/stylua ~/.local/bin/stylua
-	chmod +x ~/.local/bin/stylua
-	rm -rf "$tmpdir"
+	gh_install_bin JohnnyMorganz/StyLua "stylua-${stylua_os}-${stylua_arch}.zip" stylua stylua
 }
 
-# ======= install bundles
-install_bins() {
-	# Go
-	if have_cmd go; then
-		# export GOPROXY=https://goproxy.io
-
-		go install golang.org/dl/gotip@latest
-		# local GOPLSVERSION=$(curl -s https://api.github.com/repos/golang/tools/releases | jq -r ".[0].tag_name" | cut -d/ -f2)
-		# go install golang.org/x/tools/gopls@$GOPLSVERSION
-		go install golang.org/x/tools/gopls@latest
-		go install github.com/go-delve/delve/cmd/dlv@latest
-		# go install honnef.co/go/gotraceui/cmd/gotraceui@latest
-		go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
-
-		go install golang.org/x/pkgsite/cmd/internal/pkgsite-cli@latest
-
-		go install github.com/junegunn/fzf@latest
-		go install github.com/mikefarah/yq/v4@latest
-
-		go install github.com/cli/cli/v2/cmd/gh@latest
-
-		# no protoc, just buf cli
-		go install github.com/bufbuild/buf/cmd/buf@latest
-		# use BSR(Buf Schema Registry)'s remote plugins
-		# go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
-		# go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
-
-		go install github.com/boyter/scc/v3@latest
-
-		# go install github.com/jesseduffield/lazygit@latest
-		# go install github.com/jesseduffield/lazydocker@latest
-
-		# go install golang.org/x/tools/cmd/present@latest
-		go install github.com/abhinav/tmux-fastcopy@latest
-
-		# go install github.com/gohugoio/hugo@latest
-		# CGO_ENABLED=1 go install -tags extended github.com/gohugoio/hugo@latest
-
-		go install github.com/sagernet/sing-box/cmd/sing-box@latest
-		# go install -tags with_utls github.com/sagernet/sing-box/cmd/sing-box@latest
-
-		# go install -tags 'mysql' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
-
-		# go install github.com/superfly/flyctl@latest
-		go install github.com/google/go-containerregistry/cmd/crane@latest
-		# go install github.com/containers/skopeo/cmd/skopeo@latest
-
-		# need `libvirt`
-		# go install k8s.io/minikube/cmd/minikube@latest
-		go install sigs.k8s.io/kind/cmd/kind@latest
-		go install github.com/stern/stern@latest
-		go install github.com/derailed/k9s@latest
-
-		go install istio.io/istio/istioctl/cmd/istioctl@latest
-
-		# kafka
-		# go install github.com/birdayz/kaf/cmd/kaf@latest
-		# go install github.com/fgrosse/kafkactl@latest
-		go install github.com/twmb/kcl@latest
-
-		go install github.com/sagernet/sing-box/cmd/sing-box@latest
-
-		# HTTP load testing tool
-		go install github.com/tsenart/vegeta/v12@latest
+# Provide Zig completion and diagnostics; ZLS must match the installed Zig version.
+install_zls() {
+	local zls_os zls_arch version zig_version
+	if ! have_cmd zig; then
+		echo "skip zls: zig not found (run 'ilangs zig')" >&2
+		return 0
 	fi
-
-	# Bun
-	if have_cmd bun; then
-		# 	bun i -g tree-sitter-cli
-		bun i -g @slidev/cli
-
-		bun i -g oxlint
-		bun i -g oxfmt
-
-		bun i -g hunkdiff
-
-		bun i -g @typescript/native-preview
-
-		# https://redis.io/blog/get-redis-cli-without-installing-redis-server
-		bun i -g redis-cli # rdcli?
-
-		# bun i -g wrangler
-		bun i -g cf
-		# bun i -g clickhousectl
+	version="$(gh_latest_tag zigtools/zls)" || return 1
+	zig_version="$(zig version)"
+	if [[ "$version" != "$zig_version" ]]; then
+		echo "skip zls: latest zls ($version) != zig ($zig_version)" >&2
+		return 0
 	fi
+	zls_os=$(printf '%s' "$OS" | sed 's/^darwin$/macos/')
+	zls_arch=$(printf '%s' "$ARCH" | sed 's/^arm64$/aarch64/')
+	echo "installing zls $version (${zls_arch}-${zls_os})..."
+	gh_install_bin zigtools/zls "zls-${zls_arch}-${zls_os}.tar.xz" zls zls
+}
+# }}}
 
-	# uv
-	if have_cmd uv; then
-		# 	uv tool install --force jupyterlab
-		# 	uv tool install --force notebook
-		#
-		# 	uv tool install specify-cli --from git+https://github.com/github/spec-kit.git
-		#
-		# 	uv tool install mitmproxy
-		uv tool install awscli
-		uv tool install clickhousectl
+# Other {{{
+# Query and transform JSON.
+_install_jq() {
+	local jq_os
+	jq_os=$(printf '%s' "$OS" | sed 's/^darwin$/macos/')
+	gh_install_bin jqlang/jq "jq-${jq_os}-$(norm_arch)" jq
+}
 
-		uv tool install tombi
-	fi
+# Detect bugs and portability issues in shell scripts.
+_install_shellcheck() {
+	local sc_arch
+	sc_arch=$(printf '%s' "$ARCH" | sed 's/^arm64$/aarch64/')
+	gh_install_bin koalaman/shellcheck "shellcheck-v*.${OS}.${sc_arch}.tar.xz" shellcheck "shellcheck-v*/shellcheck"
+}
 
-	# Cargo
-	if have_cmd cargo; then
-		# NOTE: use `cargo binstall` to install bins
-		# cargo install cargo-binstall
+# Query and administer MongoDB interactively.
+_install_mongosh() {
+	local mongosh_arch ext
+	mongosh_arch=$(printf '%s' "$ARCH" | sed 's/^x86_64$/x64/; s/^aarch64$/arm64/')
+	[[ "$OS" == linux ]] && ext=tgz || ext=zip
+	gh_install_bin mongodb-js/mongosh "mongosh-*-${OS}-${mongosh_arch}.${ext}" mongosh "mongosh-*/bin/mongosh"
+}
+# }}}
+# }}}
 
-		cargo install --locked cargo-nextest
+# Scenarios {{{
+# Everyday CLI (default when no args)
+install_common() {
+	have_cmd go && go install github.com/cli/cli/v2/cmd/gh@latest # GitHub repos, issues, and PRs
+	have_cmd go && go install github.com/junegunn/fzf@latest # interactive fuzzy finder
+	have_cmd go && go install github.com/mikefarah/yq/v4@latest # query and edit YAML
+	have_cmd go && go install github.com/boyter/scc/v3@latest # count source lines by language
+	have_cmd go && go install github.com/sagernet/sing-box/cmd/sing-box@latest # proxy and routing toolkit
 
-		cargo install --locked --bin jj jj-cli
-		cargo install --locked worktrunk
+	have_cmd bun && bun i -g @slidev/cli # Markdown slide decks
+	have_cmd bun && bun i -g @excalidraw/cli # Excalidraw diagram CLI
 
-		cargo install bat
-		cargo install eza
-		cargo install zoxide
-		# cargo install tealdeer
-		# cargo install git-delta difftastic
-		cargo install starship --locked
-		# cargo install skim
-		# cargo install --locked zellij
-
-		# cargo install cargo-binutils
-
-		# cargo install hyperfine # command-line benchmarking
-		# cargo install inferno # flamegraph
-
-		cargo install tree-sitter-cli
-
-		# cargo install shpool
-		cargo install git-stack # git stack alias --register
-
-	fi
+	have_cmd cargo && cargo install --locked --bin jj jj-cli # Jujutsu version control
+	have_cmd cargo && cargo install --locked worktrunk # Git worktree workflows
+	have_cmd cargo && cargo install bat # syntax-highlighted file viewer
+	have_cmd cargo && cargo install eza # enhanced directory listings
+	have_cmd cargo && cargo install zoxide # jump to frequently used directories
+	have_cmd cargo && cargo install starship --locked # cross-shell prompt
+	have_cmd cargo && cargo install fd-find # find files by name
+	have_cmd cargo && cargo install ripgrep # search file contents
+	have_cmd cargo && cargo install just # run tasks from a justfile
+	have_cmd cargo && cargo install git-stack # manage stacked Git branches
 
 	# https://github.com/topics/gh-extension
 	if have_cmd gh; then
-		# gh extension install yusukebe/gh-markdown-preview
-		# gh extension install seachicken/gh-poi
-		# gh extension install dlvhdr/gh-dash
+		gh extension install github/gh-stack # manage stacked GitHub PRs
+	fi
 
-		# https://github.github.com/gh-stack
-		gh extension install github/gh-stack
+	# also used by nvim (conform json formatter)
+	have_cmd jq || _install_jq
+}
+
+# CLI dev tools run by hand or in CI (not invoked by nvim)
+install_dev() {
+	have_cmd go && go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest # run multiple Go linters
+	have_cmd go && go install golang.org/x/pkgsite/cmd/internal/pkgsite-cli@latest # browse rendered Go package docs
+
+	have_cmd shellcheck || _install_shellcheck
+	have_cmd uv && uv tool install --force ast-grep-cli # search and rewrite code by syntax
+	have_cmd uv && uv tool install --force sqlfluff # lint and format SQL
+	if have_cmd cargo; then
+		cargo install --locked cargo-nextest # run Rust tests
 	fi
 }
 
-install_lsp() {
-	# Go
+# Kubernetes / containers
+install_k8s() {
+	_install_kubectl
+	_install_nerdctl
+	_install_containerd
+	_install_etcd
+
+	have_cmd go && go install helm.sh/helm/v4/cmd/helm@latest # install and upgrade Kubernetes charts
+	have_cmd go && go install sigs.k8s.io/kind/cmd/kind@latest # create local Kubernetes clusters in containers
 	if have_cmd go; then
-		go install golang.org/x/tools/gopls@latest
-		go install github.com/bufbuild/buf/cmd/buf@latest
-		go install github.com/docker/docker-language-server/cmd/docker-language-server@latest
-		go install github.com/hashicorp/terraform-ls@latest
+		go install istio.io/istio/istioctl/cmd/istioctl@latest # configure and diagnose Istio
 	fi
+}
 
-	# Bun
-	if have_cmd bun; then
-		bun i -g vscode-json-languageserver
-		bun i -g yaml-language-server
-		bun i -g bash-language-server
-		bun i -g vim-language-server
+# Infrastructure as code / cloud CLIs
+install_iac() {
+	_install_terraform
+	_install_terragrunt
 
-		bun i -g typescript
-		bun i -g typescript-language-server
-		bun i -g agent-browser
+	have_cmd go && go install github.com/superfly/flyctl@latest # deploy and manage Fly.io apps
 
-		bun i -g @excalidraw/cli
+	have_cmd bun && bun i -g cf # manage Cloudflare resources
 
-		# bun i -g @github/copilot-language-server
-
-		# bun i -g @astrojs/language-server
-
-		# bun i -g nushell
-	fi
-
-	# uv
 	if have_cmd uv; then
-		uv tool install --force ast-grep-cli
-		uv tool install --force basedpyright
-		uv tool install --force pyright
-		uv tool install --force ruff
-		uv tool install --force ty
+		uv tool install awscli # manage AWS resources
+	fi
+}
+
+# Clients for databases, queues, RPC/HTTP APIs, load testing
+install_backend() {
+	have_cmd go && go install github.com/twmb/kcl@latest # inspect and operate Kafka
+	have_cmd go && go install github.com/tsenart/vegeta/v12@latest # HTTP load testing
+	have_cmd go && go install github.com/fullstorydev/grpcurl/cmd/grpcurl@latest # call gRPC endpoints
+
+	# https://redis.io/blog/get-redis-cli-without-installing-redis-server
+	have_cmd bun && bun i -g redis-cli # run Redis commands
+
+	have_cmd uv && uv tool install clickhousectl # manage ClickHouse resources
+
+	have_cmd cargo && cargo install websocat # connect to WebSocket endpoints
+
+	_install_mongosh
+}
+
+# Language servers in nvim `lsp.enable` (lua/liu/lsp/init.lua).
+# rust_analyzer: `ilangs rust`; sourcekit: `ilangs swift`.
+install_nvim_lsp() {
+	# buf: buf_ls + conform proto formatter; no protoc, use BSR remote plugins
+	have_cmd go && go install golang.org/x/tools/gopls@latest # Go LSP
+	have_cmd go && go install github.com/bufbuild/buf/cmd/buf@latest # Protocol Buffers build, lint, format, and LSP
+	have_cmd go && go install github.com/docker/docker-language-server/cmd/docker-language-server@latest # Dockerfile and Compose LSP
+	have_cmd go && go install github.com/hashicorp/terraform-ls@latest # Terraform LSP
+
+	# These launchers use Node.js from PATH (see `ilangs nodejs`).
+	if have_cmd node && have_cmd bun; then
+		bun i -g vscode-json-languageserver # JSON and JSON Schema LSP
+		bun i -g yaml-language-server # YAML and schema validation LSP
+		bun i -g bash-language-server # Bash LSP
+		bun i -g vim-language-server # Vimscript LSP
 	fi
 
-	# Cargo
-	if have_cmd cargo; then
-		# rustup component add rust-analyzer
-		# cargo install jinja-lsp
-		# cargo install --git https://github.com/ribru17/ts_query_ls.git ts_query_ls
-		cargo install vimdoc-language-server
+	# @typescript/native-preview: `tsc` (TypeScript >= 7)
+	have_cmd bun && bun i -g @typescript/native-preview # native TypeScript compiler and LSP (tsgo)
 
-		# cargo install ast-grep
-		# cargo install nu
-	fi
+	# tombi: LSP + conform toml formatter
+	have_cmd uv && uv tool install --force ruff # Python linting and formatting
+	have_cmd uv && uv tool install --force ty # Python type checking and LSP
+	have_cmd uv && uv tool install --force tombi # TOML formatting and LSP
 
-	# Direct binaries
+	have_cmd cargo && cargo install vimdoc-language-server # Vim help-file LSP
+
 	_install_emmylua_ls
-
-	# Download from https://github.com/zigtools/zls/releases
 	install_zls
 }
 
-install_dap() {
-	# uv
-	if have_cmd uv; then
-		uv tool install --force debugpy
-		uv tool install --force pytest
-	fi
-
-	# Go
+# Debug adapters in after/dap/.
+# debugpy runs via `uv run --with debugpy`; pytest comes from the project env.
+install_nvim_dap() {
 	if have_cmd go; then
-		go install github.com/go-delve/delve/cmd/dlv@latest
+		go install github.com/go-delve/delve/cmd/dlv@latest # Go debugger and DAP adapter
 	fi
 }
 
-install_nvimdep() {
-	# Go
-	if have_cmd go; then
-		go install golang.org/x/tools/cmd/goimports@latest
-		go install mvdan.cc/gofumpt@latest
-		go install github.com/google/yamlfmt/cmd/yamlfmt@latest
-		go install mvdan.cc/sh/v3/cmd/shfmt@latest
-		go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
-		go install github.com/fatih/gomodifytags@latest
-		go install github.com/josharian/impl@latest
-		go install github.com/fullstorydev/grpcurl/cmd/grpcurl@latest
-		go install github.com/AlexanderGrooff/mermaid-ascii@latest
-	fi
+# Formatters / linters / helpers invoked by nvim (conform, nvim-lint, plugins).
+install_nvim_tools() {
+	have_cmd go && go install mvdan.cc/gofumpt@latest # format Go source
+	have_cmd go && go install github.com/google/yamlfmt/cmd/yamlfmt@latest # format YAML
+	have_cmd go && go install mvdan.cc/sh/v3/cmd/shfmt@latest # format shell scripts
+	have_cmd go && go install github.com/fatih/gomodifytags@latest # edit Go struct tags
 
-	# Bun
-	if have_cmd bun; then
-		bun i -g oxlint
-		bun i -g oxfmt
-		bun i -g @astrojs/language-server
-	fi
+	have_cmd bun && bun i -g oxlint # lint JavaScript and TypeScript
+	have_cmd bun && bun i -g oxfmt # format JavaScript and TypeScript
 
-	# uv
-	if have_cmd uv; then
-		uv tool install --force isort
-		uv tool install --force black
-		uv tool install --force pylint
-		uv tool install --force sqlfluff
-	fi
+	# tree-sitter-cli: nvim-treesitter parser builds
+	have_cmd cargo && cargo install selkie-rs # render Mermaid diagrams
+	have_cmd cargo && cargo install --locked tree-sitter-cli # build Tree-sitter parsers
 
-	# Cargo
-	if have_cmd cargo; then
-		# cargo install --git https://github.com/1jehuang/mermaid-rs-renderer
-		cargo install selkie-rs
-
-		cargo install --locked tree-sitter-cli
-
-		cargo install fd-find
-		cargo install ripgrep
-		cargo install just
-
-		cargo install websocat
-	fi
-
-	# Direct binaries
 	_install_stylua
+}
 
-	# if ! have_cmd jq; then
-	# 	_install_jq
-	# fi
+install_nvim() {
+	install_nvim_lsp
+	install_nvim_dap
+	install_nvim_tools
+}
+# }}}
 
-	if ! have_cmd shellcheck; then
-		_install_shellcheck
+# Entrypoint {{{
+usage() {
+	cat <<-'EOF'
+		Usage: ibins [target]
+
+		Default (no args): common
+
+		Scenarios:
+		  common      everyday CLI (gh, fzf, yq, jj, bat, eza, zoxide, starship, ripgrep, jq, ...)
+		  dev         CLI dev tools not used by nvim (golangci-lint, ast-grep, sqlfluff, nextest, ...)
+		  k8s         kubernetes / containers (kubectl, helm, kind, istioctl, etcd, ...)
+		  iac         IaC / cloud (terraform, terragrunt, flyctl, cf, awscli)
+		  backend     DB / queue / API clients (kcl, grpcurl, vegeta, redis-cli, mongosh, ...)
+		  nvim        nvim_lsp + nvim_dap + nvim_tools
+		  nvim_lsp    language servers in nvim lsp.enable
+		  nvim_dap    debug adapters (dlv)
+		  nvim_tools  formatters / linters / helpers used by nvim
+
+		Standalone:
+		  zls
+
+		Language runtimes: see `ilangs`.
+	EOF
+}
+
+case "${1:-}" in
+"")
+	install_common
+	;;
+-h | --help | help | list)
+	usage
+	;;
+*)
+	if declare -f "install_$1" >/dev/null; then
+		"install_$1"
+	else
+		echo "unknown target: $1" >&2
+		usage >&2
+		exit 1
 	fi
-}
+	;;
+esac
+# }}}
 
-install_swift() {
-	curl -O https://download.swift.org/swiftly/darwin/swiftly.pkg
-	# export SWIFTLY_HOME_DIR=~/dev/swift
-	# export SWIFTLY_BIN_DIR=~/dev/swift/bin
-	# export SWIFTLY_TOOLCHAINS_DIR=~/dev/swift/toolchains
-	installer -pkg swiftly.pkg -target CurrentUserHomeDirectory
-	~/.swiftly/bin/swiftly init
-}
-
-# ======= entrypoint
-if [[ -z "$1" ]]; then
-	install_bins
-elif declare -f "install_$1" >/dev/null; then
-	install_"$1"
-else
-	echo "unknown component: $1" >&2
-	exit 1
-fi
+# vim: set foldmethod=marker:
