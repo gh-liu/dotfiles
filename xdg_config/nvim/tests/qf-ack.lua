@@ -1,7 +1,8 @@
 -- nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/qf-ack.lua
 local api, fn = vim.api, vim.fn
 local root = vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))
-vim.cmd.source(root .. "/after/plugin/qf_ack.lua")
+vim.opt.runtimepath:append(root .. "/after")
+vim.cmd("filetype plugin on")
 
 local path = fn.tempname()
 local path2 = path .. "-second"
@@ -114,6 +115,15 @@ local ok, err = xpcall(function()
 	vim.cmd.pclose()
 	run_mapping("o")
 	assert(vim.deep_equal(api.nvim_win_get_cursor(file_win), native_cursor), "o must honor display columns")
+
+	vim.bo.filetype = "text"
+	assert(fn.maparg("gK", "n") == "", "Leaving qf must remove its preview mapping")
+	vim.g.qf_mapping_ack_style = false
+	vim.bo.filetype = "qf"
+	assert(fn.maparg("gK", "n") == "", "Disabled qf-ack must leave the preview key unmapped")
+	vim.g.qf_mapping_ack_style = nil
+	vim.bo.filetype = "qf"
+	assert(fn.maparg("gK", "n", false, true).buffer == 1, "Reloading qf must restore its buffer-local mapping")
 end, debug.traceback)
 fn.delete(path)
 fn.delete(path2)

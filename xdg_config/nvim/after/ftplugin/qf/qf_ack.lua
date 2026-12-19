@@ -2,12 +2,12 @@
 --   o / O                open entry (keep list open / close list)
 --   g<C-s> / g<C-v>      open entry in horizontal / vertical split
 --   g<C-t> / gK          open entry in new tab / preview window
-if vim.g.loaded_qf_ack ~= nil then
+if vim.g.qf_mapping_ack_style == 0 or vim.g.qf_mapping_ack_style == false then
 	return
 end
-vim.g.loaded_qf_ack = true
 
 local api = vim.api
+local buf = api.nvim_get_current_buf()
 
 local function resolve_target_win(qf_win)
 	if not api.nvim_win_is_valid(qf_win) then
@@ -125,25 +125,14 @@ local target_maps = {
 	{ "O", nil, true, "open entry and close the location/quickfix window" },
 }
 
-api.nvim_create_autocmd("FileType", {
-	group = api.nvim_create_augroup("liu/qf_ack", { clear = true }),
-	pattern = "qf",
-	callback = function(ev)
-		if vim.g.qf_mapping_ack_style == 0 or vim.g.qf_mapping_ack_style == false then
-			return
-		end
-		local undo = {}
-		for _, m in ipairs(target_maps) do
-			vim.keymap.set("n", m[1], function()
-				open_entry(m[2], m[3])
-			end, { buf = ev.buf, desc = m[4] })
-			undo[#undo + 1] = "execute 'silent! nunmap <buffer> " .. m[1] .. "'"
-		end
-		vim.keymap.set("n", "g<c-t>", open_in_tab, { buf = ev.buf, desc = "open entry in a new tab" })
-		undo[#undo + 1] = "execute 'silent! nunmap <buffer> g<c-t>'"
-		local undo_cmd = table.concat(undo, " | ")
-		vim.b[ev.buf].undo_ftplugin = vim.b[ev.buf].undo_ftplugin
-				and (vim.b[ev.buf].undo_ftplugin .. " | " .. undo_cmd)
-			or undo_cmd
-	end,
-})
+local undo = {}
+for _, m in ipairs(target_maps) do
+	vim.keymap.set("n", m[1], function()
+		open_entry(m[2], m[3])
+	end, { buf = buf, desc = m[4] })
+	undo[#undo + 1] = "execute 'silent! nunmap <buffer> " .. m[1] .. "'"
+end
+vim.keymap.set("n", "g<c-t>", open_in_tab, { buf = buf, desc = "open entry in a new tab" })
+undo[#undo + 1] = "execute 'silent! nunmap <buffer> g<c-t>'"
+local undo_cmd = table.concat(undo, " | ")
+vim.b.undo_ftplugin = vim.b.undo_ftplugin and (vim.b.undo_ftplugin .. " | " .. undo_cmd) or undo_cmd
