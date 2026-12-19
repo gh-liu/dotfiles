@@ -524,7 +524,7 @@ test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThin
   const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text } as any;
 
   const callRenderer = createRenderCall("oracle");
-  expect(callRenderer({} as any, theme, { expanded: true } as any).render(80).map((l) => l.trimEnd())).toEqual(["oracle · Blind"]);
+  expect(callRenderer({} as any, theme, { expanded: true } as any).render(80).map((l) => l.trimEnd())).toEqual(["oracle · 🙈"]);
   expect(callRenderer({ includeParentSession: true } as any, theme, { expanded: true } as any).render(80).map((l) => l.trimEnd())).toEqual(["oracle"]);
 
   const ansiAtBoundary = `${"a".repeat(76)}\x1b[31mRED_TAIL`;
@@ -797,7 +797,7 @@ test("handles explicit includeParentSession false/true (with and without parent 
       .render(100)
       .join("\n"),
   );
-  expect(renderedBlind).toContain("Blind");
+  expect(renderedBlind).toContain("🙈");
 
   const extractUserText = (req: any) => {
     const content = req.messages.find((m: any) => m.role === "user")?.content;

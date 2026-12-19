@@ -385,7 +385,7 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
 
   // Frame 0 (before renderResult): oracle immediately shows Blind from args.
   const preCall = oracleCall(args, theme, { expanded: false, state: {} } as any).render(100).join("\n");
-  expect(preCall.split("\n")[0].trimEnd()).toBe("oracle · Blind");
+  expect(preCall.split("\n")[0].trimEnd()).toBe("oracle · 🙈");
 
   // TUI lifecycle: renderCall runs, then renderResult updates headerText before either renders.
   for (const expanded of [false, true]) {
@@ -400,9 +400,9 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
     const resultOut = resultComp.render(240).join("\n");
 
     expect(callOut.split("\n")[0].trimEnd()).toBe(
-      "<toolTitle>oracle</toolTitle><dim> · </dim><muted>Blind</muted><dim> · </dim><accent>openai-codex/gpt-6.2-astra</accent><dim> · </dim><thinkingXhigh>xhigh</thinkingXhigh>",
+      "<toolTitle>oracle</toolTitle><dim> · </dim><muted>🙈</muted><dim> · </dim><accent>openai-codex/gpt-6.2-astra</accent><dim> · </dim><thinkingXhigh>xhigh</thinkingXhigh>",
     );
-    expect(resultOut).not.toContain("Blind");
+    expect(resultOut).not.toContain("🙈");
     expect(resultOut).not.toContain("openai-codex/gpt-6.2-astra");
     expect(resultOut).not.toContain("xhigh");
     expect(resultOut).toContain("<dim>Took 2m 11s</dim><dim> · </dim><muted>69 tools</muted><dim> · </dim><text>$1.01</text>");
@@ -475,7 +475,7 @@ test("HTML export order (renderCall rendered before renderResult) avoids duplica
 
   // HTML export renders callComponent to text before invoking renderResult.
   const callText = oracleCall(args, theme, { expanded: false, state } as any).render(100).join("\n");
-  expect(callText.split("\n")[0].trimEnd()).toBe("oracle · Blind");
+  expect(callText.split("\n")[0].trimEnd()).toBe("oracle · 🙈");
 
   const resultExpanded = renderResult(
     { content: [{ type: "text", text: "Done" }], details },
@@ -483,7 +483,7 @@ test("HTML export order (renderCall rendered before renderResult) avoids duplica
     theme,
     { args, state, isError: false } as any,
   ).render(120).join("\n");
-  expect(resultExpanded).not.toContain("Blind");
+  expect(resultExpanded).not.toContain("🙈");
   expect(resultExpanded).toContain("openai-codex/gpt-6.2-astra");
   expect(resultExpanded).toContain("xhigh");
 });

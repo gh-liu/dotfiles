@@ -125,21 +125,33 @@ test("rows fit narrow and wide terminals and keep the marker and elapsed time", 
     toolName: "oracle", readOnly: false,
     details: details({ effectiveModel: "provider/model/variant", parentModel: "provider/default", requestedThinking: "xhigh", effectiveThinking: "high" }),
   });
-  expect(renderWidgetRow(item, 80, theme, 3000)).toBe("● oracle(RO · model/variant · high): Review 配置 · Thinking… · 2.0s");
-  const narrow = stripTerminalSequences(renderWidgetRow(item, 50, theme, 3000));
-  expect(narrow).toMatch(/^● oracle\(RO · model\/variant · high\): /);
-  expect(narrow).not.toContain(item.title);
+  expect(renderWidgetRow(item, 80, theme, 3000)).toBe("● oracle · provider/model/variant · high: Review 配置 · Thinking… · 2.0s");
+  expect(renderWidgetRow(item, 50, theme, 3000)).toBe("● oracle · high: Review 配置 · Thinking… · 2.0s");
   expect(renderWidgetRow(item, 20, theme, 3000)).not.toContain("model/variant");
   const blindOracle = run({ toolName: "oracle", title: "Audit plan", readOnly: false, blind: true });
-  expect(renderWidgetRow(blindOracle, 80, theme, 3000)).toBe("● oracle(RO · blind): Audit plan · Starting… · 2.0s");
+  expect(renderWidgetRow(blindOracle, 80, theme, 3000)).toBe("● oracle · 🙈: Audit plan · Starting… · 2.0s");
   const ctxOracle = run({ toolName: "oracle", title: "Follow up", readOnly: false, blind: false });
-  expect(renderWidgetRow(ctxOracle, 80, theme, 3000)).toBe("● oracle(RO): Follow up · Starting… · 2.0s");
+  expect(renderWidgetRow(ctxOracle, 80, theme, 3000)).toBe("● oracle: Follow up · Starting… · 2.0s");
   for (const width of [120, 80, 45, 20]) {
     const line = renderWidgetRow(item, width, theme, 3000);
     expect(visibleWidth(line)).toBeLessThanOrEqual(width);
     expect(line).toMatch(/^● .*2\.0s$/);
   }
   for (const width of [0, 1, 2]) expect(visibleWidth(renderWidgetRow(item, width, theme))).toBeLessThanOrEqual(width);
+});
+
+test("a long oracle task leaves room for live activity and fills the remaining row", () => {
+  const task = "请独立复审最新版 ".repeat(30).trimEnd();
+  const store = new SubagentWidgetStore();
+  store.start({ ...start("review", "oracle"), args: { task: `\n${task}\nDo not show this line` } }, "/repo", 1000);
+  store.update({ ...update("review", details({ uiBadge: "Blind" })), toolName: "oracle" });
+  const [item] = store.runs;
+  const wide = renderWidgetRow(item, 600, theme, 3000);
+  expect(wide).toBe(`● oracle · 🙈: ${task} · Thinking… · 2.0s`);
+
+  const narrow = renderWidgetRow(item, 80, theme, 3000);
+  expect(stripTerminalSequences(narrow)).toMatch(/^● oracle · 🙈: 请独立复审.*… · Thinking… · 2\.0s$/);
+  expect(visibleWidth(narrow)).toBeGreaterThanOrEqual(79);
 });
 
 function harness(settings: unknown = {}, dock = 6) {
@@ -216,8 +228,8 @@ test("the widget follows the configuration loaded at session start", () => {
   settings.subagent.widget = true;
   h.emit("session_start");
   h.emit("tool_execution_start", start("two"));
-  h.emit("tool_execution_update", update("two", details()));
-  expect(h.rows()).toEqual([expect.stringContaining("subagent(RO · model): Review two · Thinking…")]);
+  h.emit("tool_execution_update", update("two", details({ startedAt: Date.now() })));
+  expect(h.rows()).toEqual([expect.stringContaining("subagent · Read-only · provider/model: Review two · Thinking…")]);
 });
 
 test("height limits reserve the existing dock and a transcript row, with no rows in regular mode", () => {

@@ -68,7 +68,7 @@ export class SubagentWidgetStore {
       includeParentSession?: unknown;
       model?: unknown;
     } | undefined;
-    const title = toolName === "oracle" && typeof args?.task === "string" ? summarizeTask(args.task) : args?.description;
+    const title = toolName === "oracle" && typeof args?.task === "string" ? summarizeTask(args.task, Infinity) : args?.description;
     this.batch.set(toolCallId, {
       toolName,
       title: typeof title === "string" ? singleLine(title) : "",

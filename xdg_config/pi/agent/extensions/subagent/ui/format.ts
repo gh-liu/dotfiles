@@ -26,13 +26,13 @@ export function display(text: string): string {
     .replace(/\t/g, "   ");
 }
 
-export function summarizeTask(task: string): string {
-  const firstLine = task.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "Oracle consultation";
-  return firstLine.length > 120 ? `${firstLine.slice(0, 117)}…` : firstLine;
+export function formatBadge(badge: string, theme: Theme): string {
+  return theme.fg("muted", badge === "Blind" ? "🙈" : display(badge));
 }
 
-export function shortModelName(model: string): string {
-  return model.slice(model.indexOf("/") + 1);
+export function summarizeTask(task: string, limit = 120): string {
+  const firstLine = task.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "Oracle consultation";
+  return firstLine.length > limit ? `${firstLine.slice(0, limit - 3)}…` : firstLine;
 }
 
 export function duration(ms: number): string {

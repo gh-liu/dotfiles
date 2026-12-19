@@ -19,6 +19,7 @@ import type {
 import {
   boldTitle,
   display,
+  formatBadge,
   duration,
   durationColor,
   formatCost,
@@ -492,7 +493,7 @@ function formatHeaderLine(
     ? `${boldTitle(theme, title)} ${theme.fg("error", "[invalid arg]")}`
     : boldTitle(theme, title);
   const parts = [head];
-  if (meta?.badge) parts.push(theme.fg("muted", display(meta.badge)));
+  if (meta?.badge) parts.push(formatBadge(meta.badge, theme));
   if (meta?.model) parts.push(theme.fg("accent", display(meta.model)));
   if (meta?.thinking) parts.push(theme.fg(meta.thinking.color, meta.thinking.text));
   return parts.join(theme.fg("dim", " · "));
@@ -540,7 +541,7 @@ function renderFooter(
   const cost = details.usage?.cost?.total;
   if (cost !== undefined && cost > 0) parts.push(theme.fg("text", formatCost(cost)));
 
-  if (meta.badge && !shownInHeader?.badge) parts.push(theme.fg("muted", display(meta.badge)));
+  if (meta.badge && !shownInHeader?.badge) parts.push(formatBadge(meta.badge, theme));
   if (meta.model && !shownInHeader?.model) parts.push(theme.fg("accent", display(meta.model)));
   if (options.expanded && meta.thinking && !shownInHeader?.thinking) {
     parts.push(theme.fg(meta.thinking.color, meta.thinking.text));

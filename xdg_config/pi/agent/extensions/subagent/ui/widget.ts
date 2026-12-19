@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
 import type { ToolCallEntry } from "../types.ts";
-import { duration, formatToolCall, shortModelName, singleLine, statusIconAndColor, THINKING_COLOR } from "./format.ts";
+import { boldTitle, duration, formatBadge, formatToolCall, singleLine, statusIconAndColor, THINKING_COLOR } from "./format.ts";
 import { SHIMMER_FRAME_MS, shimmerText } from "./shimmer.ts";
 import { resolveWidgetEnabled, selectVisibleRuns, SubagentWidgetStore, type WidgetRun } from "./widget-state.ts";
 
@@ -46,31 +46,43 @@ export function renderWidgetRow(run: WidgetRun, width: number, theme: Theme, now
   const budget = width - visibleWidth(marker) - 1 - visibleWidth(SEPARATOR + elapsed);
   if (budget < 1) return truncateToWidth(`${marker} ${elapsed}`, width, "");
 
-  const badges: string[] = [];
-  if (run.readOnly || run.toolName === "oracle") badges.push("RO");
-  if (run.blind) badges.push("blind");
-
+  const separator = theme.fg("dim", SEPARATOR);
+  const name = boldTitle(theme, run.toolName);
+  const badge = run.toolName === "oracle" ? (run.blind ? "Blind" : "") : (run.readOnly ? "Read-only" : "");
   const effectiveModel = run.details?.effectiveModel;
   const model = effectiveModel === undefined
     ? run.modelOverride
     : effectiveModel === run.details?.parentModel ? undefined : effectiveModel;
   const thinking = run.details?.effectiveThinking;
-  const modelTag = model ? theme.fg("accent", singleLine(shortModelName(model))) : "";
+  const badgeTag = badge ? formatBadge(badge, theme) : "";
+  const modelTag = model ? theme.fg("accent", singleLine(model)) : "";
   const thinkingTag = thinking ? theme.fg(THINKING_COLOR[thinking], thinking) : "";
-  const formatLabel = (...tags: string[]) => {
-    const metadata = [...badges, ...tags.filter(Boolean)].join(SEPARATOR);
-    return metadata ? `${run.toolName}(${metadata})` : run.toolName;
-  };
-  let label = formatLabel(modelTag, thinkingTag);
-  if (visibleWidth(label) > budget) label = formatLabel(thinkingTag);
-  if (visibleWidth(label) > budget) label = formatLabel();
 
-  const title = `${label}${run.title ? `: ${run.title}` : ""}`;
-  const activityBudget = budget - visibleWidth(title) - visibleWidth(SEPARATOR);
-  const activity = activityBudget >= 6
-    ? SEPARATOR + truncateToWidth(formatRunActivity(run, theme, now), activityBudget)
-    : "";
-  return `${marker} ${truncateToWidth(title, budget)}${activity}${SEPARATOR}${elapsed}`;
+  const activity = formatRunActivity(run, theme, now);
+  const activityWidth = visibleWidth(activity);
+  const titleWidth = visibleWidth(run.title);
+  const titlePrefix = titleWidth ? ": " : "";
+  const activityPrefixWidth = SEPARATOR.length;
+  // Drop optional metadata before it takes away all readable task or activity text.
+  const minBodyWidth = titlePrefix.length + Math.min(titleWidth, 3)
+    + (activityWidth ? activityPrefixWidth + Math.min(activityWidth, 6) : 0);
+  const label = [
+    [name, badgeTag, modelTag, thinkingTag],
+    [name, badgeTag, thinkingTag],
+    [name, badgeTag],
+  ].map((parts) => parts.filter(Boolean).join(separator))
+    .find((candidate) => visibleWidth(candidate) + minBodyWidth <= budget) ?? name;
+
+  const remaining = budget - visibleWidth(label) - titlePrefix.length;
+  const shared = remaining - activityPrefixWidth;
+  // Let either field use spare columns, but don't let a long task or tool argument hide the other.
+  const activityBudget = shared > Math.min(titleWidth, 3) && activityWidth
+    ? Math.min(activityWidth, Math.max(Math.floor(shared / 2), shared - titleWidth))
+    : 0;
+  const titleBudget = remaining - (activityBudget ? activityPrefixWidth + activityBudget : 0);
+  const title = titleWidth && titleBudget > 0 ? titlePrefix + truncateToWidth(run.title, titleBudget, "…") : "";
+  const live = activityBudget > 0 ? separator + truncateToWidth(activity, activityBudget, "…") : "";
+  return `${marker} ${truncateToWidth(label, budget, "…")}${title}${live}${separator}${elapsed}`;
 }
 
 function renderSummary(selection: ReturnType<typeof selectVisibleRuns>, width: number, theme: Theme): string {
