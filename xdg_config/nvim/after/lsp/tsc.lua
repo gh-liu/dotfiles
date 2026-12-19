@@ -1,13 +1,12 @@
 -- https://github.com/neovim/nvim-lspconfig/blob/master/doc/configs.md#tsc
 ---@type vim.lsp.Config
-local Config = {
+return {
 	settings = {
 		["js/ts"] = {
 			referencesCodeLens = {
 				enabled = true,
-				showOnAllFunctions = false
-			}
-		}
-	}
+				showOnAllFunctions = false,
+			},
+		},
+	},
 }
-return Config
