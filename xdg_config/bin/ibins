@@ -254,7 +254,7 @@ install_nvim_lsp() {
 
 	# These launchers use Node.js from PATH (see `ilangs nodejs`).
 	if have_cmd node && have_cmd bun; then
-		bun i -g vscode-json-languageserver # JSON and JSON Schema LSP
+		bun i -g vscode-langservers-extracted # JSON/CSS/HTML/ESLint LSP
 		bun i -g yaml-language-server # YAML and schema validation LSP
 		bun i -g bash-language-server # Bash LSP
 		bun i -g vim-language-server # Vimscript LSP
