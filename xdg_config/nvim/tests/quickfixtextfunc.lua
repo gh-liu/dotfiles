@@ -38,7 +38,6 @@ vim.o.columns = 160
 local orig_vim_fn = vim.fn
 vim.fn = spy_fn
 dofile("xdg_config/nvim/after/plugin/quickfixtextfunc.lua")
-require("liu.qf")
 vim.fn = orig_vim_fn
 
 local function render_qf(what)
@@ -160,8 +159,6 @@ local function run()
 
 	vim.fn = spy_fn
 	vim.g.loaded_quickfixtextfunc = nil
-	package.loaded["liu.qf"] = nil
-	package.loaded["liu.qf.fugitive"] = nil
 	dofile("xdg_config/nvim/after/plugin/quickfixtextfunc.lua")
 	vim.fn = orig_vim_fn
 	recorded = {}
