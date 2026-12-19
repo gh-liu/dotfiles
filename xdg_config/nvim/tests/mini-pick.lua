@@ -42,7 +42,7 @@ local setup_ok, setup_err = xpcall(function()
 		vim.fn.maparg("\\C", "n"):lower() == "ms:<c-u>grep  | cw<left><left><left><left><left>",
 		"\\C should prefill :grep  | cw"
 	)
-	history = require("liu.picker_history")
+	history = assert(_G._picker_history, "_G._picker_history was not registered")
 
 	project = root .. "/project"
 	source = project .. "/source.txt"
@@ -104,7 +104,7 @@ end
 
 local function grep(id)
 	return function()
-		pick.builtin.grep_live({ tool = "rg" }, history.with_history(id, { source = { cwd = project } }))
+		pick.builtin.grep_live({ tool = "rg" }, history(id, { source = { cwd = project } }))
 	end
 end
 

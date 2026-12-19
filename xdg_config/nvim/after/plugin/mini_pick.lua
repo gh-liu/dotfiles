@@ -243,8 +243,8 @@ local function with_history(id, opts)
 	})
 end
 
--- grI uses the same history without exposing picker state or setup.
-package.loaded["liu.picker_history"] = { with_history = with_history }
+-- Shared internal hook for grI without exposing picker state or setup.
+_G._picker_history = with_history
 
 local function builtin(name, opts)
 	return function()

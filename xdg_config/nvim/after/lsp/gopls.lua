@@ -155,7 +155,6 @@ local function pick_interface(client, bufnr)
 	if _G.MiniPick == nil then
 		pick.setup()
 	end
-	local history = require("liu.picker_history")
 	local params = vim.lsp.util.make_range_params(0, client.offset_encoding)
 	local req_id
 	local function cancel_request()
@@ -187,7 +186,7 @@ local function pick_interface(client, bufnr)
 		req_id = id
 	end
 
-	local item = pick.start(history.with_history("go_impl", {
+	local opts = {
 		source = {
 			name = "Go Impl",
 			items = {},
@@ -197,7 +196,8 @@ local function pick_interface(client, bufnr)
 			end,
 			choose = function() end,
 		},
-	}))
+	}
+	local item = pick.start(_G._picker_history and _G._picker_history("go_impl", opts) or opts)
 	cancel_request()
 	if item then
 		interactive_command({
