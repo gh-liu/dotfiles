@@ -24,4 +24,11 @@ vim.api.nvim_win_set_cursor(0, { 1, 0 })
 vim.cmd.normal({ args = { "yy" }, bang = true })
 assert(vim.api.nvim_win_get_cursor(0)[1] == 1, "yank snapped cursor to previous buffer row")
 
+-- Cancelling y with <Esc> must not snap a later Visual yank back to the cancelled line.
+vim.api.nvim_win_set_cursor(0, { 5, 0 })
+vim.api.nvim_feedkeys("y\27", "tx", false)
+vim.api.nvim_win_set_cursor(0, { 2, 0 })
+vim.api.nvim_feedkeys("Vy", "tx", false)
+assert(vim.api.nvim_win_get_cursor(0)[1] == 2, "cancelled y snapped cursor on subsequent Visual yank")
+
 print("Yank history and unnamed register tests passed")

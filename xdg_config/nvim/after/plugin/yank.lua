@@ -29,6 +29,14 @@ api.nvim_create_autocmd("ModeChanged", {
 	end,
 })
 
+api.nvim_create_autocmd("ModeChanged", {
+	group = aug,
+	pattern = "no*:*",
+	callback = function()
+		pre_yank = nil
+	end,
+})
+
 api.nvim_create_autocmd("TextYankPost", {
 	group = aug,
 	callback = function()
