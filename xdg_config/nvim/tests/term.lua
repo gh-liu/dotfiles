@@ -73,6 +73,29 @@ local ok, err = xpcall(function()
 		job = nil
 		api.nvim_buf_delete(buf, { force = true })
 	end
+
+	-- Singleton <C-s> :shell toggler: tab open, jump back, and [N]<C-s> bottom split.
+	vim.o.shell = "/bin/sh"
+	local origin_win = api.nvim_get_current_win()
+	local origin_tab = api.nvim_get_current_tabpage()
+	vim.cmd("normal " .. api.nvim_replace_termcodes("<C-s>", true, false, true))
+	local shell_buf = api.nvim_get_current_buf()
+	assert(api.nvim_buf_get_name(shell_buf):sub(-6) == ":shell", "Expected :shell buffer")
+	assert(api.nvim_get_current_tabpage() ~= origin_tab, "<C-s> should open :shell in a new tab")
+	assert(not vim.bo[shell_buf].buflisted, ":shell must be unlisted")
+	vim.cmd.stopinsert()
+	vim.cmd("normal " .. api.nvim_replace_termcodes("<C-s>", true, false, true))
+	assert(api.nvim_get_current_win() == origin_win, "Second <C-s> must return to previous window")
+	vim.cmd("normal 8" .. api.nvim_replace_termcodes("<C-s>", true, false, true))
+	assert(api.nvim_get_current_buf() == shell_buf, "8<C-s> must reuse the singleton :shell buffer")
+	assert(api.nvim_get_current_tabpage() == origin_tab, "8<C-s> must open a split in the current tab")
+	assert(api.nvim_win_get_height(0) == 8, "8<C-s> must use requested split height")
+	vim.cmd.stopinsert()
+	local jid = vim.b[shell_buf].terminal_job_id
+	if jid and jid > 0 then
+		fn.jobstop(jid)
+	end
+	api.nvim_buf_delete(shell_buf, { force = true })
 end, debug.traceback)
 if job and job > 0 then
 	fn.jobstop(job)
