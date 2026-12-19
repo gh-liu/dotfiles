@@ -57,7 +57,7 @@ zig build install -Doptimize=ReleaseFast --prefix "$HOME/.local" # 需要 zig >=
 - **`lua/liu/pack.lua`、`nvim-pack-lock.json`、`patches/`**：第三方插件声明、标准配置、版本锁与本地补丁（深度工作流扩展放到 `after/plugin/`，避免把复杂自定义逻辑堆进 `pack.lua`）。
 - **`lua/liu/lsp/`、`after/lsp/*.lua`**：LSP 通用事件/工具，以及按 server 拆分的声明式配置（由 Neovim 原生 `runtimepath` 合并）。
 - **`lua/liu/dap/`、`after/dap/*.lua`**：DAP 核心 UI/命令（懒加载），以及按 adapter 拆分的配置（由 `lua/liu/dap/init.lua` 经 `nvim_get_runtime_file("dap/*.lua", true)` 加载）。
-- **`after/ftplugin/<ft>.lua`**：只放轻量、buffer-local 的 filetype 配置——局部选项（`vim.bo`/`vim.wo`）、窗口样式、简单局部 keymap（无复杂跨窗口逻辑或持久状态）。
+- **`after/ftplugin/<ft>.{lua,vim}`、`after/ftplugin/<ft>/`**：放该 filetype 专用的选项、映射、命令及其实现。用 `undo_ftplugin` 清理局部设置和状态。
 - **`after/plugin/*.{lua,vim}`**：放自包含的功能/工作流插件（自定义命令、autocmd、状态管理、可复用逻辑），文件头注释声明提供的能力，并按需配套 `tests/` 回归测试。
 - **`queries/<lang>/*.scm`**：统一的 Treesitter 查询目录（带 `;; extends` 追加，不带则覆盖，见 [queries/README.md](queries/README.md)）。
 - **`tests/*.{lua,vim}`**：核心配置与 `after/plugin/` 的 headless 回归测试。

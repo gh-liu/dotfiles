@@ -2,8 +2,10 @@
 local api, fn = vim.api, vim.fn
 local root = vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))
 vim.opt.runtimepath:prepend(root)
+vim.opt.runtimepath:append(root .. "/after")
 assert(fn.executable("gomodifytags") == 1 and fn.executable("gofmt") == 1)
-vim.cmd.source(root .. "/after/plugin/gomodifytags.lua")
+vim.cmd("filetype plugin on")
+assert(fn.exists(":Gomodifytags") == 0, "Gomodifytags must be absent before entering a Go buffer")
 
 local path = fn.tempname() .. ".go"
 local ok, err = xpcall(function()
@@ -28,7 +30,10 @@ local ok, err = xpcall(function()
 		"}",
 	}, path)
 	vim.cmd.edit(path)
-	vim.bo.filetype = "go"
+	assert(vim.bo.filetype == "go", "Opening a Go file must load the Go ftplugin")
+	local buf = api.nvim_get_current_buf()
+	local command = assert(api.nvim_buf_get_commands(buf, {}).Gomodifytags)
+	assert(command.bang and command.range, "The buffer-local command must accept bang and range")
 	vim.cmd("Gomodifytags -all -skip-unexported=false -add-tags=json")
 	assert(
 		vim.wait(3000, function()
@@ -49,6 +54,14 @@ local ok, err = xpcall(function()
 	assert(vim.deep_equal(tr, { "-transform=camelcase" }), "transform completion unfiltered: " .. vim.inspect(tr))
 	local fl = fn.getcompletion("Gomodifytags -clear", "cmdline")
 	assert(vim.deep_equal(fl, { "-clear-tags", "-clear-options" }), "flag completion unfiltered: " .. vim.inspect(fl))
+
+	vim.cmd.new()
+	assert(fn.exists(":Gomodifytags") == 0, "The Go command must not leak into another buffer")
+	vim.cmd.close()
+	vim.bo.filetype = "text"
+	assert(fn.exists(":Gomodifytags") == 0, "Leaving Go must remove the command")
+	vim.bo.filetype = "go"
+	assert(api.nvim_buf_get_commands(buf, {}).Gomodifytags, "Returning to Go must restore the command")
 end, debug.traceback)
 fn.delete(path)
 assert(ok, err)

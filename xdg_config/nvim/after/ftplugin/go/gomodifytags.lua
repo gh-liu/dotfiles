@@ -1,6 +1,6 @@
--- Implementation for :Gomodifytags (registered lazily by after/plugin/gomodifytags.lua).
+-- https://github.com/fatih/gomodifytags
+-- :Gomodifytags[!] [ARGS] - Modify struct tags for Go struct fields (bang overrides existing tags).
 local api = vim.api
-local M = {}
 
 local function get_config()
 	local function get_var(name, default)
@@ -84,7 +84,7 @@ local function prefixed(prefix, items)
 end
 
 ---@param args vim.api.keyset.create_user_command.command_args
-function M.run(args)
+local function run(args)
 	if vim.bo.ft ~= "go" then
 		return vim.notify("Gomodifytags: requires Go filetype", vim.log.levels.WARN)
 	end
@@ -204,7 +204,7 @@ end
 ---@param arg_lead string
 ---@param cmd_line string
 ---@return string[]
-function M.complete(arg_lead, cmd_line)
+local function complete(arg_lead, cmd_line)
 	local cfg = get_config()
 	local start_line, end_line = vim.fn.line("."), vim.fn.line(".")
 	if cmd_line:match("^%s*'<,'>") then
@@ -271,4 +271,15 @@ function M.complete(arg_lead, cmd_line)
 	return filter_prefix(default_flags)
 end
 
-return M
+vim.api.nvim_buf_create_user_command(0, "Gomodifytags", function(args)
+	run(args)
+end, {
+	range = true,
+	bang = true,
+	nargs = "*",
+	desc = "Modify Go struct tags",
+	complete = complete,
+})
+
+local undo = 'execute "silent! delcommand -buffer Gomodifytags"'
+vim.b.undo_ftplugin = vim.b.undo_ftplugin and (vim.b.undo_ftplugin .. " | " .. undo) or undo
