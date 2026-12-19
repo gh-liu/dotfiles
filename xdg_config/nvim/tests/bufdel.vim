@@ -27,6 +27,26 @@ try
     call assert_equal(0, buflisted(s:b2))
     call assert_equal(s:b1, bufnr('%'))
 
+    " A winfixbuf split must prevent partial window switches on :BufDelete.
+    if exists('+winfixbuf')
+        vsplit
+        let s:fix_wins = win_findbuf(s:b1)
+        call assert_equal(2, len(s:fix_wins))
+        call setwinvar(s:fix_wins[1], '&winfixbuf', 1)
+        messages clear
+        BufDelete
+        call assert_match('E1513', execute('messages'))
+        call assert_equal(1, buflisted(s:b1))
+        call assert_equal(s:fix_wins, win_findbuf(s:b1))
+        " :BufDelete! still overrides winfixbuf without closing splits.
+        BufDelete!
+        call assert_equal(0, buflisted(s:b1))
+        call assert_equal(2, winnr('$'))
+        only!
+        execute 'edit ' . fnameescape(s:f1)
+        let s:b1 = bufnr(s:f1)
+    endif
+
     " Deleting a buffer open in two splits keeps both windows.
     vsplit
     call assert_equal(2, winnr('$'))

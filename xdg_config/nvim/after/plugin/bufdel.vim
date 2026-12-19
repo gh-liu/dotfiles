@@ -18,10 +18,19 @@ function! s:BufDelete(bang) abort
     echohl ErrorMsg | echomsg 'E89: No write since last change for buffer ' . cur | echohl None
     return
   endif
+  let wins = win_findbuf(cur)
+  if !a:bang && exists('+winfixbuf')
+    for win in wins
+      if getwinvar(win, '&winfixbuf', 0)
+        echohl ErrorMsg | echomsg "E1513: Cannot switch buffer. 'winfixbuf' is enabled" | echohl None
+        return
+      endif
+    endfor
+  endif
   let alt = bufnr('#')
   let target = (alt > 0 && alt != cur && buflisted(alt)) ? alt : get(filter(range(1, bufnr('$')), 'v:val != cur && buflisted(v:val)'), 0, 0)
   let bang = a:bang ? '!' : ''
-  for win in win_findbuf(cur)
+  for win in wins
     if target > 0
       call win_execute(win, 'buffer' . bang . ' ' . target)
     else
