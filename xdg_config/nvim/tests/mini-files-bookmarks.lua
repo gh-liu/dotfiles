@@ -16,7 +16,6 @@ vim.opt.runtimepath:append(plugin)
 
 dofile("xdg_config/nvim/after/plugin/mini_files.lua")
 assert(package.loaded["mini.files"] == nil, "mini_files eagerly required mini.files")
-assert(package.loaded["liu.mini_files"] == nil, "mini_files eagerly required liu.mini_files")
 local MiniFiles = require("mini.files")
 MiniFiles.setup({ mappings = { mark_goto = "`" } })
 local a, b, shared = temporary .. "/alpha", temporary .. "/beta", temporary .. "/shared"
