@@ -1,8 +1,8 @@
 -- nvim --headless -u NONE -i NONE -n -l xdg_config/nvim/tests/mdbullets.lua
 local api = vim.api
 local root = vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))
-vim.opt.runtimepath:prepend(root)
-vim.cmd.source(root .. "/after/plugin/mdbullets.lua")
+vim.opt.runtimepath:append(root .. "/after")
+vim.cmd("filetype plugin on")
 
 local function open_list(lines)
 	vim.cmd.enew({ bang = true })
@@ -115,5 +115,18 @@ vim.bo.filetype = "text"
 api.nvim_win_set_cursor(0, { 1, 7 })
 vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("a<CR>plain<Esc>", true, false, true), "tx", false)
 assert_lines({ "- first", "plain" })
+
+-- Reload before any edit so the old on_lines callback is still attached.
+open_list({ "1. first", "2. second", "3. third" })
+vim.bo.filetype = "text"
+vim.bo.filetype = "markdown"
+assert(#api.nvim_get_autocmds({ group = "liu/mdbullets", event = "TextChanged", buffer = 0 }) == 1)
+vim.bo.undolevels = vim.bo.undolevels
+vim.cmd.normal({ args = { "dd" }, bang = true })
+text_changed()
+assert_lines({ "1. first", "2. third" })
+vim.cmd.undo()
+text_changed()
+assert_lines({ "1. first", "2. second", "3. third" })
 
 print("Markdown list edit and deletion tests passed")

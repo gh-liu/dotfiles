@@ -1,10 +1,13 @@
--- Implementation for Markdown auto-bullet continuation (loaded lazily by after/plugin/mdbullets.lua).
+-- Markdown list continuation and ordered-list renumbering.
 local api = vim.api
-local M = {}
+local buf = api.nvim_get_current_buf()
+if vim.b[buf].liu_mdbullets then
+	return
+end
 
 local NEXT_BULLET = { ["-"] = "*", ["*"] = "+", ["+"] = "-" }
 local MAX_RENUMBER_LINES = 200
-local buf_states = {}
+local state = {}
 
 -- Section: Recognize list items and fenced code
 
@@ -168,9 +171,8 @@ local function handle_indent_rotation(buf, state, row)
 	end
 end
 
-local function guarded(buf, fn, ...)
-	local state = buf_states[buf]
-	if not state or state.guard or not api.nvim_buf_is_valid(buf) or vim.bo[buf].filetype ~= "markdown" then
+local function guarded(fn, ...)
+	if state.guard or not api.nvim_buf_is_valid(buf) or vim.bo[buf].filetype ~= "markdown" then
 		return
 	end
 	state.guard = true
@@ -216,17 +218,23 @@ local function deleted_list_marker(lines, first, last)
 	return indent, delim
 end
 
-local function track_deletions(buf, state)
+local function track_deletions(attachment)
 	if state.lines then
 		return
 	end
 	local function reset()
-		state.lines = api.nvim_buf_get_lines(buf, 0, -1, false)
-		state.deletion = nil
+		if vim.b[buf].liu_mdbullets == attachment then
+			state.lines = api.nvim_buf_get_lines(buf, 0, -1, false)
+			state.deletion = nil
+		end
 	end
 	reset()
 	api.nvim_buf_attach(buf, false, {
 		on_lines = function(_, _, tick, first, old_last, new_last)
+			-- A filetype change can replace this ftplugin before the next edit.
+			if vim.b[buf].liu_mdbullets ~= attachment then
+				return true
+			end
 			local lines = state.lines
 			state.deletion = nil
 			if new_last == first and old_last > first and old_last - first <= MAX_RENUMBER_LINES then
@@ -257,126 +265,106 @@ local cr_key = api.nvim_replace_termcodes("<CR>", true, false, true)
 
 -- Section: Attach Markdown editing mappings
 
----@param buf integer
----@param augroup integer
-function M.setup_buf(buf, augroup)
-	if buf_states[buf] then
-		return track_deletions(buf, buf_states[buf])
-	end
-	local state = {}
-	buf_states[buf] = state
-	track_deletions(buf, state)
+local augroup = api.nvim_create_augroup("liu/mdbullets", { clear = false })
 
-	local function open_line(below)
-		local key = below and "o" or "O"
-		if vim.bo[buf].filetype ~= "markdown" or vim.v.count > 1 then
-			return api.nvim_feedkeys(vim.v.count > 1 and (vim.v.count .. key) or key, "ni", false)
-		end
-		local row = api.nvim_win_get_cursor(0)[1] - 1
-		local ref_row = below and row or row - 1
-		local ref = ref_row >= 0 and get_line(buf, ref_row) or ""
-		if not can_continue(buf, ref, ref_row) or is_empty_list_item(ref) then
+local function open_line(below)
+	local key = below and "o" or "O"
+	if vim.bo[buf].filetype ~= "markdown" or vim.v.count > 1 then
+		return api.nvim_feedkeys(vim.v.count > 1 and (vim.v.count .. key) or key, "ni", false)
+	end
+	local row = api.nvim_win_get_cursor(0)[1] - 1
+	local ref_row = below and row or row - 1
+	local ref = ref_row >= 0 and get_line(buf, ref_row) or ""
+	if not can_continue(buf, ref, ref_row) or is_empty_list_item(ref) then
+		return api.nvim_feedkeys(key, "ni", false)
+	end
+	guarded(function(b, st)
+		local next_line, ordered = continuation(st, ref)
+		if not next_line then
 			return api.nvim_feedkeys(key, "ni", false)
 		end
-		guarded(buf, function(b, st)
-			local next_line, ordered = continuation(st, ref)
-			if not next_line then
-				return api.nvim_feedkeys(key, "ni", false)
-			end
-			insert_item(b, st, below and row + 1 or row, next_line, ordered)
-			vim.cmd("startinsert!")
-		end)
+		insert_item(b, st, below and row + 1 or row, next_line, ordered)
+		vim.cmd("startinsert!")
+	end)
+end
+vim.keymap.set("n", "o", function()
+	open_line(true)
+end, { buf = buf, desc = "Open line below (mdbullets)" })
+vim.keymap.set("n", "O", function()
+	open_line(false)
+end, { buf = buf, desc = "Open line above (mdbullets)" })
+
+vim.keymap.set("i", "<CR>", function()
+	if vim.bo[buf].filetype ~= "markdown" or vim.fn.pumvisible() ~= 0 then
+		return api.nvim_feedkeys(cr_key, "ni", false)
 	end
-	vim.keymap.set("n", "o", function()
-		open_line(true)
-	end, { buf = buf, desc = "Open line below (mdbullets)" })
-	vim.keymap.set("n", "O", function()
-		open_line(false)
-	end, { buf = buf, desc = "Open line above (mdbullets)" })
-
-	vim.keymap.set("i", "<CR>", function()
-		if vim.bo[buf].filetype ~= "markdown" or vim.fn.pumvisible() ~= 0 then
+	local pos = api.nvim_win_get_cursor(0)
+	local row, col = pos[1] - 1, pos[2]
+	local line = get_line(buf, row)
+	if col < #line or not can_continue(buf, line, row) then
+		return api.nvim_feedkeys(cr_key, "ni", false)
+	end
+	guarded(function(b, st)
+		if is_empty_list_item(line) then
+			local indent = line:match("^(%s*)") or ""
+			api.nvim_buf_set_lines(b, row, row + 1, false, { indent })
+			api.nvim_win_set_cursor(0, { row + 1, #indent })
+			st.last_generated_row, st.last_generated_indent, st.indent_stack = nil, nil, nil
+			return
+		end
+		local next_line, ordered = continuation(st, line)
+		if not next_line then
 			return api.nvim_feedkeys(cr_key, "ni", false)
 		end
-		local pos = api.nvim_win_get_cursor(0)
-		local row, col = pos[1] - 1, pos[2]
-		local line = get_line(buf, row)
-		if col < #line or not can_continue(buf, line, row) then
-			return api.nvim_feedkeys(cr_key, "ni", false)
+		insert_item(b, st, row + 1, next_line, ordered)
+	end)
+end, { buf = buf, desc = "Continue or exit markdown list (mdbullets)" })
+
+api.nvim_create_autocmd("TextChangedI", {
+	group = augroup,
+	buf = buf,
+	callback = function()
+		if api.nvim_get_current_buf() == buf then
+			guarded(handle_indent_rotation, api.nvim_win_get_cursor(0)[1] - 1)
 		end
-		guarded(buf, function(b, st)
-			if is_empty_list_item(line) then
-				local indent = line:match("^(%s*)") or ""
-				api.nvim_buf_set_lines(b, row, row + 1, false, { indent })
-				api.nvim_win_set_cursor(0, { row + 1, #indent })
-				st.last_generated_row, st.last_generated_indent, st.indent_stack = nil, nil, nil
-				return
-			end
-			local next_line, ordered = continuation(st, line)
-			if not next_line then
-				return api.nvim_feedkeys(cr_key, "ni", false)
-			end
-			insert_item(b, st, row + 1, next_line, ordered)
-		end)
-	end, { buf = buf, desc = "Continue or exit markdown list (mdbullets)" })
-
-	api.nvim_create_autocmd("TextChangedI", {
-		group = augroup,
-		buf = buf,
-		callback = function()
-			if api.nvim_get_current_buf() == buf then
-				guarded(buf, handle_indent_rotation, api.nvim_win_get_cursor(0)[1] - 1)
-			end
-		end,
-	})
-	api.nvim_create_autocmd("TextChanged", {
-		group = augroup,
-		buf = buf,
-		callback = function()
-			local deletion = state.deletion
-			state.deletion = nil
-			if
-				not deletion
-				or deletion.tick ~= api.nvim_buf_get_changedtick(buf)
-				or api.nvim_get_current_buf() ~= buf
-			then
-				return
-			end
-			local undo = vim.fn.undotree()
-			if undo.seq_cur >= undo.seq_last then
-				guarded(buf, function()
-					renumber_ordered_after_deletion(buf, deletion)
-				end)
-			end
-		end,
-	})
-	api.nvim_create_autocmd({ "BufEnter", "InsertLeave" }, {
-		group = augroup,
-		buf = buf,
-		callback = function()
-			state.deletion = nil
-			track_deletions(buf, state)
-		end,
-	})
-	api.nvim_create_autocmd("BufWipeout", {
-		group = augroup,
-		buf = buf,
-		callback = function()
-			buf_states[buf] = nil
-		end,
-	})
-	local undo = table.concat({
-		"execute 'silent! nunmap <buffer> o'",
-		"execute 'silent! nunmap <buffer> O'",
-		"execute 'silent! iunmap <buffer> <CR>'",
-		"autocmd! liu/mdbullets * <buffer>",
-	}, " | ")
-	vim.b[buf].undo_ftplugin = vim.b[buf].undo_ftplugin and (vim.b[buf].undo_ftplugin .. " | " .. undo) or undo
-end
-
----@param buf integer
-function M.teardown_buf(buf)
-	buf_states[buf] = nil
-end
-
-return M
+	end,
+})
+api.nvim_create_autocmd("TextChanged", {
+	group = augroup,
+	buf = buf,
+	callback = function()
+		local deletion = state.deletion
+		state.deletion = nil
+		if
+			not deletion
+			or deletion.tick ~= api.nvim_buf_get_changedtick(buf)
+			or api.nvim_get_current_buf() ~= buf
+		then
+			return
+		end
+		local undo = vim.fn.undotree()
+		if undo.seq_cur >= undo.seq_last then
+			guarded(function()
+				renumber_ordered_after_deletion(buf, deletion)
+			end)
+		end
+	end,
+})
+local attachment = api.nvim_create_autocmd({ "BufEnter", "InsertLeave" }, {
+	group = augroup,
+	buf = buf,
+	callback = function(ev)
+		state.deletion = nil
+		track_deletions(ev.id)
+	end,
+})
+vim.b[buf].liu_mdbullets = attachment
+track_deletions(attachment)
+local undo = table.concat({
+	"execute 'silent! nunmap <buffer> o'",
+	"execute 'silent! nunmap <buffer> O'",
+	"execute 'silent! iunmap <buffer> <CR>'",
+	"execute 'autocmd! liu/mdbullets * <buffer>'",
+	"unlet! b:liu_mdbullets",
+}, " | ")
+vim.b[buf].undo_ftplugin = vim.b[buf].undo_ftplugin and (vim.b[buf].undo_ftplugin .. " | " .. undo) or undo
