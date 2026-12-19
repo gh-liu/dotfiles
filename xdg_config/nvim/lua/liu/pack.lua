@@ -800,7 +800,6 @@ augroup END
 ]])
 
 vim.pack.add({
-	"https://github.com/tpope/vim-tbone", -- operators (gz/gZ): after/plugin/tbone.vim
 	"https://github.com/gh-liu/fold_line.nvim",
 	"https://github.com/gh-liu/nvim-tester",
 	"https://github.com/chrisbra/csv.vim",
