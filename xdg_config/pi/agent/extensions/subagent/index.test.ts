@@ -160,7 +160,12 @@ test("real parent/child sessions isolate tool output, preserve guidance and retu
     expect(JSON.stringify(parentNext)).not.toContain("CHILD_TOOL_OUTPUT_SENTINEL");
     expect(JSON.stringify(parentNext)).not.toContain("startedAt");
     expect(JSON.stringify(parentNext)).toContain(handoff.replace(/\n/g, "\\n"));
+    const parentFirst = requests[0];
+    const parentSystem = parentFirst.messages.find((message: any) => message.role === "system")?.content ?? "";
+    expect(parentSystem).toContain(subagent.promptGuidelines![0]);
     const childFirst = requests.find((body) => !JSON.stringify(body).includes("PARENT_PRIVATE_SENTINEL"));
+    const childSystem = childFirst.messages.find((message: any) => message.role === "system")?.content ?? "";
+    expect(childSystem).not.toContain(subagent.promptGuidelines![0]);
     expect(childFirst.tools.map((entry: any) => entry.function.name).sort()).toEqual(["bash", "codemode", "edit", "read", "write"]);
     expect(JSON.stringify(childFirst)).toContain("GLOBAL_APPEND_SENTINEL");
     expect(JSON.stringify(childFirst)).not.toContain("UNTRUSTED_APPEND_SENTINEL");
@@ -458,8 +463,11 @@ test("subagent exposes plain enum schema, parallel mode, and model-only exposure
   expect(subagent.exposure).toBe("model-only");
   expect(subagent.executionMode).toBe("parallel");
   expect(subagent.promptSnippet).toContain("isolated agent");
+  expect(subagent.promptGuidelines).toHaveLength(1);
+  expect(subagent.promptGuidelines?.[0]).toContain("subagent");
   expect(subagent.description).toContain(readme);
   expect(subagent.description).toContain("never bypass user approvals");
+  expect(subagent.description).not.toContain("Before first use");
   expect(subagent.description.replace(readme, "").length).toBeLessThanOrEqual(400);
   const properties = (subagent.parameters as any).properties;
   const thinking = properties.thinking;
@@ -470,6 +478,19 @@ test("subagent exposes plain enum schema, parallel mode, and model-only exposure
   expect(thinking.anyOf).toBeUndefined();
   expect(properties.readOnly).toMatchObject({ type: "boolean" });
   expect(properties.cwd).toMatchObject({ type: "string", minLength: 1 });
+});
+
+test("scout exposes bounded description, guidelines, parallel mode, and model-only exposure", () => {
+  const readme = fileURLToPath(new URL("./README.md", import.meta.url));
+  expect(scout.exposure).toBe("model-only");
+  expect(scout.executionMode).toBe("parallel");
+  expect(scout.promptSnippet).toContain("prompt-enforced read-only");
+  expect(scout.promptGuidelines).toHaveLength(1);
+  expect(scout.promptGuidelines?.[0]).toContain("scout");
+  expect(scout.description).toContain(readme);
+  expect(scout.description).toContain("prompt-enforced read-only");
+  expect(scout.description).not.toContain("Before first use");
+  expect(scout.description.replace(readme, "").length).toBeLessThanOrEqual(400);
 });
 
 test("bounded truncates multi-byte UTF-8 text without splitting code points or surrogates", () => {

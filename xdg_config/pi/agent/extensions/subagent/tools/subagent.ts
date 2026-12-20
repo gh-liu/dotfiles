@@ -104,8 +104,11 @@ export const delegationParameters = Type.Object({
 export const subagent = defineTool({
   name: "subagent",
   label: "Subagent",
-  description: `Delegate self-contained work (no parent history, edits persist on cancellation, never bypass user approvals). Use for independent parallel tasks, long or noisy loops when only the result matters, clean-room implementation or experiments, or strict readOnly analysis. Prefer scout for facts and oracle for expert judgment. Before first use, read the Delegation and Subagent sections of ${readmePath}.`,
+  description: `Delegate self-contained work in an isolated context (no parent history or MCP; edits persist on cancellation; never bypass user approvals). Use for independent parallel tasks, long or noisy build/test/debug loops when only the result matters, clean-room execution/experiments, or strict readOnly analysis. Prefer scout for facts and oracle for judgment. Reference: ${readmePath}.`,
   promptSnippet: "Use an isolated agent for independent parallel work, a single long or noisy build/test/debug loop when only the result matters, clean-room execution, or strict read-only analysis. Prefer scout for facts and oracle for expert judgment.",
+  promptGuidelines: [
+    "Delegate independent parallel tasks, long or noisy build/test/debug loops where only the result matters, clean-room verification/implementation, or strict tool-level readOnly analysis to subagent instead of polluting parent context.",
+  ],
   exposure: "model-only",
   executionMode: "parallel",
   parameters: delegationParameters,

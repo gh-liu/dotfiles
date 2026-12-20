@@ -767,8 +767,11 @@ test("oracle tool definition enforces prompt-only read-only wording, bounded des
   expect(oracle.exposure).toBe("model-only");
   expect(oracle.executionMode).toBe("parallel");
   expect(oracle.promptSnippet).toContain("read-only by instruction");
+  expect(oracle.promptGuidelines).toHaveLength(1);
+  expect(oracle.promptGuidelines?.[0]).toContain("oracle");
   expect(oracle.description).toContain(readme);
   expect(oracle.description).toContain("prompt-enforced read-only");
+  expect(oracle.description).not.toContain("Before first use");
   expect(oracle.description.replace(readme, "").length).toBeLessThanOrEqual(400);
   expect((oracle.parameters as any).properties).toHaveProperty("includeParentSession");
 });
