@@ -115,7 +115,7 @@ xdg_config/
 ~/.agents/skills/                  # L2 全局加载目录（Pi、Amp、Antigravity CLI 共用）
 ```
 
-`AGENTS.md` 的跨 harness symlink（`pi`、`amp`、`codex`、`gemini` 等）通过 [zsh/.zshrc](../zsh/.zshrc) 中的 `mdagent` 函数创建，使用绝对路径，仓库位置变化后重新执行即可。
+`AGENTS.md` 的跨 harness symlink（`pi`、`amp`、`codex`、`gemini` 等）通过 `make agents` 或 [zsh/.zshrc](../zsh/.zshrc) 中的 `mdagent` 函数创建，使用绝对路径，仓库位置变化后重新执行即可。
 
 各层编写规范单一入口：**L0** 见本文档第 2 节、**L1（Extensions）** 见 [pi/README.md](../pi/README.md#extensions)、**L2（Skills）** 见 [skills/README.md](skills/README.md)、**L3（Prompts）** 见 [pi/README.md](../pi/README.md#prompts)。
 
@@ -132,7 +132,7 @@ Skills 通过 [`skillsu`](../bin/skillsu) 安装，用法为 `skillsu [agent]`�
 
 - **Pi、Amp、Antigravity CLI**：自动读取 `~/.agents/skills/`。首次安装或修改自建 Skills 后，运行 `skillsu antigravity-cli` 同步到共享目录（`make agy` 也会执行这一步）。Pi 不再单独引用仓库源码，以免重复加载。
 - **其他 harness**：运行 `skillsu <agent>`，由 `skills add` 安装自建 Skills 到目标 harness 可见的位置。`skillsu pi` 不同步自建 Skills；它仍会在设置了 `PI_CODING_AGENT_DIR` 时将 `~/.pi/agent/skills` 链接到 `$PI_CODING_AGENT_DIR/skills`。
-- **第三方 Skills**：所有 harness 都由脚本通过 `skills add -g` 安装（当前为 agent-browser、typesafe-ai、worktrunk）；`devops-cli` 是指向业务项目的手动 symlink。
+- **第三方 Skills**：所有 harness 都由脚本通过 `skills add -g` 安装（当前为 agent-browser、typesafe-ai、worktrunk、tui）；业务项目专属 Skill 可在 `~/.agents/skills/` 下手动软链（如 `devops-cli`）。
 
 ## 4. 自建 Skills 与维护习惯
 
