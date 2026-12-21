@@ -27,7 +27,8 @@ export function display(text: string): string {
 }
 
 export function formatBadge(badge: string, theme: Theme): string {
-  return theme.fg("muted", badge === "Blind" ? "🙈" : display(badge));
+  const icon = badge === "Blind" ? "🙈" : badge === "Read-only" ? "👀" : display(badge);
+  return theme.fg("muted", icon);
 }
 
 export function summarizeTask(task: string, limit = 120): string {

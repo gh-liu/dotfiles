@@ -229,7 +229,7 @@ test("the widget follows the configuration loaded at session start", () => {
   h.emit("session_start");
   h.emit("tool_execution_start", start("two"));
   h.emit("tool_execution_update", update("two", details({ startedAt: Date.now() })));
-  expect(h.rows()).toEqual([expect.stringContaining("subagent · Read-only · provider/model: Review two · Thinking…")]);
+  expect(h.rows()).toEqual([expect.stringContaining("subagent · 👀 · provider/model: Review two · Thinking…")]);
 });
 
 test("height limits reserve the existing dock and a transcript row, with no rows in regular mode", () => {

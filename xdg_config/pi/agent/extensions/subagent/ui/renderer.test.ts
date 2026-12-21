@@ -431,7 +431,7 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
     theme,
     { args: subArgs, state: subState, isError: false } as any,
   );
-  expect(subCallComp.render(100)[0].trimEnd()).toBe("subagent · Read-only · off → low");
+  expect(subCallComp.render(100)[0].trimEnd()).toBe("subagent · 👀 · off → low");
   const subFooter = subResultComp.render(100).join("\n");
   expect(subFooter).not.toContain("Read-only");
   expect(subFooter).not.toContain("off → low");
@@ -439,7 +439,7 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
   // Scout immediately shows Read-only before renderResult and avoids duplicating it in the footer.
   const scoutCall = createRenderCall("scout");
   const scoutArgs = { description: "Trace", task: "Locate symbol" };
-  expect(scoutCall(scoutArgs, theme, { expanded: false, state: {} } as any).render(100)[0].trimEnd()).toBe("scout · Read-only");
+  expect(scoutCall(scoutArgs, theme, { expanded: false, state: {} } as any).render(100)[0].trimEnd()).toBe("scout · 👀");
   const scoutState: Record<string, unknown> = {};
   const scoutCallComp = scoutCall(scoutArgs, theme, { expanded: false, state: scoutState } as any);
   const scoutResultComp = renderResult(
@@ -458,7 +458,7 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
     theme,
     { args: scoutArgs, state: scoutState, isError: false } as any,
   );
-  expect(scoutCallComp.render(120)[0].trimEnd()).toBe("scout · Read-only · magpie/group/scout · low");
+  expect(scoutCallComp.render(120)[0].trimEnd()).toBe("scout · 👀 · magpie/group/scout · low");
   expect(scoutResultComp.render(120).join("\n")).not.toContain("Read-only");
 });
 

@@ -738,7 +738,7 @@ test("renderer replays legacy persisted Details.calls and keeps evicted-parent n
   expect(legacyRendered).toContain("Legacy thought");
   expect(legacyRendered).toContain("✗ read legacy.ts 5ms");
   expect(legacyRendered).toContain("ENOENT");
-  expect(legacyRendered).toContain("Read-only");
+  expect(legacyRendered).toContain("👀");
 
   // Evicted parent keeps nested children indented under an explicit notice instead of promoting to top-level
   const orphanDetails: Details = {
