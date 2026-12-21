@@ -108,6 +108,8 @@ Boundary: <Side-effect and authority limits for this action.>
 | [ask](agent/extensions/ask/README.md)                 | 以内联步进交互向用户提出 1–5 个结构化选择题并无框回放问答结果。|
 | [timing](agent/extensions/timing/README.md)           | 在模型上下文中标注工具耗时、距最近用户输入和上次助手文字回复的时间。     |
 
+接入 Magpie 时，Magpie 还会在 `agent/extensions/magpie.ts` 自动生成并维护托管扩展（为 `codemode` 注册 `magpie-systemone` 决策模型与 `magpie-images` 图像模型）；该文件随本地模型配置动态覆写，已纳入 `.gitignore`，不入库手工维护。
+
 ### 编写约束
 
 - **渐进式披露模式（Tool Companion Doc vs. Skill）**：Tool `README.md` 与 L2 Skill 同属“常驻短路由 + 按需 `read` 正文”机制，按**有无宿主 Tool**分落点——绑定专属 Tool 的随工具放同目录 `README.md`（1 对 1 路由、不占 `<skills>` 槽位、随工具同生共死）；无专属 Tool 的跨工具方法论或外部 CLI 放 L2 Skill。

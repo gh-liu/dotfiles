@@ -8,9 +8,33 @@ xdg_config/zsh/zsh-conf/custom.zsh
 xdg_config/tmux/plugins/
 
 xdg_config/nvim/lazy-lock.json
+xdg_config/nvim/nvim.log
+/nvim.log
+/run/logs/
+__pycache__/
 
 /xdg_config/nushell/history.txt
 
+/.wrangler/
+/xdg_config/.wrangler/
+/xdg_config/cloudflare/
+/xdg_config/cursor/auth.json
+/xdg_config/homebrew/
+/xdg_config/magpie/
+/xdg_config/swiftpm/
+/xdg_config/uv/uv-receipt.json
+
+/xdg_config/pi/agent/AGENTS.md
+/xdg_config/pi/agent/auth.json
+/xdg_config/pi/agent/mcp-auth.json
+/xdg_config/pi/agent/mcp.log
+/xdg_config/pi/agent/models-store.json
+/xdg_config/pi/agent/*.before-magpie
+/xdg_config/pi/agent/npm/
+/xdg_config/pi/agent/sessions/
+/xdg_config/pi/agent/trust.json
+/xdg_config/pi/agent/extensions/magpie.ts
+/xdg_config/pi/agent/extensions/node_modules/
 /xdg_config/pi/agent/extensions/*/node_modules/
 /xdg_config/pi/agent/extensions/mpl-render/mpl.bundle.js
 /xdg_config/pi/agent/skills/
