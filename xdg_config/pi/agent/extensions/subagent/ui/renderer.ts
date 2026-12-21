@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import {
   getMarkdownTheme,
   keyHint,
@@ -42,6 +43,7 @@ interface HeaderMetadata {
   badge?: string;
   model?: string;
   thinking?: { text: string; color: ThemeColor };
+  cwd?: string;
 }
 
 interface CallRenderState {
@@ -464,6 +466,7 @@ function resolveHeaderMetadataFromDetails(
     ...(badge ? { badge } : {}),
     ...(model ? { model } : {}),
     ...(thinking ? { thinking } : {}),
+    ...(details.effectiveCwd ? { cwd: details.effectiveCwd } : {}),
   };
 }
 
@@ -494,6 +497,7 @@ function formatHeaderLine(
   if (meta?.badge) parts.push(formatBadge(meta.badge, theme));
   if (meta?.model) parts.push(theme.fg("accent", display(meta.model)));
   if (meta?.thinking) parts.push(theme.fg(meta.thinking.color, meta.thinking.text));
+  if (meta?.cwd) parts.push(theme.fg("dim", display(meta.cwd)));
   return parts.join(theme.fg("dim", " · "));
 }
 
@@ -548,7 +552,7 @@ function renderFooter(
 
   component.addChild(new Text(parts.join(theme.fg("dim", " · ")), 0, 0));
 
-  if (details.effectiveCwd && details.parentCwd && details.effectiveCwd !== details.parentCwd) {
+  if (details.effectiveCwd && details.parentCwd && details.effectiveCwd !== details.parentCwd && !shownInHeader?.cwd) {
     component.addChild(new Text(theme.fg("dim", `Cwd: ${display(details.effectiveCwd)}`), 0, 0));
   }
   if (details.sessionFile && (ctx?.isError || details.omitted || (options.expanded && hasTruncatedEntries(entries)))) {
@@ -563,7 +567,7 @@ function renderFooter(
 
 export function createRenderCall(title: string) {
   return (
-    args: (Partial<Pick<SubagentParams, "task" | "description" | "readOnly">> & { includeParentSession?: unknown }) | undefined,
+    args: (Partial<Pick<SubagentParams, "task" | "description" | "readOnly" | "cwd">> & { includeParentSession?: unknown }) | undefined,
     theme: Theme,
     ctx: Parameters<NonNullable<ToolDefinition["renderCall"]>>[2],
   ) => {
@@ -573,7 +577,13 @@ export function createRenderCall(title: string) {
     const invalid = invalidDesc || invalidTask;
     const state = ctx?.state as CallRenderState | undefined;
     const initialBadge = resolveInitialBadgeFromArgs(title, args as Record<string, unknown> | undefined);
-    const initialMeta: HeaderMetadata | undefined = state?.headerMeta ?? (initialBadge ? { badge: initialBadge } : undefined);
+    const requestedCwd = typeof (args as Record<string, unknown> | undefined)?.cwd === "string"
+      ? (args as Record<string, unknown>).cwd as string
+      : undefined;
+    const initialCwd = requestedCwd ? resolve(ctx?.cwd ?? process.cwd(), requestedCwd) : undefined;
+    const initialMeta: HeaderMetadata | undefined = state?.headerMeta ?? (
+      initialBadge || initialCwd ? { ...(initialBadge ? { badge: initialBadge } : {}), ...(initialCwd ? { cwd: initialCwd } : {}) } : undefined
+    );
     const headerText = new Text(formatHeaderLine(title, invalid, initialMeta, theme), 0, 0);
     if (state) {
       state.headerTitle = title;
