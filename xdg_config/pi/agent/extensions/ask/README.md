@@ -4,9 +4,8 @@ Use `ask_question` to resolve 1–5 related, non-trivial requirements, trade-off
 
 ## Single vs. multi-select
 
-- **Single-select (`multiSelect: false`, default)**: Use when choices are mutually exclusive. Navigate with `↑`/`↓` and pick immediately with `enter` or `1`–`9` (or choose `Write-in...` for custom text).
-- **Multi-select (`multiSelect: true`)**: Use whenever multiple options can apply at the same time (e.g. features, checks, or goals). Do not add "select all that apply" to the question text—the UI renders `[ ]`/`[x]` checkboxes and a `Select all that apply` hint with a live `(N selected)` count automatically.
-  - **Controls**: Toggle options with `space` or `1`–`9`; open `Write-in...` to attach optional custom text without submitting immediately; press `enter` to confirm all selected items (if nothing is checked and no write-in is entered, `enter` selects the focused option).
+- **Single-select**: Use when choices are mutually exclusive.
+- **Multi-select**: Use whenever multiple options can apply at the same time (e.g. features, checks, or goals). Do not add "select all that apply" to the question text; the interaction supplies that guidance.
 - **Model output format**:
   - Single-select returns:
     ```text
@@ -25,7 +24,7 @@ Use `ask_question` to resolve 1–5 related, non-trivial requirements, trade-off
 
 ## Return semantics & non-TUI fallback
 
-- Each question resolves to `status: "answered"` (with `selected` options and/or `customText`) or `status: "skipped"`.
-- If the user cancels (`ctrl+c` or `AbortSignal`), `details.cancelled` is `true`—stop and do not guess an answer.
-- Deactivated automatically on `session_start` in non-TUI modes (`print`, `json`, `rpc`); if invoked directly in non-TUI modes or on invalid input, returns `isError: true` with `details.error` (`details.cancelled = false`) without blocking.
+- Each question resolves to an answered or skipped status, with selected options and/or custom text when answered.
+- If the user cancels, the result is marked cancelled—stop and do not guess an answer.
+- The tool is deactivated automatically at session start in non-interactive modes; direct invocation there or invalid input returns an error without blocking.
 - Never block asking the user if optional pre-scoring via a classifier model fails or is unavailable.

@@ -101,18 +101,19 @@ describe("tool definition and registration", () => {
     expect(askQuestion.exposure).toBe("model-only");
     expect(askQuestion.executionMode).toBe("sequential");
     expect(askQuestion.renderShell).toBe("self");
-    expect(askQuestion.promptSnippet).toContain("multiple-choice");
-    expect(askQuestion.promptSnippet).toContain("single-select");
-    expect(askQuestion.promptSnippet).toContain("multi-select");
-    expect(askQuestion.promptGuidelines).toHaveLength(2);
+    expect(askQuestion.promptSnippet).toContain("structured questions");
+    expect(askQuestion.promptSnippet).not.toContain("single-select");
+    expect(askQuestion.promptSnippet).not.toContain("multi-select");
+    expect(askQuestion.promptGuidelines).toHaveLength(3);
     expect(askQuestion.promptGuidelines?.every((rule) => rule.includes("ask_question"))).toBe(true);
-    expect(askQuestion.promptGuidelines?.[0]).toContain("classifier");
-    expect(askQuestion.promptGuidelines?.[0]).toContain("codemode");
-    expect(askQuestion.promptGuidelines?.[1]).toContain("multiSelect: true");
-    expect(askQuestion.promptGuidelines?.[1]).toContain("select all that apply");
+    expect(askQuestion.promptGuidelines?.[1]).toContain("classifier");
+    expect(askQuestion.promptGuidelines?.[1]).toContain("codemode");
+    expect(askQuestion.promptGuidelines?.[2]).toContain("multiSelect");
+    expect(askQuestion.promptGuidelines?.[2]).toContain("select all that apply");
     expect(askQuestion.description).toContain(readmePath);
     expect(askQuestion.description).not.toMatch(/before first use/i);
-    expect(askQuestion.description.replace(readmePath, "").length).toBeLessThan(350);
+    expect(askQuestion.description.replace(readmePath, "").length).toBeGreaterThanOrEqual(200);
+    expect(askQuestion.description.replace(readmePath, "").length).toBeLessThanOrEqual(400);
   });
 
   test("normalizes questions and rejects empty inputs", () => {

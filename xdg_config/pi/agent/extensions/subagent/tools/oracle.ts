@@ -112,9 +112,9 @@ export const oracle = defineTool({
   name: "oracle",
   label: "Oracle",
   description: ORACLE_TOOL_DESCRIPTION,
-  promptSnippet: "Consult a deep expert for independent review of high-impact work, tough technical trade-offs, cross-file debugging, or explicit requests (blind by default, read-only by instruction).",
+  promptSnippet: "Get an independent read-only expert review of high-impact or technically difficult work.",
   promptGuidelines: [
-    "Proactively consult oracle (blind by default) for independent review of high-impact designs, plans, or complex changes, and for tough technical trade-offs, invariant risks, or cross-file failures instead of self-reviewing inline or escalating technical judgment.",
+    "Use oracle (blind by default) for independent review of high-impact designs, plans, or complex changes, and for tough technical trade-offs, invariant risks, or cross-file failures instead of self-reviewing inline or escalating technical judgment.",
   ],
   exposure: "model-only",
   executionMode: "parallel",

@@ -28,7 +28,7 @@ export const listSessions = defineTool({
   name: "list_sessions",
   label: "List sessions",
   exposure: "direct",
-  promptSnippet: "List saved Pi sessions by directory and title",
+  promptSnippet: "Find saved Pi sessions by title or directory.",
   description: `List saved Pi sessions (newest first) by directory and title. Use when finding or inspecting past Pi sessions, rather than scanning session directories with bash; inspect returned paths with read. Reference: ${readmePath} (scope, field semantics, codemode usage).`,
   parameters: Type.Object({
     query: Type.Optional(Type.String({ description: "Case-insensitive title substring (trimmed; empty matches all)." })),

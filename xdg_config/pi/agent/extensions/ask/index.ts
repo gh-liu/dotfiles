@@ -73,13 +73,13 @@ export const askQuestion = defineTool({
   exposure: "model-only",
   executionMode: "sequential",
   renderShell: "self",
-  promptSnippet:
-    "Ask the user 1-5 structured multiple-choice (single-select or multi-select) questions to clarify requirements or decisions",
+  promptSnippet: "Ask the user structured questions when requirements or decisions need clarification.",
   promptGuidelines: [
-    "Before calling ask_question on non-trivial trade-offs where the best option is not obvious, score candidate options with an available classifier (decision) model via codemode to rank choices and mark `(Recommended) `; skip classifier scoring for pure personal preferences or when no classifier is available.",
-    "In ask_question, set `multiSelect: true` whenever options are not mutually exclusive; do not write 'select all that apply' in the question text because the UI adds that hint automatically.",
+    "Use ask_question when requirements, scope, or trade-offs are ambiguous and a user decision is needed; do not use it for trivial yes/no questions or when the answer is already established.",
+    "Before calling ask_question for a non-trivial trade-off, use an available classifier model through codemode to rank candidate options and mark the recommended option; skip scoring for pure personal preferences or when no classifier is available.",
+    "In ask_question, set `multiSelect` to true whenever options are not mutually exclusive; do not add 'select all that apply' because the interaction supplies that guidance.",
   ],
-  description: `Ask the user 1-5 structured multiple-choice questions in Pi's inline TUI. Use when clarifying non-trivial requirements, scope, or trade-offs, rather than sending a long questionnaire or asking trivial yes/no questions. Reference: ${readmePath} (return semantics, cancellation, non-TUI fallback).`,
+  description: `Ask the user 1-5 structured questions in Pi's inline TUI. Use when requirements, scope, or trade-offs need a user decision, rather than asking trivial yes/no questions or sending a long questionnaire. Reference: ${readmePath} (return semantics, cancellation, non-TUI fallback).`,
   parameters: AskQuestionParamsSchema,
 
   async execute(_toolCallId, params: AskQuestionParams, signal, _onUpdate, ctx) {

@@ -81,8 +81,3 @@ Otherwise, handle routine reviews, searches, and edits in the parent session.
 ## Configuration
 
 Optionally set `"oracle": { "model": "provider/model-id", "thinkingLevel": "xhigh" }` in global `<agentDir>/settings.json` or a trusted project's `.pi/settings.json` (merges field-by-field; unset fields inherit from parent). Unknown keys, invalid values, unresolvable models, or broken config files fail explicitly without fallback. Full sessions persist under `<agentDir>/sessions/oracle/`.
-
-# Progress widget
-
-- **Display**: In fullscreen TUI mode, top-level `subagent`, `scout`, and `oracle` runs from the current turn appear above the editor: status, tool name with transcript-style metadata (`Read-only` for Scout and strict read-only Subagent, 🙈 for blind Oracle, plus non-default model and effective thinking level when applicable), title, latest child activity, and elapsed time. Each run uses one row; long titles share the available width with live activity. Finished and failed rows stay until the turn ends. The widget gets at most 5 rows plus an overflow summary, and never takes rows from the existing dock. It is hidden in regular (non-fullscreen) mode. If Pi's fullscreen layout is unrecognized, it stays hidden and warns once.
-- **Configuration (`settings.json`)**: `"subagent": { "widget": false }` disables it (default `true`). Read from the effective (global + project) settings at session start. Unlike role settings, an invalid value warns and keeps the widget on, because it only affects display.

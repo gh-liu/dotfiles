@@ -49,7 +49,7 @@ export const scout = defineTool({
   name: "scout",
   label: "Scout",
   description: `Fast parallel read-only fact-finder (files, read-only shell/git, MCP; prompt-enforced read-only, no parent history). Use for unfamiliar areas, multi-angle lookups, or context-heavy searches instead of bloating parent context; keep known reads in read/codemode, edits/loops in subagent, and reviews in oracle. Reference: ${readmePath}.`,
-  promptSnippet: "Explore code, git history, logs, or external docs (via MCP) in parallel without bloating parent context (fast, prompt-enforced read-only).",
+  promptSnippet: "Collect facts about unfamiliar code, history, logs, or external docs through a prompt-enforced read-only agent.",
   promptGuidelines: [
     "Use scout (in parallel for multiple angles) to explore unfamiliar code, git history, logs, or external docs via MCP without bloating parent context; keep simple known reads in read/codemode.",
   ],

@@ -104,10 +104,12 @@ export const delegationParameters = Type.Object({
 export const subagent = defineTool({
   name: "subagent",
   label: "Subagent",
-  description: `Delegate isolated-context work (no parent history or MCP; edits persist on cancellation; never bypass user approvals). Use for independent tasks, noisy build/test/debug loops, clean-room execution, or strict readOnly analysis. Parallel writable children need separate worktree cwd values because omitted cwd shares the parent worktree. Prefer scout for facts and oracle for judgment. Reference: ${readmePath}.`,
-  promptSnippet: "Use an isolated agent for independent parallel work, a single long or noisy build/test/debug loop when only the result matters, clean-room execution, or strict read-only analysis. Prefer scout for facts and oracle for expert judgment.",
+  description: `Delegate one bounded task to an isolated Pi session without parent history or MCP. Use for independent work, clean-room execution, or strict read-only analysis; edits may persist after cancellation and user approvals are never bypassed. Parallel writable children require separate git worktree cwd values. Reference: ${readmePath} (isolation, permissions, cancellation, and handoff semantics).`,
+  promptSnippet: "Delegate bounded work to an isolated Pi session with explicit read-only or writable boundaries.",
   promptGuidelines: [
-    "Use subagent for independent parallel tasks, long or noisy build/test/debug loops where only the result matters, clean-room verification/implementation, or strict tool-level readOnly analysis instead of polluting parent context. Parallel writable subagent calls must use separate worktree cwd values because omitted cwd shares the parent worktree. Read-only children may share the parent directory.",
+    "Use subagent for independent tasks, long or noisy build/test/debug loops, clean-room implementation, or strict read-only analysis when the result is more useful than inline work.",
+    "Use subagent with separate git worktree cwd values for parallel writable calls; read-only calls may share the parent directory.",
+    "Use subagent for execution or diagnosis; prefer scout for factual exploration and oracle for independent expert judgment.",
   ],
   exposure: "model-only",
   executionMode: "parallel",

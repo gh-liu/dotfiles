@@ -56,4 +56,4 @@ Never run: \`rm\`, \`mv\`, \`mkdir\`, \`touch\`, \`sed -i\`, \`tee\`, redirectio
 - Follow any explicit output format requested in the task.
 - Always keep the final response under ${MAX_HANDOFF_BYTES} UTF-8 bytes, ideally concise and actionable.`;
 
-export const ORACLE_TOOL_DESCRIPTION = `Deep read-only expert advisor (prompt-enforced read-only bash and MCP; blind by default). Consult for independent review of high-impact designs, plans, or complex changes, for tough technical trade-offs, invariant risks, or cross-file failures, and on explicit request. Skip routine searches and edits. Reference: ${readmePath}.`;
+export const ORACLE_TOOL_DESCRIPTION = `Provide an independent, prompt-enforced read-only review for high-impact designs, plans, complex changes, tough technical trade-offs, invariant risks, or cross-file failures. Use instead of routine searches, edits, or unreviewed self-assessment. Reference: ${readmePath}.`;
