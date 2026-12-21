@@ -464,9 +464,14 @@ test("subagent exposes plain enum schema, parallel mode, and model-only exposure
   expect(subagent.executionMode).toBe("parallel");
   expect(subagent.promptSnippet).toContain("isolated agent");
   expect(subagent.promptGuidelines).toHaveLength(1);
-  expect(subagent.promptGuidelines?.[0]).toContain("subagent");
+  expect(subagent.promptGuidelines?.[0]).toMatch(/^Use subagent /);
+  expect(subagent.promptGuidelines?.[0]).toContain("separate worktree cwd values");
+  expect(subagent.promptGuidelines?.[0]).toContain("omitted cwd shares the parent worktree");
+  expect(subagent.promptGuidelines?.[0]).toContain("Read-only children may share the parent directory");
   expect(subagent.description).toContain(readme);
   expect(subagent.description).toContain("never bypass user approvals");
+  expect(subagent.description).toContain("separate worktree cwd values");
+  expect(subagent.description).toContain("omitted cwd shares the parent worktree");
   expect(subagent.description).not.toContain("Before first use");
   expect(subagent.description.replace(readme, "").length).toBeLessThanOrEqual(400);
   const properties = (subagent.parameters as any).properties;
@@ -523,6 +528,8 @@ test.each([
 
 test("multiple subagent calls in one parent turn run in parallel with isolated sessions and combined usage", async () => {
   await writeFile(join(agentDir, "APPEND_SYSTEM.md"), "INHERITED_CODEMODE_GUIDANCE");
+  await mkdir(join(root, "worktree-a"));
+  await mkdir(join(root, "worktree-b"));
   const pending: Array<{ label: string; response: ServerResponse }> = [];
   let maxInFlight = 0;
   let parentTurn = 0;
@@ -532,8 +539,8 @@ test("multiple subagent calls in one parent turn run in parallel with isolated s
       parentTurn++;
       if (parentTurn === 1) {
         answer(response, { tool_calls: [
-          { index: 0, id: "sub-a", type: "function", function: { name: "subagent", arguments: JSON.stringify({ description: "Task A", task: "CHILD_TASK_A" }) } },
-          { index: 1, id: "sub-b", type: "function", function: { name: "subagent", arguments: JSON.stringify({ description: "Task B", task: "CHILD_TASK_B" }) } },
+          { index: 0, id: "sub-a", type: "function", function: { name: "subagent", arguments: JSON.stringify({ description: "Task A", task: "CHILD_TASK_A", cwd: "worktree-a" }) } },
+          { index: 1, id: "sub-b", type: "function", function: { name: "subagent", arguments: JSON.stringify({ description: "Task B", task: "CHILD_TASK_B", cwd: "worktree-b" }) } },
         ] }, "tool_calls");
       } else {
         answer(response, { content: "Parent combined parallel handoffs" });
@@ -573,14 +580,16 @@ test("multiple subagent calls in one parent turn run in parallel with isolated s
 }, 15000);
 
 test("cancelling a parent turn aborts all in-flight parallel subagent calls cleanly", async () => {
+  await mkdir(join(root, "worktree-1"));
+  await mkdir(join(root, "worktree-2"));
   let inFlight = 0;
   let parentSession: Awaited<ReturnType<typeof createAgentSession>>["session"] | undefined;
   respond = (body, response) => {
     const text = JSON.stringify(body.messages);
     if (text.includes("PARENT_ABORT_PARALLEL")) {
       answer(response, { tool_calls: [
-        { index: 0, id: "sub-1", type: "function", function: { name: "subagent", arguments: JSON.stringify({ description: "Cancel 1", task: "CHILD_WAIT_1" }) } },
-        { index: 1, id: "sub-2", type: "function", function: { name: "subagent", arguments: JSON.stringify({ description: "Cancel 2", task: "CHILD_WAIT_2" }) } },
+        { index: 0, id: "sub-1", type: "function", function: { name: "subagent", arguments: JSON.stringify({ description: "Cancel 1", task: "CHILD_WAIT_1", cwd: "worktree-1" }) } },
+        { index: 1, id: "sub-2", type: "function", function: { name: "subagent", arguments: JSON.stringify({ description: "Cancel 2", task: "CHILD_WAIT_2", cwd: "worktree-2" }) } },
       ] }, "tool_calls");
       return;
     }
@@ -816,4 +825,107 @@ test("cwd enforces project trust boundaries instead of leaking parent trust to e
   } finally {
     await rm(externalDir, { recursive: true, force: true });
   }
+});
+
+test("concurrent writable subagent calls reject shared or overlapping directories without rollback warnings and release on completion", async () => {
+  await mkdir(join(root, "nested"));
+  let releaseFirst!: () => void;
+  const firstEntered = new Promise<void>((resolve) => {
+    respond = (_body, response) => {
+      releaseFirst = () => answer(response, { content: "FIRST_OK" });
+      resolve();
+    };
+  });
+
+  const ctx = await context();
+  const firstPromise = subagent.execute("w1", { description: "First writer", task: "EDIT_FIRST" }, undefined, undefined, ctx);
+  await firstEntered;
+
+  const sameOmitted = await subagent.execute("w2", { description: "Second writer", task: "EDIT_SECOND" }, undefined, undefined, ctx);
+  expect(sameOmitted.isError).toBe(true);
+  expect(sameOmitted.details.status).toBe("error");
+  expect(sameOmitted.details.sessionFile).toBeUndefined();
+  expect(sameOmitted.content[0]).toMatchObject({
+    text: expect.stringContaining('Concurrent writable subagent calls cannot share working directory'),
+  });
+  expect(sameOmitted.content[0]).toMatchObject({
+    text: expect.stringContaining('"First writer"'),
+  });
+  expect(sameOmitted.content[0]).not.toMatchObject({
+    text: expect.stringContaining("no rollback"),
+  });
+
+  const nestedOverlap = await subagent.execute("w3", { description: "Nested writer", task: "EDIT_NESTED", cwd: "nested" }, undefined, undefined, ctx);
+  expect(nestedOverlap.isError).toBe(true);
+  expect(nestedOverlap.details.sessionFile).toBeUndefined();
+  expect(nestedOverlap.content[0]).not.toMatchObject({ text: expect.stringContaining("no rollback") });
+  expect(requests).toHaveLength(1);
+
+  releaseFirst();
+  const first = await firstPromise;
+  expect(first.isError).toBe(false);
+
+  const failedSetup = await subagent.execute("w-bad-model", { description: "Bad model", task: "EDIT_BAD", model: "fixture/missing" }, undefined, undefined, ctx);
+  expect(failedSetup.isError).toBe(true);
+  expect(failedSetup.content[0]).not.toMatchObject({ text: expect.stringContaining("no rollback") });
+
+  respond = (_body, response) => answer(response, { content: "SEQUENTIAL_OK" });
+  const afterRelease = await subagent.execute("w4", { description: "Sequential writer", task: "EDIT_AFTER" }, undefined, undefined, ctx);
+  expect(afterRelease.isError).toBe(false);
+  expect(afterRelease.content).toEqual([{ type: "text", text: "SEQUENTIAL_OK" }]);
+});
+
+test("git worktree lock blocks subdirectories of the same worktree while allowing nested linked worktrees and readOnly runs", async () => {
+  const repo = join(root, "repo");
+  const pkgA = join(repo, "packages", "a");
+  const pkgB = join(repo, "packages", "b");
+  const linked = join(repo, ".worktrees", "feature");
+  const linkedSub = join(linked, "src");
+  await mkdir(join(repo, ".git"), { recursive: true });
+  await mkdir(pkgA, { recursive: true });
+  await mkdir(pkgB, { recursive: true });
+  await mkdir(linkedSub, { recursive: true });
+  await writeFile(join(linked, ".git"), "gitdir: /tmp/fake-gitdir/worktrees/feature\n");
+
+  const held: ServerResponse[] = [];
+  let notifyCount = 0;
+  let allThreeEntered!: () => void;
+  const threeInFlight = new Promise<void>((resolve) => {
+    allThreeEntered = resolve;
+  });
+  respond = (_body, response) => {
+    held.push(response);
+    notifyCount++;
+    if (notifyCount === 3) allThreeEntered();
+  };
+
+  const baseCtx = await context();
+  const repoCtx: ExtensionToolContext = { ...baseCtx, cwd: repo };
+
+  // 1. Parent repo writable (pkgA), nested linked worktree writable (linkedSub), and readOnly on pkgB can all run concurrently.
+  const pRepoWriter = subagent.execute("git-a", { description: "Repo pkg A", task: "WRITE_A", cwd: "packages/a" }, undefined, undefined, repoCtx);
+  const pLinkedWriter = subagent.execute("git-linked", { description: "Linked feature", task: "WRITE_LINKED", cwd: ".worktrees/feature/src" }, undefined, undefined, repoCtx);
+  const pReadOnly = subagent.execute("git-ro", { description: "Read-only inspect", task: "READ_B", cwd: "packages/b", readOnly: true }, undefined, undefined, repoCtx);
+  await threeInFlight;
+
+  // 2. Another subdirectory inside the main repo worktree conflicts with pkgA.
+  const sameRepoConflict = await subagent.execute("git-b", { description: "Repo pkg B", task: "WRITE_B", cwd: "packages/b" }, undefined, undefined, repoCtx);
+  expect(sameRepoConflict.isError).toBe(true);
+  expect(sameRepoConflict.details.sessionFile).toBeUndefined();
+  expect(sameRepoConflict.content[0]).toMatchObject({
+    text: expect.stringContaining("cannot share git worktree"),
+  });
+  expect(sameRepoConflict.content[0]).not.toMatchObject({ text: expect.stringContaining("no rollback") });
+
+  // 3. Another directory inside the same linked worktree conflicts with linkedSub.
+  const sameLinkedConflict = await subagent.execute("git-linked-2", { description: "Linked root", task: "WRITE_LINKED_ROOT", cwd: ".worktrees/feature" }, undefined, undefined, repoCtx);
+  expect(sameLinkedConflict.isError).toBe(true);
+  expect(sameLinkedConflict.details.sessionFile).toBeUndefined();
+  expect(sameLinkedConflict.content[0]).toMatchObject({
+    text: expect.stringContaining("cannot share git worktree"),
+  });
+
+  for (const res of held) answer(res, { content: "DONE" });
+  const results = await Promise.all([pRepoWriter, pLinkedWriter, pReadOnly]);
+  expect(results.every((r) => !r.isError)).toBe(true);
 });

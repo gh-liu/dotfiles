@@ -104,10 +104,10 @@ export const delegationParameters = Type.Object({
 export const subagent = defineTool({
   name: "subagent",
   label: "Subagent",
-  description: `Delegate self-contained work in an isolated context (no parent history or MCP; edits persist on cancellation; never bypass user approvals). Use for independent parallel tasks, long or noisy build/test/debug loops when only the result matters, clean-room execution/experiments, or strict readOnly analysis. Prefer scout for facts and oracle for judgment. Reference: ${readmePath}.`,
+  description: `Delegate isolated-context work (no parent history or MCP; edits persist on cancellation; never bypass user approvals). Use for independent tasks, noisy build/test/debug loops, clean-room execution, or strict readOnly analysis. Parallel writable children need separate worktree cwd values because omitted cwd shares the parent worktree. Prefer scout for facts and oracle for judgment. Reference: ${readmePath}.`,
   promptSnippet: "Use an isolated agent for independent parallel work, a single long or noisy build/test/debug loop when only the result matters, clean-room execution, or strict read-only analysis. Prefer scout for facts and oracle for expert judgment.",
   promptGuidelines: [
-    "Delegate independent parallel tasks, long or noisy build/test/debug loops where only the result matters, clean-room verification/implementation, or strict tool-level readOnly analysis to subagent instead of polluting parent context.",
+    "Use subagent for independent parallel tasks, long or noisy build/test/debug loops where only the result matters, clean-room verification/implementation, or strict tool-level readOnly analysis instead of polluting parent context. Parallel writable subagent calls must use separate worktree cwd values because omitted cwd shares the parent worktree. Read-only children may share the parent directory.",
   ],
   exposure: "model-only",
   executionMode: "parallel",

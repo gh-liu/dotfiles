@@ -149,9 +149,11 @@ export async function runChildSession(
 
   let session: AgentSession | undefined;
   let sessionManager: SessionManager | undefined;
+  let releaseWorktreeLock: (() => void) | undefined;
   let unsubscribe: (() => void) | undefined;
   let extensionsBound = false;
   let sameCwd = true;
+  let childStarted = false;
   let finalStatus: "ok" | "error" | "cancelled" = "error";
   let text = "";
   let usage: Usage | undefined;
@@ -159,6 +161,7 @@ export async function runChildSession(
   try {
     cancellation.check();
     const prepared = await prepareChildSession(spec, request, ctx, signal, () => cancellation.check());
+    releaseWorktreeLock = prepared.releaseWorktreeLock;
     sameCwd = prepared.sameCwd;
     session = prepared.session;
     sessionManager = prepared.sessionManager;
@@ -191,6 +194,7 @@ export async function runChildSession(
 
     telemetry.setActivity("Waiting for model…");
     emitUpdate();
+    childStarted = true;
 
     // prompt() awaits retries, compaction, and continuation, unlike a single agent_end event.
     await session.prompt(spec.promptText);
@@ -203,31 +207,35 @@ export async function runChildSession(
     finalStatus = cancellation.isCancelled ? "cancelled" : "error";
     const reason = bounded(error instanceof Error ? error.message : String(error), MAX_ERROR_BODY_BYTES);
     text = cancellation.isCancelled ? `${spec.label} cancelled.` : `${spec.label} failed: ${reason}`;
-    if (spec.writeBoundary === "writable") {
+    if (spec.writeBoundary === "writable" && childStarted) {
       text += sameCwd
         ? "\nThe shared working directory may contain partial changes; no rollback was performed."
         : "\nThe target working directory may contain partial changes; no rollback was performed.";
     }
   } finally {
-    clearInterval(timer);
-    await cancellation.waitForAbort();
-    if (session) {
-      unsubscribe?.();
-      usage = sessionUsage(session.sessionManager.getEntries());
-      if (extensionsBound) {
-        await shutdownExtensions(
-          session,
-          spec.extensionShutdownTimeoutMs ?? DEFAULT_EXTENSION_SHUTDOWN_TIMEOUT_MS,
-        );
+    try {
+      clearInterval(timer);
+      await cancellation.waitForAbort();
+      if (session) {
+        unsubscribe?.();
+        usage = sessionUsage(session.sessionManager.getEntries());
+        if (extensionsBound) {
+          await shutdownExtensions(
+            session,
+            spec.extensionShutdownTimeoutMs ?? DEFAULT_EXTENSION_SHUTDOWN_TIMEOUT_MS,
+          );
+        }
+        session.dispose();
       }
-      session.dispose();
+      telemetry.refreshSessionFile(sessionManager);
+      if (cancellation.shutdownError) {
+        finalStatus = "error";
+        text += `\nChild shutdown failed: ${bounded(String(cancellation.shutdownError), 2_000)}`;
+      }
+      telemetry.finalize(finalStatus, usage);
+    } finally {
+      releaseWorktreeLock?.();
     }
-    telemetry.refreshSessionFile(sessionManager);
-    if (cancellation.shutdownError) {
-      finalStatus = "error";
-      text += `\nChild shutdown failed: ${bounded(String(cancellation.shutdownError), 2_000)}`;
-    }
-    telemetry.finalize(finalStatus, usage);
   }
 
   if (finalStatus === "ok") {

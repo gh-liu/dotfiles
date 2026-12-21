@@ -13,6 +13,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { ChildAgentSpec, RunRequest, RunnerContext, Thinking } from "../types.ts";
 import { annotateToolDurations } from "../../timing/timing.ts";
+import { acquireWritableWorktreeLock } from "./worktree-lock.ts";
 
 const timingExtension: ExtensionFactory = (pi) => {
   pi.on("context", (event) => {
@@ -30,7 +31,7 @@ export function parseModelId(modelName: string): { provider: string; modelId: st
   };
 }
 
-function canonicalPath(dir: string): string {
+export function canonicalPath(dir: string): string {
   try {
     return realpathSync(dir);
   } catch {
@@ -102,6 +103,7 @@ export interface PreparedChildSession {
   effectiveThinking: Thinking;
   session: AgentSession;
   sessionManager: SessionManager;
+  releaseWorktreeLock?: () => void;
 }
 
 export async function prepareChildSession(
@@ -129,59 +131,68 @@ export async function prepareChildSession(
     throw new Error("No parent or requested thinking level; refusing an implicit default.");
   }
 
-  const agentDir = getAgentDir();
-  const projectTrusted = resolveProjectTrust(ctx.cwd, targetCwd, agentDir, ctx.isProjectTrusted());
-  const settings = createChildSettings(targetCwd, agentDir, projectTrusted);
+  const releaseWorktreeLock =
+    spec.writeBoundary === "writable" ? acquireWritableWorktreeLock(targetCwd, description) : undefined;
 
-  const loader = new DefaultResourceLoader({
-    cwd: targetCwd,
-    agentDir,
-    settingsManager: settings,
-    noExtensions: true,
-    noPromptTemplates: true,
-    noThemes: true,
-    extensionFactories: [...spec.extensionFactories, timingExtension],
-    appendSystemPromptOverride: (base) => [...base, spec.systemPrompt],
-  });
-  await loader.reload();
-  checkCancelled();
+  try {
+    const agentDir = getAgentDir();
+    const projectTrusted = resolveProjectTrust(ctx.cwd, targetCwd, agentDir, ctx.isProjectTrusted());
+    const settings = createChildSettings(targetCwd, agentDir, projectTrusted);
 
-  const runtime = await ModelRuntime.create({
-    authPath: join(agentDir, "auth.json"),
-    modelsPath: join(agentDir, "models.json"),
-    signal,
-  });
-  checkCancelled();
+    const loader = new DefaultResourceLoader({
+      cwd: targetCwd,
+      agentDir,
+      settingsManager: settings,
+      noExtensions: true,
+      noPromptTemplates: true,
+      noThemes: true,
+      extensionFactories: [...spec.extensionFactories, timingExtension],
+      appendSystemPromptOverride: (base) => [...base, spec.systemPrompt],
+    });
+    await loader.reload();
+    checkCancelled();
 
-  const model = runtime.getModel(parsedModel.provider, parsedModel.modelId);
-  if (!model) {
-    throw new Error(
-      `Child cannot resolve ${modelName} from configured providers. Dynamic parent providers/routers are not inherited.`,
-    );
+    const runtime = await ModelRuntime.create({
+      authPath: join(agentDir, "auth.json"),
+      modelsPath: join(agentDir, "models.json"),
+      signal,
+    });
+    checkCancelled();
+
+    const model = runtime.getModel(parsedModel.provider, parsedModel.modelId);
+    if (!model) {
+      throw new Error(
+        `Child cannot resolve ${modelName} from configured providers. Dynamic parent providers/routers are not inherited.`,
+      );
+    }
+
+    const sessionManager = SessionManager.create(targetCwd, spec.sessionDir);
+    const { session } = await createAgentSession({
+      cwd: targetCwd,
+      agentDir,
+      modelRuntime: runtime,
+      model,
+      thinkingLevel: requestedThinking,
+      settingsManager: settings,
+      resourceLoader: loader,
+      sessionManager,
+      tools: spec.tools,
+      excludeTools: spec.excludeTools,
+    });
+
+    return {
+      description,
+      targetCwd,
+      sameCwd,
+      effectiveModel: `${model.provider}/${model.id}`,
+      requestedThinking,
+      effectiveThinking: session.thinkingLevel,
+      session,
+      sessionManager,
+      releaseWorktreeLock,
+    };
+  } catch (error) {
+    releaseWorktreeLock?.();
+    throw error;
   }
-
-  const sessionManager = SessionManager.create(targetCwd, spec.sessionDir);
-  const { session } = await createAgentSession({
-    cwd: targetCwd,
-    agentDir,
-    modelRuntime: runtime,
-    model,
-    thinkingLevel: requestedThinking,
-    settingsManager: settings,
-    resourceLoader: loader,
-    sessionManager,
-    tools: spec.tools,
-    excludeTools: spec.excludeTools,
-  });
-
-  return {
-    description,
-    targetCwd,
-    sameCwd,
-    effectiveModel: `${model.provider}/${model.id}`,
-    requestedThinking,
-    effectiveThinking: session.thinkingLevel,
-    session,
-    sessionManager,
-  };
 }

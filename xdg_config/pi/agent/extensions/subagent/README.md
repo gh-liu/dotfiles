@@ -28,7 +28,7 @@ Each child runs once. Provide a self-contained brief. Oracle can consult the par
 
 - Reference exact paths, line ranges, and symbols instead of pasting large blocks.
 - State scope, non-goals, allowed write paths (or set `readOnly: true` for inspection/planning), and user approvals/constraints.
-- Isolate parallel writable children in separate `cwd` worktrees. Writable children are not OS-sandboxed; edits persist after cancellation and must never bypass required approvals.
+- Isolate parallel writable children in separate `cwd` worktrees (enforced per process across overlapping Git worktrees and non-Git directories). Writable children are not OS-sandboxed; edits persist after cancellation and must never bypass required approvals.
 - Specify required verification evidence and output format (validate structured output before consuming; no hidden post-processing runs on handoffs).
 - Verify handoff claims and diffs before relying on them.
 
@@ -38,7 +38,7 @@ Each child runs once. Provide a self-contained brief. Oracle can consult the par
 
 ## Runtime
 
-- **Execution**: Synchronous and one-shot; multiple `subagent` calls in the same assistant turn run in parallel. No follow-up/resume API, cross-turn background work, nested delegation, or runtime/cost cap.
+- **Execution**: Synchronous and one-shot; multiple `subagent` calls in the same assistant turn run in parallel. Concurrent writable runs targeting the same Git worktree (including different subdirectories; nested linked worktrees resolve independently) or overlapping non-Git directories fail immediately before launching a child session, and release their in-process lock on completion, failure, or cancellation (`readOnly: true`, `scout`, and `oracle` do not take writable locks; `scout` and `oracle` remain prompt-enforced read-only). No follow-up/resume API, cross-turn background work, nested delegation, or runtime/cost cap.
 - **Tools**: Default writable children (`readOnly: false`) have `read`, `write`, `edit`, `bash`, and `codemode` (no separate `grep`/`find`/`ls`). Parent extensions, MCP tools, permission hooks, runtime-only credentials, and dynamic providers (such as extension-registered classifier/image models) are not inherited.
 - **Model & thinking**: `model` resolves only against static provider/auth config (IDs may contain slashes). Missing both parent and requested `thinking` fails explicitly.
 - **`cwd` & trust**: Child loads project guidance, `SYSTEM`/`APPEND_SYSTEM.md`, and skills from its effective `cwd`. Same `cwd` inherits parent trust; different `cwd` resolves trust from `<agentDir>/trust.json` (matching ancestor entries), falling back to parent trust only for subdirectories of the parent `cwd` and otherwise defaulting to untrusted.
