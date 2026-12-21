@@ -24,6 +24,7 @@ __pycache__/
 /xdg_config/swiftpm/
 /xdg_config/uv/uv-receipt.json
 
+/xdg_config/amp/AGENTS.md
 /xdg_config/pi/agent/AGENTS.md
 /xdg_config/pi/agent/auth.json
 /xdg_config/pi/agent/mcp-auth.json
