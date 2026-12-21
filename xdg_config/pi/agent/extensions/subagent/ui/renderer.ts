@@ -458,9 +458,7 @@ function resolveHeaderMetadataFromDetails(
   args: Partial<SubagentParams> | undefined,
 ): HeaderMetadata {
   const badge = resolveUiBadge(details, args);
-  const model = details.effectiveModel && details.effectiveModel !== details.parentModel
-    ? details.effectiveModel
-    : undefined;
+  const model = details.effectiveModel;
   const thinking = resolveThinkingBadge(details);
   return {
     ...(badge ? { badge } : {}),

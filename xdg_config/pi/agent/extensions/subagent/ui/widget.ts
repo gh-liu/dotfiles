@@ -50,9 +50,7 @@ export function renderWidgetRow(run: WidgetRun, width: number, theme: Theme, now
   const name = boldTitle(theme, run.toolName);
   const badge = run.toolName === "oracle" ? (run.blind ? "Blind" : "") : (run.readOnly ? "Read-only" : "");
   const effectiveModel = run.details?.effectiveModel;
-  const model = effectiveModel === undefined
-    ? run.modelOverride
-    : effectiveModel === run.details?.parentModel ? undefined : effectiveModel;
+  const model = effectiveModel ?? run.modelOverride;
   const thinking = run.details?.effectiveThinking;
   const badgeTag = badge ? formatBadge(badge, theme) : "";
   const modelTag = model ? theme.fg("accent", singleLine(model)) : "";

@@ -307,8 +307,7 @@ test.each([undefined, "fixture/test", "fixture/vendor/other", "alternate/test"])
     for (const isPartial of [false, true]) {
       const rendered = renderResult(result, { expanded, isPartial }, theme, {} as any).render(80).join("\n");
       expect(rendered).not.toContain("Model ");
-      if (model && model !== "fixture/test") expect(rendered).toContain(model);
-      else expect(rendered).not.toContain("fixture/test");
+      expect(rendered).toContain(model ?? "fixture/test");
     }
   }
   expect(result.content).toEqual([{ type: "text", text: "Selected model answered" }]);

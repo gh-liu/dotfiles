@@ -431,7 +431,7 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
     theme,
     { args: subArgs, state: subState, isError: false } as any,
   );
-  expect(subCallComp.render(100)[0].trimEnd()).toBe("subagent · 👀 · off → low");
+  expect(subCallComp.render(100)[0].trimEnd()).toBe("subagent · 👀 · fixture/test · off → low");
   const subFooter = subResultComp.render(100).join("\n");
   expect(subFooter).not.toContain("Read-only");
   expect(subFooter).not.toContain("off → low");
