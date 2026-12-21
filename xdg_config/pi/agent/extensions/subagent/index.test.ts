@@ -461,7 +461,8 @@ test("subagent exposes plain enum schema, parallel mode, and model-only exposure
   const readme = fileURLToPath(new URL("./README.md", import.meta.url));
   expect(subagent.exposure).toBe("model-only");
   expect(subagent.executionMode).toBe("parallel");
-  expect(subagent.promptSnippet).toContain("isolated Pi session");
+  expect(subagent.promptSnippet).toContain("fresh Pi session");
+  expect(subagent.description).toContain("not an OS sandbox");
   expect(subagent.promptGuidelines).toHaveLength(3);
   expect(subagent.promptGuidelines?.every((rule) => rule.startsWith("Use ") || rule.startsWith("For ") || rule.startsWith("Prefer "))).toBe(true);
   expect(subagent.promptGuidelines?.[1]).toContain("separate git worktree cwd values");
@@ -491,6 +492,7 @@ test("scout exposes bounded description, guidelines, parallel mode, and model-on
   expect(scout.promptSnippet).toContain("prompt-enforced read-only");
   expect(scout.promptGuidelines).toHaveLength(1);
   expect(scout.promptGuidelines?.[0]).toContain("scout");
+  expect(scout.description).toContain("no OS sandbox");
   expect(scout.description).toContain(readme);
   expect(scout.description).toContain("prompt-enforced read-only");
   expect(scout.description).not.toContain("Before first use");

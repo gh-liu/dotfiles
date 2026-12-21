@@ -11,15 +11,14 @@ To find sessions across projects, set `currentDirectoryOnly` to `false`.
 When Pi is using a custom session directory, both scopes search only that
 storage directory, just like `/resume`. An empty custom directory returns no
 sessions instead of falling back to default storage.
-The optional `query` matches a case-insensitive title substring in either scope.
-An empty query or one containing only whitespace matches all titles.
+The optional `query` matches a case-insensitive title substring in either scope, using the full title before display truncation. An empty query or one containing only whitespace matches all titles. Results are limited to 50 by default; pass `limit` (1–500) to change the limit.
 
 ```js
 text(await tools.list_sessions({ currentDirectoryOnly: false, query: "migration" }));
 ```
 
-Each result contains the session `id`, `title`, and absolute JSONL `path`.
-The title falls back to the first user message for unnamed sessions. Use `read`
+Each result contains the session `id`, display `title`, owning `cwd`, and absolute JSONL `path`.
+The title falls back to the first user message for unnamed sessions and is compacted and truncated for display. Use `read`
 on the path to inspect the session, with `offset` and `limit` for large files.
 The file includes all message branches.
 

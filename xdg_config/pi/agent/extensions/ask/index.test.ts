@@ -106,8 +106,9 @@ describe("tool definition and registration", () => {
     expect(askQuestion.promptSnippet).not.toContain("multi-select");
     expect(askQuestion.promptGuidelines).toHaveLength(3);
     expect(askQuestion.promptGuidelines?.every((rule) => rule.includes("ask_question"))).toBe(true);
-    expect(askQuestion.promptGuidelines?.[1]).toContain("classifier");
-    expect(askQuestion.promptGuidelines?.[1]).toContain("codemode");
+    expect(askQuestion.promptGuidelines?.[1]).toContain("objective engineering evidence");
+    expect(askQuestion.promptGuidelines?.[1]).not.toContain("classifier");
+    expect(askQuestion.promptGuidelines?.[1]).not.toContain("codemode");
     expect(askQuestion.promptGuidelines?.[2]).toContain("multiSelect");
     expect(askQuestion.promptGuidelines?.[2]).toContain("select all that apply");
     expect(askQuestion.description).toContain(readmePath);

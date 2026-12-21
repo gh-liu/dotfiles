@@ -23,21 +23,30 @@ async function readParentSessionId(path: string, signal?: AbortSignal): Promise<
 }
 
 const readmePath = fileURLToPath(new URL("./README.md", import.meta.url));
+const DEFAULT_LIMIT = 50;
+const MAX_TITLE_LENGTH = 200;
+
+function displayTitle(title: string): string {
+  const compact = title.replace(/\s+/g, " ").trim();
+  return compact.length > MAX_TITLE_LENGTH ? `${compact.slice(0, MAX_TITLE_LENGTH - 1)}…` : compact;
+}
 
 export const listSessions = defineTool({
   name: "list_sessions",
   label: "List sessions",
   exposure: "direct",
   promptSnippet: "Find saved Pi sessions by title or directory.",
-  description: `List saved Pi sessions (newest first) by directory and title. Use when finding or inspecting past Pi sessions, rather than scanning session directories with bash; inspect returned paths with read. Reference: ${readmePath} (scope, field semantics, codemode usage).`,
+  description: `List saved Pi sessions (newest first) by directory and title. Use when finding or inspecting past Pi sessions, rather than scanning session directories with bash; inspect returned paths with read. Results include cwd and are limited to 50 by default. Reference: ${readmePath} (scope, field semantics, codemode usage).`,
   parameters: Type.Object({
-    query: Type.Optional(Type.String({ description: "Case-insensitive title substring (trimmed; empty matches all)." })),
+    query: Type.Optional(Type.String({ description: "Case-insensitive title substring (trimmed; empty matches all). Matching uses the full title before display truncation." })),
     currentDirectoryOnly: Type.Optional(Type.Boolean({ description: "Restrict to current cwd, excluding subdirs (default true). Uses the active session directory when configured." })),
+    limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500, description: "Maximum sessions to return (default 50)." })),
   }),
   outputSchema: Type.Array(Type.Object({
     id: Type.String(),
     title: Type.String(),
     path: Type.String(),
+    cwd: Type.String(),
     parentSessionId: Type.Optional(Type.String()),
   })),
   async execute(_id, params, signal, _onUpdate, ctx) {
@@ -49,21 +58,24 @@ export const listSessions = defineTool({
       ? await SessionManager.list(ctx.cwd, sessionDir, undefined, signal)
       : await SessionManager.listAll(sessionDir, undefined, signal);
     const query = params.query?.trim().toLowerCase() ?? "";
+    const limit = params.limit ?? DEFAULT_LIMIT;
     const parentIds = new Map(sessions.map((session) => [session.path, session.id]));
     const result = [];
     for (const session of sessions) {
-      const title = session.name || session.firstMessage;
-      if (!title.toLowerCase().includes(query)) continue;
+      const rawTitle = session.name || session.firstMessage;
+      if (!rawTitle.toLowerCase().includes(query)) continue;
       const parentSessionId = session.parentSessionPath
         ? parentIds.get(session.parentSessionPath) ?? await readParentSessionId(session.parentSessionPath, signal)
         : undefined;
       if (parentSessionId) parentIds.set(session.parentSessionPath!, parentSessionId);
       result.push({
         id: session.id,
-        title,
+        title: displayTitle(rawTitle),
         path: session.path,
+        cwd: session.cwd,
         ...(parentSessionId ? { parentSessionId } : {}),
       });
+      if (result.length >= limit) break;
     }
     return {
       content: [{ type: "text", text: JSON.stringify(result) }],

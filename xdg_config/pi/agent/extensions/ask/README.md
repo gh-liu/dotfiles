@@ -4,8 +4,8 @@ Use `ask_question` to resolve 1–5 related, non-trivial requirements, trade-off
 
 ## Single vs. multi-select
 
-- **Single-select**: Use when choices are mutually exclusive.
-- **Multi-select**: Use whenever multiple options can apply at the same time (e.g. features, checks, or goals). Do not add "select all that apply" to the question text; the interaction supplies that guidance.
+- **Single-select**: Use when choices are mutually exclusive. Mark `(Recommended)` only when clear objective engineering evidence or constraints support a default; recommendations are optional.
+- **Multi-select**: Use whenever multiple options can apply at the same time (e.g. features, checks, or goals). Keep choices neutral rather than marking one recommendation. Do not add "select all that apply" to the question text; the interaction supplies that guidance.
 - **Model output format**:
   - Single-select returns:
     ```text
@@ -27,4 +27,3 @@ Use `ask_question` to resolve 1–5 related, non-trivial requirements, trade-off
 - Each question resolves to an answered or skipped status, with selected options and/or custom text when answered.
 - If the user cancels, the result is marked cancelled—stop and do not guess an answer.
 - The tool is deactivated automatically at session start in non-interactive modes; direct invocation there or invalid input returns an error without blocking.
-- Never block asking the user if optional pre-scoring via a classifier model fails or is unavailable.

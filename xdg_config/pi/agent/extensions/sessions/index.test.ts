@@ -40,8 +40,8 @@ test("lists only session metadata across projects, with readable paths and direc
   expect(listSessions.description.replace(readme, "").length).toBeLessThan(350);
   expect(result.structuredContent).toHaveLength(2);
   expect(result.structuredContent).toEqual(expect.arrayContaining([
-    { id: named.getSessionId(), title: "Renamed session", path: named.getSessionFile() },
-    { id: unnamed.getSessionId(), title: "Unnamed request", path: unnamed.getSessionFile() },
+    { id: named.getSessionId(), title: "Renamed session", path: named.getSessionFile(), cwd: named.getCwd() },
+    { id: unnamed.getSessionId(), title: "Unnamed request", path: unnamed.getSessionFile(), cwd: unnamed.getCwd() },
   ]));
   const content = result.content[0];
   if (content.type !== "text") throw new Error("Expected text output");
@@ -51,10 +51,10 @@ test("lists only session metadata across projects, with readable paths and direc
     expect.objectContaining({ type: "text", text: expect.stringContaining("Original request") }),
   ]));
 
-  const list = async (params: { query?: string; currentDirectoryOnly?: boolean }) =>
+  const list = async (params: { query?: string; currentDirectoryOnly?: boolean; limit?: number }) =>
     (await listSessions.execute("filter", params, undefined, undefined, ctx)).structuredContent;
-  const namedResult = [{ id: named.getSessionId(), title: "Renamed session", path: named.getSessionFile() }];
-  const unnamedResult = [{ id: unnamed.getSessionId(), title: "Unnamed request", path: unnamed.getSessionFile() }];
+  const namedResult = [{ id: named.getSessionId(), title: "Renamed session", path: named.getSessionFile(), cwd: named.getCwd() }];
+  const unnamedResult = [{ id: unnamed.getSessionId(), title: "Unnamed request", path: unnamed.getSessionFile(), cwd: unnamed.getCwd() }];
   expect(await list({ query: " RENAMED " })).toEqual(namedResult);
   expect(await list({ query: "request", currentDirectoryOnly: false })).toEqual(unnamedResult);
   expect(await list({ query: "Original" })).toEqual([]);
@@ -64,9 +64,31 @@ test("lists only session metadata across projects, with readable paths and direc
   expect(await list({ currentDirectoryOnly: true })).toEqual(namedResult);
   expect(await list({ query: "session", currentDirectoryOnly: true })).toEqual(namedResult);
   expect(await list({ query: "request", currentDirectoryOnly: true })).toEqual([]);
+  expect(await list({ currentDirectoryOnly: false, limit: 1 })).toHaveLength(1);
   const parentCtx = toolContext(root);
   expect((await listSessions.execute("parent-directory", { currentDirectoryOnly: true },
     undefined, undefined, parentCtx)).structuredContent).toEqual([]);
+});
+
+test("limits and compacts long session titles without changing query matching", async () => {
+  root = await mkdtemp(join(tmpdir(), "pi-session-title-limit-"));
+  vi.stubEnv("PI_CODING_AGENT_DIR", join(root, "agent"));
+  const cwd = join(root, "project");
+  const longTitle = `${"important ".repeat(40)}marker`;
+  const manager = SessionManager.create(cwd);
+  manager.appendMessage({ role: "user", content: longTitle, timestamp: Date.now() });
+
+  const result = await listSessions.execute(
+    "title-limit",
+    { query: "marker", limit: 1 },
+    undefined,
+    undefined,
+    toolContext(cwd),
+  );
+  const item = (result.structuredContent as any[])[0];
+  expect(item.cwd).toBe(cwd);
+  expect(item.title.length).toBeLessThanOrEqual(200);
+  expect(item.title).toMatch(/…$/);
 });
 
 test("uses the active custom session directory for both scopes without falling back to default storage", async () => {
@@ -77,7 +99,7 @@ test("uses the active custom session directory for both scopes without falling b
   const makeSession = (sessionCwd: string, title: string, sessionDir?: string) => {
     const manager = SessionManager.create(sessionCwd, sessionDir);
     manager.appendMessage({ role: "user", content: title, timestamp: Date.now() });
-    return { id: manager.getSessionId(), title, path: manager.getSessionFile() };
+    return { id: manager.getSessionId(), title, path: manager.getSessionFile(), cwd: manager.getCwd() };
   };
   makeSession(cwd, "Default project session");
   const current = makeSession(cwd, "Custom current project session", dir);
@@ -108,7 +130,7 @@ test("resolves parent IDs outside filtered results from headers, omitting unavai
   child.appendMessage({ role: "user", content: "Child task", timestamp: Date.now() });
   const ctx = toolContext(child.getCwd(), child);
   const list = async () => (await listSessions.execute("ancestry", { query: "Child" }, undefined, undefined, ctx)).structuredContent;
-  const metadata = { id: child.getSessionId(), title: "Child task", path: child.getSessionFile() };
+  const metadata = { id: child.getSessionId(), title: "Child task", path: child.getSessionFile(), cwd: child.getCwd() };
   expect(await list()).toEqual([{ ...metadata, parentSessionId: parent.getSessionId() }]);
   await writeFile(parentPath, "invalid header\n");
   expect(await list()).toEqual([metadata]);

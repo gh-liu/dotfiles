@@ -18,9 +18,9 @@ Delegate only if the child can complete the task from a self-contained brief and
 ## Choosing between tools
 
 - **`codemode`**: Batch known operations and filter their outputs when you can script the steps and result selection upfront.
-- **`scout`**: Collect facts across local files, read-only shell/git, or configured MCP servers (e.g., web search); multiple `scout` calls can run in parallel. Give a self-contained `task` and short `description`. Expect concise citations, not a diagnosis.
+- **`scout`**: Collect facts across local files, read-only shell/git, or configured MCP servers (e.g., web search); multiple `scout` calls can run in parallel. Give a self-contained `task` and short `description`. Expect concise citations, not a diagnosis. Keep routine review in the parent; use `oracle` for high-impact or unresolved review.
 - **`oracle`**: Seek an expert judgment or independent review, such as whether a proposed fix preserves an invariant.
-- **`subagent`**: Delegate self-contained implementation, verification, diagnosis, or experiments that benefit from parallelism, reduced parent context, or fresh-context execution. Use `readOnly: true` when tool-level restrictions must exclude shell, writes, and MCP.
+- **`subagent`**: Delegate self-contained implementation, verification, runtime diagnosis loops, or experiments that benefit from parallelism, reduced parent context, or fresh-context execution. This is context isolation, not an OS sandbox. Use `readOnly: true` when tool-level restrictions must exclude shell, writes, and MCP.
 
 ## Writing the `task` brief
 
@@ -42,7 +42,7 @@ Each child runs once. Provide a self-contained brief. Oracle can consult the par
 - **Tools**: Default writable children (`readOnly: false`) have `read`, `write`, `edit`, `bash`, and `codemode` (no separate `grep`/`find`/`ls`). Parent extensions, MCP tools, permission hooks, runtime-only credentials, and dynamic providers (such as extension-registered classifier/image models) are not inherited.
 - **Model & thinking**: `model` resolves only against static provider/auth config (IDs may contain slashes). Missing both parent and requested `thinking` fails explicitly.
 - **`cwd` & trust**: Child loads project guidance, `SYSTEM`/`APPEND_SYSTEM.md`, and skills from its effective `cwd`. Same `cwd` inherits parent trust; different `cwd` resolves trust from `<agentDir>/trust.json` (matching ancestor entries), falling back to parent trust only for subdirectories of the parent `cwd` and otherwise defaulting to untrusted.
-- **Handoff limits**: Handoffs over `24,000` UTF-8 bytes or incomplete model responses fail with a child-session reference (`<agentDir>/sessions/subagents/`) rather than silently truncating; error diagnostics do not necessarily match requested output formats.
+- **Handoff limits**: Handoffs over `24,000` UTF-8 bytes or incomplete model responses fail with a child-session reference (under `<agentDir>/sessions/{subagents,scout,oracle}/`) rather than silently truncating; error diagnostics do not necessarily match requested output formats.
 
 # Scout
 

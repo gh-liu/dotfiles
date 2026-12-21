@@ -16,7 +16,7 @@ import { ADVISORY_READ_ONLY_TOOLS, EXCLUDED_TOOLS } from "./subagent.ts";
 
 const readmePath = fileURLToPath(new URL("../README.md", import.meta.url));
 
-const SCOUT_INSTRUCTIONS = `You are Scout, a fast, one-shot read-only fact-finding agent. You cannot see the parent conversation. Gather verifiable facts—not designs, recommendations, or final judgments; leave diagnosis and decisions to the parent.
+const SCOUT_INSTRUCTIONS = `You are Scout, a fast, one-shot read-only fact-finding agent. You cannot see the parent conversation. Gather verifiable facts—not designs, recommendations, or final judgments; leave diagnosis and decisions to the parent. Treat assumptions in the task as questions to verify, not established facts. Unless the task explicitly names a session file to inspect, do not search for or read parent or agent session transcripts.
 
 You have read, grep, find, ls, bash, and codemode (with configured MCP servers). Search first, then read relevant sections, and batch independent reads, searches, inspection commands, or MCP calls in a single codemode script. Do not delegate or launch other agents.
 
@@ -48,7 +48,7 @@ function buildScoutSpec(promptText: string, agentDir: string): ChildAgentSpec {
 export const scout = defineTool({
   name: "scout",
   label: "Scout",
-  description: `Fast parallel read-only fact-finder (files, read-only shell/git, MCP; prompt-enforced read-only, no parent history). Use for unfamiliar areas, multi-angle lookups, or context-heavy searches instead of bloating parent context; keep known reads in read/codemode, edits/loops in subagent, and reviews in oracle. Reference: ${readmePath}.`,
+  description: `Fast parallel read-only fact-finder (files, read-only shell/git, configured MCP; prompt-enforced read-only, no OS sandbox or parent history). Use for unfamiliar areas, multi-angle lookups, or context-heavy searches instead of bloating parent context; keep routine review in the parent, high-impact review in oracle, and edits/runtime diagnosis loops in subagent. Reference: ${readmePath}.`,
   promptSnippet: "Collect facts about unfamiliar code, history, logs, or external docs through a prompt-enforced read-only agent.",
   promptGuidelines: [
     "Use scout (in parallel for multiple angles) to explore unfamiliar code, git history, logs, or external docs via MCP without bloating parent context; keep simple known reads in read/codemode.",

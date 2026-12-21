@@ -24,7 +24,7 @@ const readmePath = fileURLToPath(new URL("../README.md", import.meta.url));
 
 export function handoffPrompt(readOnly: boolean): string {
   const intro = readOnly
-    ? "You are a fresh, one-shot read-only child agent. Complete only the assigned task in the working directory without modifying files or running shell commands. You cannot see the parent conversation. Follow applicable project guidance and skills, but do not delegate or launch other agents."
+    ? "You are a fresh, one-shot strict-readonly child agent. Complete only the assigned task in the working directory without modifying files or running shell commands. You cannot see the parent conversation. Unless the task explicitly names a session file to inspect, do not search for or read parent or agent session transcripts. Follow applicable project guidance and skills, but do not delegate or launch other agents. This is context isolation, not an OS sandbox."
     : "You are a fresh, one-shot child agent. Complete only the assigned task in the working directory. You cannot see the parent conversation. Follow applicable project guidance and skills, but do not delegate or launch other agents. This is context isolation, not a sandbox. Do not make unrelated changes or revert other people's work.";
   const tools = readOnly
     ? "You have only read, grep, find, ls, and codemode tools. Prefer a single codemode script when batching multiple reads or searches. Parent extensions, MCP tools, write/edit/bash tools, and extension-registered dynamic providers (such as classifier or image models not in static config) are unavailable even if mentioned in inherited guidance or skills."
@@ -104,12 +104,12 @@ export const delegationParameters = Type.Object({
 export const subagent = defineTool({
   name: "subagent",
   label: "Subagent",
-  description: `Delegate one bounded task to an isolated Pi session without parent history or MCP. Use for independent work, clean-room execution, or strict read-only analysis; edits may persist after cancellation and user approvals are never bypassed. Parallel writable children require separate git worktree cwd values. Reference: ${readmePath} (isolation, permissions, cancellation, and handoff semantics).`,
-  promptSnippet: "Delegate bounded work to an isolated Pi session with explicit read-only or writable boundaries.",
+  description: `Delegate one bounded task to a fresh Pi session with isolated context, not an OS sandbox. Use for independent work, fresh-context execution, or strict read-only analysis; edits may persist after cancellation and user approvals are never bypassed. Parallel writable children require separate git worktree cwd values. Reference: ${readmePath} (isolation, permissions, cancellation, and handoff semantics).`,
+  promptSnippet: "Delegate bounded work to a fresh Pi session with explicit read-only or writable boundaries.",
   promptGuidelines: [
-    "Use subagent for independent tasks, long or noisy build/test/debug loops, clean-room implementation, or strict read-only analysis when the result is more useful than inline work.",
+    "Use subagent for independent tasks, long or noisy build/test/debug loops, fresh-context implementation, or strict read-only analysis when the result is more useful than inline work.",
     "Use subagent with separate git worktree cwd values for parallel writable calls; read-only calls may share the parent directory.",
-    "Use subagent for execution or diagnosis; prefer scout for factual exploration and oracle for independent expert judgment.",
+    "Use subagent for execution or runtime diagnosis loops; prefer scout for factual exploration and oracle for neutral review of high-impact work or unresolved technical trade-offs.",
   ],
   exposure: "model-only",
   executionMode: "parallel",

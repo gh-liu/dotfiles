@@ -16,7 +16,7 @@ const QuestionItemSchema = Type.Object({
   options: Type.Array(Type.String({ minLength: 1 }), {
     minItems: 2,
     description:
-      "Unnumbered choices without an 'Other' option; the UI adds numbering and 'Write-in...'. Put a recommended choice first prefixed with '(Recommended) '.",
+      "Unnumbered choices without an 'Other' option; the UI adds numbering and 'Write-in...'. For single-select questions only, optionally put an evidence-backed default first prefixed with '(Recommended) '; keep preference-based, symmetric, and multi-select choices neutral.",
   }),
   multiSelect: Type.Optional(
     Type.Boolean({
@@ -76,7 +76,7 @@ export const askQuestion = defineTool({
   promptSnippet: "Ask the user structured questions when requirements or decisions need clarification.",
   promptGuidelines: [
     "Use ask_question when requirements, scope, or trade-offs are ambiguous and a user decision is needed; do not use it for trivial yes/no questions or when the answer is already established.",
-    "Before calling ask_question for a non-trivial trade-off, use an available classifier model through codemode to rank candidate options and mark the recommended option; skip scoring for pure personal preferences or when no classifier is available.",
+    "When using ask_question, mark a single-select option as `(Recommended)` only when clear objective engineering evidence or constraints support that default; keep personal preferences, symmetric trade-offs, and multi-select choices neutral. Do not require a recommendation.",
     "In ask_question, set `multiSelect` to true whenever options are not mutually exclusive; do not add 'select all that apply' because the interaction supplies that guidance.",
   ],
   description: `Ask the user 1-5 structured questions in Pi's inline TUI. Use when requirements, scope, or trade-offs need a user decision, rather than asking trivial yes/no questions or sending a long questionnaire. Reference: ${readmePath} (return semantics, cancellation, non-TUI fallback).`,
