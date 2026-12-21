@@ -92,7 +92,7 @@ export async function runOracle(
     ? `${task}\n\nBlind review mode: parent conversation history is intentionally withheld. Judge solely from this task brief and workspace/referenced artifacts; do not search for or read parent session transcripts.`
     : parentSessionFile
       ? `${task}\n\nParent session file: ${parentSessionFile}\nYou can use the \`read\` tool (with offset/limit) on this JSONL file if you need more context from the conversation that invoked you.`
-      : task;
+      : `${task}\n\nContext-aware mode was requested, but the parent session has no readable session file. Judge from this task and workspace artifacts only; do not search for or read other parent session transcripts.`;
 
   return runChildSession(
     buildOracleSpec(promptText, agentDir, uiBadge),
@@ -112,9 +112,9 @@ export const oracle = defineTool({
   name: "oracle",
   label: "Oracle",
   description: ORACLE_TOOL_DESCRIPTION,
-  promptSnippet: "Get an independent read-only expert review of high-impact or technically difficult work.",
+  promptSnippet: "Get a neutral, evidence-based read-only expert review of high-impact or technically difficult work.",
   promptGuidelines: [
-    "Use oracle (blind by default) for independent review of high-impact designs, plans, or complex changes, and for tough technical trade-offs, invariant risks, or cross-file failures instead of self-reviewing inline or escalating technical judgment.",
+    "Use oracle (blind by default) for neutral, evidence-based review of high-impact designs, plans, or complex changes, and for tough technical trade-offs, invariant risks, or cross-file failures instead of self-reviewing inline or escalating technical judgment.",
   ],
   exposure: "model-only",
   executionMode: "parallel",
@@ -122,7 +122,7 @@ export const oracle = defineTool({
     task: Type.String({
       minLength: 1,
       description:
-        "The focused review, planning, alternative-analysis, or debugging task. Include the intended outcome and settled constraints, name relevant files by path, and constrain the scope.",
+        "The focused review, planning, alternative-analysis, or debugging task. Include the intended outcome and settled constraints, name relevant files by path, constrain the scope, and avoid authorial arguments when requesting a blind review.",
     }),
     includeParentSession: Type.Optional(
       Type.Boolean({

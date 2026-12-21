@@ -766,9 +766,11 @@ test("oracle tool definition enforces prompt-only read-only wording, bounded des
   const readme = fileURLToPath(new URL("./README.md", import.meta.url));
   expect(oracle.exposure).toBe("model-only");
   expect(oracle.executionMode).toBe("parallel");
+  expect(oracle.promptSnippet).toContain("neutral, evidence-based");
   expect(oracle.promptSnippet).toContain("read-only expert review");
   expect(oracle.promptGuidelines).toHaveLength(1);
-  expect(oracle.promptGuidelines?.[0]).toContain("oracle");
+  expect(oracle.promptGuidelines?.[0]).toContain("neutral, evidence-based");
+  expect(oracle.description).toContain("supporting evidence, counterevidence, and alternatives");
   expect(oracle.description).toContain(readme);
   expect(oracle.description).toContain("prompt-enforced read-only");
   expect(oracle.description).toContain("unreviewed self-assessment");
@@ -848,6 +850,8 @@ test("handles explicit includeParentSession false/true (with and without parent 
   expect(noFileUserText).toContain("Check invariant without file");
   expect(noFileUserText).not.toContain("Parent session file:");
   expect(noFileUserText).not.toContain("Blind review mode");
+  expect(noFileUserText).toContain("Context-aware mode was requested");
+  expect(noFileUserText).toContain("no readable session file");
 });
 
 test("rejects non-boolean includeParentSession with structured error Result", async () => {

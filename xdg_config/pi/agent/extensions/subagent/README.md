@@ -56,14 +56,14 @@ Configure `"scout": { "model": "provider/model-id", "thinkingLevel": "low" }` in
 
 # Oracle
 
-Read-only expert advisor: `write`, `edit`, `subagent`, `scout`, and `oracle` are removed; `read`, `grep`, `find`, `ls`, `bash`, and `codemode` (with configured MCP servers) remain under a prompt-enforced read-only contract (no OS sandbox).
+Read-only expert advisor: `write`, `edit`, `subagent`, `scout`, and `oracle` are removed; `read`, `grep`, `find`, `ls`, `bash`, and `codemode` (with configured MCP servers) remain under a prompt-enforced read-only contract (no OS sandbox). Oracle evaluates proposals neutrally: it should neither defend the current approach nor invent objections, and should distinguish evidence from inference.
 
 ## When to consult Oracle
 
 The parent agent decides whether to call Oracle. `/review` alone does not trigger a call.
 
 - **Explicit request**: The user specifically asks for Oracle, even on a routine task.
-- **Independent review**: Seek a second opinion on a high-impact design, implementation plan, or major change. You do not need an unresolved question first, especially when reviewing your own work.
+- **Independent review**: Seek a neutral, evidence-based second opinion on a high-impact design, implementation plan, or major change. You do not need an unresolved question first, especially when reviewing your own work.
 - **Unresolved issue**: After investigating, consult Oracle if a key trade-off, risk to an invariant, or cross-file failure remains unresolved.
 
 Otherwise, handle routine reviews, searches, and edits in the parent session.
@@ -71,13 +71,13 @@ Otherwise, handle routine reviews, searches, and edits in the parent session.
 ## How to consult Oracle
 
 - **Two perspectives (`includeParentSession`)**:
-  - **Blind reviewer (`includeParentSession: false`, default)**: withholds the parent session path and instructs oracle not to inspect parent transcripts (renders 🙈 in both the transcript and the progress widget). Best for independent review of design docs, implementation plans, or substantial diffs without parent confirmation bias—omit authorial justifications from `task` and ask oracle to paraphrase what the artifact claims before listing gaps. Note the actual isolation boundary: parent conversation turns are withheld, but project guidance (`AGENTS.md`), skills, and workspace files from `cwd` still load.
+  - **Blind reviewer (`includeParentSession: false`, default)**: withholds the parent session path and instructs oracle not to inspect parent transcripts (renders 🙈 in both the transcript and the progress widget). Best for independent review of design docs, implementation plans, or substantial diffs without parent confirmation bias—omit authorial justifications from `task` and ask oracle to paraphrase the artifact's claims, then assess supporting evidence, counterevidence, risks, and unresolved assumptions symmetrically. Note the actual isolation boundary: parent conversation turns are withheld, but project guidance (`AGENTS.md`), skills, and workspace files from `cwd` still load.
   - **Context-aware deep advisor (`includeParentSession: true`)**: appends the parent session JSONL path when available so oracle can `read` prior conversation context on demand. Best for follow-up reviews, deep invariant tracing, complex debugging, or narrowing settled trade-offs where earlier reasoning matters.
 - **Writing `task`**: state the diff/scope or unresolved question, settled constraints/non-goals, and workspace-relative paths (mention uncommitted changes and untracked files explicitly so oracle inspects both `git diff` and `git ls-files --others --exclude-standard`). In blind mode, supply only the artifact/paths and evaluation criteria; in context-aware mode, summarize what you already checked.
 - **Examples**:
-  - *Blind review (default)*: `{"task":"Review docs/design-webhooks.md against src/webhooks/ as a fresh reader. First paraphrase in 3-5 sentences what the doc proposes and how the current system works, then list blocking gaps, unexamined false compromises, and decisions left unmade for implementers."}`
+  - *Blind review (default)*: `{"task":"Review docs/design-webhooks.md against src/webhooks/ as a fresh reader. First paraphrase in 3-5 sentences what the doc proposes and how the current system works, then assess supporting evidence, counterevidence, risks, and unresolved assumptions. Recommend a path only if the evidence supports one; otherwise state what remains undecidable and what evidence would resolve it."}`
   - *Invariant (context-aware)*: `{"task":"Reviewed diff and restart tests; one ambiguity remains: can a drain between persisting pendingLaunch and receiving provider ID create two sandboxes after recovery? Files: src/sandbox/manager.ts, src/db/sandboxes.ts. Trace that interleaving and output the invariant, failing sequence if any, and smallest fix. Ignore unrelated findings.","includeParentSession":true}`
-  - *Tradeoff (context-aware)*: `{"task":"Narrowed executor-state API to two designs: public discriminated union changing wire schema vs compatible wire type parsed into strict internal union at ingress. Files: src/sandbox/manager.ts, src/protocol.ts. Compare only these on illegal-state prevention, compatibility, and migration risk; recommend one and state what evidence would flip it.","includeParentSession":true}`
+  - *Tradeoff (context-aware)*: `{"task":"Narrowed executor-state API to two designs: public discriminated union changing wire schema vs compatible wire type parsed into strict internal union at ingress. Files: src/sandbox/manager.ts, src/protocol.ts. Compare only these on illegal-state prevention, compatibility, and migration risk. Recommend one only if the evidence supports it; otherwise state what remains undecidable and what evidence would flip the conclusion.","includeParentSession":true}`
 ## Configuration
 
 Optionally set `"oracle": { "model": "provider/model-id", "thinkingLevel": "xhigh" }` in global `<agentDir>/settings.json` or a trusted project's `.pi/settings.json` (merges field-by-field; unset fields inherit from parent). Unknown keys, invalid values, unresolvable models, or broken config files fail explicitly without fallback. Full sessions persist under `<agentDir>/sessions/oracle/`.
