@@ -36,6 +36,7 @@ test("lists only session metadata across projects, with readable paths and direc
   expect(listSessions.exposure).toBe("direct");
   expect(listSessions.promptSnippet).toContain("Pi sessions");
   expect(listSessions.description).toContain(readme);
+  expect(listSessions.description).not.toMatch(/before first use/i);
   expect(listSessions.description.replace(readme, "").length).toBeLessThan(350);
   expect(result.structuredContent).toHaveLength(2);
   expect(result.structuredContent).toEqual(expect.arrayContaining([

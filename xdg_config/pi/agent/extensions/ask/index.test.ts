@@ -69,8 +69,32 @@ function sampleQuestions(): NormalizedQuestion[] {
 describe("tool definition and registration", () => {
   test("registers ask_question with model-only exposure, sequential execution, self shell, and progressive disclosure", () => {
     const registerTool = vi.fn();
-    askExtension({ registerTool } as unknown as ExtensionAPI);
+    const handlers = new Map<string, (event: unknown, ctx: { mode: string }) => void>();
+    const on = vi.fn((event: string, handler: (event: unknown, ctx: { mode: string }) => void) => {
+      handlers.set(event, handler);
+      return () => handlers.delete(event);
+    });
+    const getActiveTools = vi.fn(() => ["read", "ask_question"]);
+    const setActiveTools = vi.fn();
+    askExtension({ registerTool, on, getActiveTools, setActiveTools } as unknown as ExtensionAPI);
     expect(registerTool).toHaveBeenCalledWith(askQuestion);
+    expect(on).toHaveBeenCalledWith("session_start", expect.any(Function));
+
+    const onSessionStart = handlers.get("session_start")!;
+    onSessionStart({ type: "session_start", reason: "startup" }, { mode: "tui" });
+    expect(setActiveTools).not.toHaveBeenCalled();
+
+    onSessionStart({ type: "session_start", reason: "startup" }, { mode: "print" });
+    expect(setActiveTools).toHaveBeenCalledWith(["read"]);
+
+    setActiveTools.mockClear();
+    onSessionStart({ type: "session_start", reason: "startup" }, { mode: "rpc" });
+    expect(setActiveTools).toHaveBeenCalledWith(["read"]);
+
+    setActiveTools.mockClear();
+    getActiveTools.mockReturnValueOnce(["read"]);
+    onSessionStart({ type: "session_start", reason: "startup" }, { mode: "json" });
+    expect(setActiveTools).not.toHaveBeenCalled();
 
     const readmePath = fileURLToPath(new URL("./README.md", import.meta.url));
     expect(askQuestion.name).toBe("ask_question");
@@ -81,11 +105,13 @@ describe("tool definition and registration", () => {
     expect(askQuestion.promptSnippet).toContain("single-select");
     expect(askQuestion.promptSnippet).toContain("multi-select");
     expect(askQuestion.promptGuidelines).toHaveLength(2);
+    expect(askQuestion.promptGuidelines?.every((rule) => rule.includes("ask_question"))).toBe(true);
     expect(askQuestion.promptGuidelines?.[0]).toContain("classifier");
     expect(askQuestion.promptGuidelines?.[0]).toContain("codemode");
     expect(askQuestion.promptGuidelines?.[1]).toContain("multiSelect: true");
     expect(askQuestion.promptGuidelines?.[1]).toContain("select all that apply");
     expect(askQuestion.description).toContain(readmePath);
+    expect(askQuestion.description).not.toMatch(/before first use/i);
     expect(askQuestion.description.replace(readmePath, "").length).toBeLessThan(350);
   });
 

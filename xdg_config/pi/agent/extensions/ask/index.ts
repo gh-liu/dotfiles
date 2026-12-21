@@ -77,9 +77,9 @@ export const askQuestion = defineTool({
     "Ask the user 1-5 structured multiple-choice (single-select or multi-select) questions to clarify requirements or decisions",
   promptGuidelines: [
     "Before calling ask_question on non-trivial trade-offs where the best option is not obvious, score candidate options with an available classifier (decision) model via codemode to rank choices and mark `(Recommended) `; skip classifier scoring for pure personal preferences or when no classifier is available.",
-    "Set `multiSelect: true` whenever options are not mutually exclusive; do not write 'select all that apply' in the question text because the UI adds that hint automatically.",
+    "In ask_question, set `multiSelect: true` whenever options are not mutually exclusive; do not write 'select all that apply' in the question text because the UI adds that hint automatically.",
   ],
-  description: `Ask the user 1-5 structured multiple-choice questions in Pi's inline TUI. Use when clarifying non-trivial requirements, scope, or trade-offs, rather than sending a long questionnaire or asking trivial yes/no questions. Read ${readmePath} before first use for return semantics, cancellation, and non-TUI fallback.`,
+  description: `Ask the user 1-5 structured multiple-choice questions in Pi's inline TUI. Use when clarifying non-trivial requirements, scope, or trade-offs, rather than sending a long questionnaire or asking trivial yes/no questions. Reference: ${readmePath} (return semantics, cancellation, non-TUI fallback).`,
   parameters: AskQuestionParamsSchema,
 
   async execute(_toolCallId, params: AskQuestionParams, signal, _onUpdate, ctx) {
@@ -119,4 +119,11 @@ export const askQuestion = defineTool({
 
 export default function ask(pi: ExtensionAPI) {
   pi.registerTool(askQuestion);
+  pi.on("session_start", (_event, ctx) => {
+    if (ctx.mode === "tui") return;
+    const active = pi.getActiveTools();
+    if (active.includes(askQuestion.name)) {
+      pi.setActiveTools(active.filter((name) => name !== askQuestion.name));
+    }
+  });
 }
