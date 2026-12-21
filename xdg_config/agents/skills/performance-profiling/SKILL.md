@@ -15,9 +15,16 @@ Locate the dominant bottleneck with representative measurements before changing 
 - For serial work with unchanged remaining costs, use Amdahl's law to bound the speedup of that same workload. For tail latency, trace slow requests and their queueing delays. Aggregate time shares cannot bound percentile gains.
 - Under concurrency, watch for Universal Scalability Law degradation where lock contention or coherency traffic lowers throughput as parallelism rises.
 
+## Localize before profiling
+
+- Start with existing telemetry—metrics, request traces, logs, and production or continuous profiles—to localize slow endpoints, dependencies, resource saturation, and representative workloads before running a synthetic local profile.
+- Follow the diagnostic funnel: use telemetry to choose the path, aggregated profiles to rank dominant cost sites over a window, execution traces to reconstruct event order and transient stalls, then benchmarks and production-like load tests to validate the change.
+
 ## Separate where wall time actually goes
 
-- Separate **On-CPU time** (instructions, cache stalls, branch misprediction) from **Off-CPU time** (I/O waits, lock blocking, run-queue saturation, GC pauses, timers). A CPU-only profiler misses Off-CPU bottlenecks and points at the wrong hot path.
+- Separate **On-CPU time** (instructions, cache stalls, branch misprediction, allocator or GC CPU work) from **Off-CPU time** (I/O waits, lock blocking, run-queue saturation, GC pauses, timers). A CPU-only profiler misses Off-CPU bottlenecks and points at the wrong hot path.
+- Use aggregated profiles to rank costs over a time window; use event-timeline traces or flight-recorder snapshots when diagnosing transient tail spikes, scheduler contention, GC pauses, or cross-task ordering that averages can hide.
+- Separate live or retained heap growth from cumulative allocation rate. Short-lived allocation churn can hurt CPU, throughput, and tail latency even when the live heap stays flat. Do not treat high resident memory as a leak unless retained memory grows without bound or allocation pressure causes measurable runtime cost.
 - Check utilization, saturation, and errors (the USE method) for resources on the measured path, such as CPU, memory, disk, network, or connection pools.
 - When On-CPU time dominates, separate algorithmic or allocation waste from hardware stalls (memory cache misses vs. core execution limits) before low-level tuning.
 
@@ -32,10 +39,12 @@ Locate the dominant bottleneck with representative measurements before changing 
 
 ## Optimize by leverage and verify trade-offs
 
-- Eliminate unnecessary work and I/O round-trips (algorithmic complexity, N+1 queries, redundant copies or allocations) before adding caches, concurrency, or micro-optimizations.
-- For tail-latency mitigation such as hedged or replicated requests, require idempotency, propagate end-to-end deadlines, and cap retry or hedge rate so extra attempts cannot amplify overload.
+- Eliminate unnecessary work and I/O cost (algorithmic complexity, slow queries or missing indexes, N+1 queries, batched round-trips, redundant copies or allocations) before adding caches, concurrency, or micro-optimizations. Reuse connections through pools bounded to the downstream service's capacity.
+- Inspect active and blocked task counts alongside lock contention: unbounded fan-out and tasks permanently parked on unclosed channels or untimed calls can leak memory and connections without appearing in CPU profiles. Bound concurrent work with a worker limit, semaphore, or equivalent admission control, and give every blocking task a cancellation or deadline path.
+- Enforce cancellation or deadlines on all external calls and blocking tasks. For tail-latency mitigation such as hedged or replicated requests, additionally require idempotency and cap retry or hedge rate so extra attempts cannot amplify overload.
+- Reserve heap-escape removal, buffer pooling, and data-layout packing for hot paths or high-cardinality types proven dominant by allocation or heap profiles; do not chase zero allocations in cold code.
 - Confirm functional equivalence and check secondary costs (memory footprint, tail latency, lock contention, maintainability) alongside the primary gain.
-- Report before/after distributions (median, tail percentiles, spread, sample count) together with workload parameters, build mode, and environment.
+- Report before/after latency distributions (median, tail percentiles, spread, sample count), throughput, error rates, and per-operation resource counts such as allocations, bytes, or query counts, together with workload parameters, build mode, and environment. Hold workload parameters, configuration, and unrelated code constant for each comparison.
 
 ## Examples
 
