@@ -132,11 +132,11 @@ test("loads MCP servers for codemode via createMcpExtension", async () => {
 test("overrides model and thinkingLevel from global settings.json and respects project trust", async () => {
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({
     retry: { enabled: false },
-    oracle: { model: "fixture/oracle-model", thinkingLevel: "xhigh" },
+    subagent: { oracle: { model: "fixture/oracle-model", thinkingLevel: "xhigh" } },
   }));
   await mkdir(join(root, ".pi"), { recursive: true });
   await writeFile(join(root, ".pi", "settings.json"), JSON.stringify({
-    oracle: { model: "fixture/parent-model" },
+    subagent: { oracle: { model: "fixture/parent-model" } },
   }));
 
   expect(resolveOracleConfig(root, agentDir, false)).toEqual({
@@ -159,24 +159,24 @@ test("overrides model and thinkingLevel from global settings.json and respects p
 
 test("rejects invalid oracle settings in settings.json", async () => {
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({
-    oracle: { thinkingLevel: "turbo" },
+    subagent: { oracle: { thinkingLevel: "turbo" } },
   }));
   expect(() => resolveOracleConfig(root, agentDir, false)).toThrow(/Invalid oracle\.thinkingLevel in global settings\.json/);
 
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({
-    oracle: { model: "   " },
+    subagent: { oracle: { model: "   " } },
   }));
   expect(() => resolveOracleConfig(root, agentDir, false)).toThrow(/Invalid oracle\.model in global settings\.json/);
 
   for (const badModel of ["gpt-6.2", "fixture/", "/oracle-model"]) {
     await writeFile(join(agentDir, "settings.json"), JSON.stringify({
-      oracle: { model: badModel },
+      subagent: { oracle: { model: badModel } },
     }));
     expect(() => resolveOracleConfig(root, agentDir, false)).toThrow(/Invalid oracle\.model in global settings\.json/);
   }
 
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({
-    oracle: { thinking: "xhigh" },
+    subagent: { oracle: { thinking: "xhigh" } },
   }));
   expect(() => resolveOracleConfig(root, agentDir, false)).toThrow(/Unknown oracle setting key\(s\) in global settings\.json: thinking/);
 });
@@ -186,7 +186,7 @@ test("surfaces JSON parse errors in global or trusted project settings.json and 
   expect(() => resolveOracleConfig(root, agentDir, false)).toThrow(/Failed to load global settings\.json/);
 
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({
-    oracle: { model: "fixture/oracle-model", thinkingLevel: "medium" },
+    subagent: { oracle: { model: "fixture/oracle-model", thinkingLevel: "medium" } },
   }));
   await mkdir(join(root, ".pi"), { recursive: true });
   await writeFile(join(root, ".pi", "settings.json"), "{ broken project json");
@@ -199,7 +199,7 @@ test("surfaces JSON parse errors in global or trusted project settings.json and 
 
   // Trusted project overriding only thinkingLevel preserves global model
   await writeFile(join(root, ".pi", "settings.json"), JSON.stringify({
-    oracle: { thinkingLevel: "xhigh" },
+    subagent: { oracle: { thinkingLevel: "xhigh" } },
   }));
   expect(resolveOracleConfig(root, agentDir, true)).toEqual({
     model: "fixture/oracle-model",
@@ -209,7 +209,7 @@ test("surfaces JSON parse errors in global or trusted project settings.json and 
 
 test("oracle.execute returns structured error Result on invalid config or empty task", async () => {
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({
-    oracle: { thinking: "xhigh" },
+    subagent: { oracle: { thinking: "xhigh" } },
   }));
   const ctx = await makeContext();
 
@@ -243,7 +243,7 @@ test("oracle.execute returns structured error Result on invalid config or empty 
   expect(cancelledWithContext.details.status).toBe("cancelled");
   expect(cancelledWithContext.details.uiBadge).toBeUndefined();
 
-  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ oracle: {} }));
+  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ subagent: { oracle: {} } }));
   const emptyTask = await oracle.execute("call-empty", { task: "   " }, undefined, undefined, ctx);
   expect(emptyTask.isError).toBe(true);
   expect(emptyTask.details.status).toBe("error");

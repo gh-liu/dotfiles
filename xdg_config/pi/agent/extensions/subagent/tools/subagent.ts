@@ -4,6 +4,7 @@ import { Type } from "typebox";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { createCodemodeExtension, defineTool, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { MAX_HANDOFF_BYTES } from "../core/bounds.ts";
+import { resolveRoleConfig } from "../core/role-settings.ts";
 import { runChildSession } from "../core/session-runner.ts";
 import {
   THINKING_LEVELS,
@@ -63,7 +64,13 @@ export function runSubagent(
   onUpdate: ((result: Result) => void) | undefined,
   ctx: RunnerContext,
 ): Promise<Result> {
-  return runChildSession(buildSubagentSpec(params), params, signal, onUpdate, ctx);
+  const config = resolveRoleConfig("subagent", ctx.cwd, getAgentDir(), ctx.isProjectTrusted());
+  const request = {
+    ...params,
+    model: params.model ?? config.model,
+    thinking: params.thinking ?? config.thinkingLevel,
+  };
+  return runChildSession(buildSubagentSpec(request), request, signal, onUpdate, ctx);
 }
 
 export const delegationParameters = Type.Object({

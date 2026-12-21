@@ -618,7 +618,7 @@ test("cancelling a parent turn aborts all in-flight parallel subagent calls clea
 test("Scout uses its configured model, advisory read-only bash/MCP tools and a separate session", async () => {
   const ctx = await context();
   ctx.model = undefined;
-  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ scout: { model: "fixture/test" } }));
+  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ subagent: { scout: { model: "fixture/test" } } }));
   await writeFile(join(agentDir, "mcp.json"), JSON.stringify({
     mcpServers: {
       exa: {
@@ -660,7 +660,7 @@ test("Scout never falls back to the parent when unconfigured or unresolvable", a
   expect(unconfigured.details).toMatchObject({ status: "error", writeBoundary: "advisory-readonly", uiBadge: "Read-only" });
   expect(unconfigured.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("scout.model") });
 
-  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ scout: { model: "fixture/missing" } }));
+  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ subagent: { scout: { model: "fixture/missing" } } }));
   const unresolvable = await scout.execute("scan-missing", { description: "Trace", task: "Locate fixture" }, undefined, undefined, ctx);
   expect(unresolvable.isError).toBe(true);
   expect(unresolvable.details).toMatchObject({ status: "error", writeBoundary: "advisory-readonly", uiBadge: "Read-only" });
@@ -669,9 +669,9 @@ test("Scout never falls back to the parent when unconfigured or unresolvable", a
 });
 
 test("Scout merges trusted project settings, handles invalid config, pre-abort, and blank inputs", async () => {
-  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ scout: { model: "fixture/test", thinkingLevel: "minimal" } }));
+  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ subagent: { scout: { model: "fixture/test", thinkingLevel: "minimal" } } }));
   await mkdir(join(root, ".pi"), { recursive: true });
-  await writeFile(join(root, ".pi", "settings.json"), JSON.stringify({ scout: { thinkingLevel: "medium" } }));
+  await writeFile(join(root, ".pi", "settings.json"), JSON.stringify({ subagent: { scout: { thinkingLevel: "medium" } } }));
   respond = (_, response) => answer(response, { content: "fixture.txt:1" });
 
   const untrusted = await scout.execute("scan-untrusted", { description: "Trace", task: "Locate fixture" }, undefined, undefined, await context());
@@ -687,7 +687,7 @@ test("Scout merges trusted project settings, handles invalid config, pre-abort, 
   expect(blankDesc.isError).toBe(true);
   expect(blankDesc.content[0]).toEqual({ type: "text", text: "Scout failed: Scout description must not be empty." });
 
-  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ scout: { model: "fixture/test", unknown: true } }));
+  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ subagent: { scout: { model: "fixture/test", unknown: true } } }));
   const invalid = await scout.execute("scan-invalid", { description: "Trace", task: "Locate fixture" }, undefined, undefined, trustedCtx);
   expect(invalid.isError).toBe(true);
   expect(invalid.details).toMatchObject({ status: "error", writeBoundary: "advisory-readonly", uiBadge: "Read-only" });

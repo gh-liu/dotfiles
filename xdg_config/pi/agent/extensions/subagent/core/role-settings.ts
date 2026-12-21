@@ -2,23 +2,26 @@ import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import { THINKING_LEVELS, type Thinking } from "../types.ts";
 import { parseModelId } from "./environment.ts";
 
-type Role = "oracle" | "scout";
+type Role = "subagent" | "oracle" | "scout";
+
+type RoleSection = "subagent" | "oracle" | "scout";
 
 const THINKING_LEVEL_SET = new Set<Thinking>(THINKING_LEVELS);
 const ALLOWED_KEYS = new Set(["model", "thinkingLevel"]);
+const SUBAGENT_KEYS = new Set(["model", "thinkingLevel", "subagent", "oracle", "scout"]);
 
 export interface RoleSettings {
   model?: string;
   thinkingLevel?: Thinking;
 }
 
-function parseSection(role: Role, raw: unknown, source: string): RoleSettings {
+function parseSection(role: RoleSection, raw: unknown, source: string): RoleSettings {
   if (raw === undefined) return {};
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     throw new Error(`Invalid ${role} setting in ${source} settings.json: expected an object.`);
   }
   const obj = raw as Record<string, unknown>;
-  const unknownKeys = Object.keys(obj).filter((key) => !ALLOWED_KEYS.has(key));
+  const unknownKeys = Object.keys(obj).filter((key) => !(role === "subagent" ? SUBAGENT_KEYS : ALLOWED_KEYS).has(key));
   if (unknownKeys.length > 0) {
     throw new Error(
       `Unknown ${role} setting key(s) in ${source} settings.json: ${unknownKeys.join(", ")}. Allowed keys: model, thinkingLevel.`,
@@ -60,12 +63,26 @@ export function resolveRoleConfig(
       : `${relevantError.scope} settings.json`;
     throw new Error(`Failed to load ${location}: ${relevantError.error.message}`);
   }
-  const globalRaw = (settings.getGlobalSettings() as Record<string, unknown>)[role];
-  const projectRaw = projectTrusted
-    ? (settings.getProjectSettings() as Record<string, unknown>)[role]
-    : undefined;
+  const globalSettings = settings.getGlobalSettings() as Record<string, unknown>;
+  const projectSettings = projectTrusted ? (settings.getProjectSettings() as Record<string, unknown>) : undefined;
+
+  // All subagent roles are configured under the shared subagent section.
+  const globalSubagent = globalSettings.subagent;
+  const projectSubagent = projectSettings?.subagent;
+  const globalParent = parseSection("subagent", globalSubagent, "global");
+  const projectParent = parseSection("subagent", projectSubagent, "project");
+  if (role === "subagent") return { ...globalParent, ...projectParent };
+
+  const globalRole =
+    typeof globalSubagent === "object" && globalSubagent !== null && !Array.isArray(globalSubagent)
+      ? (globalSubagent as Record<string, unknown>)[role]
+      : undefined;
+  const projectRole =
+    typeof projectSubagent === "object" && projectSubagent !== null && !Array.isArray(projectSubagent)
+      ? (projectSubagent as Record<string, unknown>)[role]
+      : undefined;
   return {
-    ...parseSection(role, globalRaw, "global"),
-    ...parseSection(role, projectRaw, "project"),
+    ...parseSection(role, globalRole, "global"),
+    ...parseSection(role, projectRole, "project"),
   };
 }

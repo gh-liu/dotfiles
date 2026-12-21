@@ -14,16 +14,22 @@
     "+codemode"
   ],
   "packages": [],
-  "scout": {
-    "model": "magpie/group/scout",
-    "thinkingLevel": "low"
+  "subagent": {
+    "model": "magpie/group/agent",
+    "thinkingLevel": "medium",
+    "scout": {
+      "model": "magpie/group/scout",
+      "thinkingLevel": "low"
+    },
+    "oracle": {
+      "model": "magpie/group/oracle",
+      "thinkingLevel": "xhigh"
+    }
   },
-  "oracle": {
-    "model": "magpie/group/oracle",
-    "thinkingLevel": "xhigh"
-  },
-  "defaultProvider": "openai-codex",
-  "defaultModel": "gpt-6.2-sol",
+  "defaultProvider": "magpie",
+  "defaultModel": "group/agent",
   "defaultThinkingLevel": "medium",
-  "enableInstallTelemetry": false
+  "enableInstallTelemetry": false,
+  "lastChangelogVersion": "1.10.0",
+  "radiusIntroShown": true
 }
