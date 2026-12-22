@@ -558,18 +558,20 @@ function renderFooter(
   }
   if (options.expanded) parts.push(...formatTokenUsage(details.usage, theme));
 
-  component.addChild(new Text(parts.join(theme.fg("dim", " · ")), 0, 0));
-
-  if (details.effectiveCwd && details.parentCwd && details.effectiveCwd !== details.parentCwd && !shownInHeader?.cwd) {
-    component.addChild(new Text(theme.fg("dim", `Cwd: ${display(details.effectiveCwd)}`), 0, 0));
-  }
   if (details.sessionFile && (ctx?.isError || details.omitted || (options.expanded && hasTruncatedEntries(entries)))) {
     const linked = linkPath(
       theme.fg("dim", shortenSessionPath(details.sessionFile)),
       details.sessionFile,
       details.effectiveCwd ?? ctx?.cwd,
     );
-    component.addChild(new Text(`${theme.fg("dim", "Child session: ")}${linked}`, 0, 0));
+    parts.push(`${theme.fg("dim", "Child session: ")}${linked}`);
+  }
+
+  // Keep the session locator on the same footer row as the elapsed summary.
+  component.addChild(new Text(parts.join(theme.fg("dim", " · ")), 0, 0));
+
+  if (details.effectiveCwd && details.parentCwd && details.effectiveCwd !== details.parentCwd && !shownInHeader?.cwd) {
+    component.addChild(new Text(theme.fg("dim", `Cwd: ${display(details.effectiveCwd)}`), 0, 0));
   }
 }
 
