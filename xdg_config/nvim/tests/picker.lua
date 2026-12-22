@@ -1,0 +1,998 @@
+-- From the repository root: nvim --headless -u NONE -i NONE -n '+luafile xdg_config/nvim/tests/picker.lua'
+local function fail(message)
+	io.stderr:write(tostring(message) .. "\n")
+	io.stderr:flush()
+	vim.cmd.cquit()
+end
+
+local api = vim.api
+local config, root, project, source_file, target_file, outside_file, picker, test_mode
+
+local setup_ok, setup_err = xpcall(function()
+	config = vim.fn.fnamemodify("xdg_config/nvim", ":p")
+	root = vim.fn.tempname()
+	vim.fn.mkdir(root .. "/project", "p")
+	root = assert(vim.uv.fs_realpath(root))
+	test_mode = vim.env.PICKER_TEST_MODE
+	local reload_state = vim.env.PICKER_TEST_RELOAD_STATE
+	vim.env.XDG_STATE_HOME = reload_state or (root .. "/state")
+	local plugin = vim.env.PICKER_MINI_PATH
+		or vim.fn.globpath(vim.fn.stdpath("data") .. "/site/pack", "*/opt/mini.nvim", false, true)[1]
+	vim.opt.runtimepath:prepend(config)
+	if plugin then
+		vim.opt.runtimepath:append(plugin)
+	end
+	vim.cmd.colorscheme("nord")
+	vim.g.mapleader = " "
+	vim.cmd.source(config .. "/lua/liu/config/keymaps.vim")
+	require("liu.config.options")
+	require("liu.config.autocmds")
+	require("liu.diagnostics")
+	dofile(config .. "/after/plugin/picker.lua")
+
+	picker = assert(_G._my_picker, "_G._my_picker was not registered")
+	local keys = vim.tbl_keys(picker)
+	table.sort(keys)
+	assert(
+		vim.deep_equal(keys, { "close", "is_active", "open", "select" }),
+		"Unexpected _G._my_picker public API: " .. vim.inspect(keys)
+	)
+	assert(_G._picker_history == nil, "_G._picker_history should be removed")
+	assert(vim.ui.select == picker.select, "vim.ui.select must point to _G._my_picker.select")
+
+	local cur_hl = api.nvim_get_hl(0, { name = "PickerCurrent", link = false }).bg
+	local float_hl = api.nvim_get_hl(0, { name = "NormalFloat", link = false }).bg
+	assert(cur_hl and float_hl and cur_hl ~= float_hl, "Selected picker row must contrast with NormalFloat")
+
+	project = root .. "/project"
+	source_file = project .. "/source.txt"
+	target_file = project .. "/target.txt"
+	outside_file = root .. "/outside.txt"
+	vim.fn.writefile({ "needle", "a+b literal" }, source_file)
+	vim.fn.writefile({ "needle_suffix", "needle", "other" }, target_file)
+	vim.fn.writefile({ "needle" }, outside_file)
+	vim.cmd.cd(project)
+end, debug.traceback)
+if not setup_ok then
+	return fail(setup_err)
+end
+
+local function find_win_by_ft(ft)
+	for _, win in ipairs(api.nvim_list_wins()) do
+		local buf = api.nvim_win_get_buf(win)
+		if vim.bo[buf].filetype == ft then
+			return win, buf
+		end
+	end
+	return nil, nil
+end
+
+local function current_input_text()
+	local _, buf = find_win_by_ft("picker_input")
+	if not buf then
+		return nil
+	end
+	return api.nvim_buf_get_lines(buf, 0, 1, false)[1] or ""
+end
+
+local function current_input_col()
+	local win = find_win_by_ft("picker_input")
+	if not win then
+		return nil
+	end
+	return api.nvim_win_get_cursor(win)[2]
+end
+
+local function current_input_title()
+	local win = find_win_by_ft("picker_input")
+	if not win then
+		return ""
+	end
+	local title = api.nvim_win_get_config(win).title
+	if type(title) == "string" then
+		return title
+	end
+	if type(title) == "table" then
+		local parts = {}
+		for _, chunk in ipairs(title) do
+			parts[#parts + 1] = type(chunk) == "table" and chunk[1] or tostring(chunk)
+		end
+		return table.concat(parts)
+	end
+	return ""
+end
+
+local function results_lines()
+	local _, buf = find_win_by_ft("picker_results")
+	if not buf then
+		return {}
+	end
+	local lines = api.nvim_buf_get_lines(buf, 0, -1, false)
+	if #lines == 1 and lines[1] == "" then
+		return {}
+	end
+	return lines
+end
+
+local function current_result_line()
+	local win, buf = find_win_by_ft("picker_results")
+	if not win or not buf then
+		return nil
+	end
+	local lines = results_lines()
+	if #lines == 0 then
+		return nil
+	end
+	local row = api.nvim_win_get_cursor(win)[1]
+	return lines[row]
+end
+
+local function marked_count()
+	local _, buf = find_win_by_ft("picker_results")
+	if not buf then
+		return 0
+	end
+	local ns = api.nvim_get_namespaces()["picker/results"]
+	if not ns then
+		return 0
+	end
+	local marks = api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })
+	local count = 0
+	for _, m in ipairs(marks) do
+		local vt = m[4] and m[4].virt_text
+		if vt and vt[1] and vt[1][1] == "* " then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+local function interact(open_fn, actions)
+	local index = 1
+	local runner = coroutine.running()
+	local deadline = vim.uv.now() + 4000
+	local function tick()
+		local ok, err = pcall(function()
+			local action = actions[index]
+			if not action and not picker.is_active() then
+				local resumed, resume_err = coroutine.resume(runner)
+				assert(resumed, resume_err)
+				return
+			end
+			if action and action[1]() then
+				index = index + 1
+				if type(action[2]) == "function" then
+					action[2]()
+				elseif type(action[2]) == "string" then
+					api.nvim_input(action[2])
+				end
+			end
+			assert(
+				vim.uv.now() < deadline,
+				("Timed out waiting for step %d (%s); active=%s input=%q cur=%q lines=%s"):format(
+					index,
+					action and tostring(action[2]) or "close",
+					tostring(picker.is_active()),
+					tostring(current_input_text()),
+					tostring(current_result_line()),
+					vim.inspect(results_lines())
+				)
+			)
+			vim.defer_fn(tick, 15)
+		end)
+		if not ok then
+			fail(err)
+		end
+	end
+	vim.defer_fn(tick, 15)
+	if type(open_fn) == "string" then
+		api.nvim_input(open_fn)
+	else
+		open_fn()
+	end
+	coroutine.yield()
+	assert(index == #actions + 1, "Picker closed before all steps completed")
+end
+
+local function ready()
+	return picker.is_active() and find_win_by_ft("picker_input") ~= nil
+end
+
+local function has_results()
+	return picker.is_active() and #results_lines() > 0
+end
+
+local function cur_has(substr)
+	return function()
+		local line = current_result_line()
+		return line ~= nil and line:find(substr, 1, true) ~= nil
+	end
+end
+
+local function query_is(expected)
+	return function()
+		return current_input_text() == expected
+	end
+end
+
+local function col_is(col)
+	return function()
+		return current_input_col() == col
+	end
+end
+
+local function assert_target(line)
+	assert(
+		vim.fn.expand("%:p") == target_file and (not line or vim.fn.line(".") == line),
+		("Expected %s:%s, got %s:%d"):format(target_file, tostring(line), vim.fn.expand("%:p"), vim.fn.line("."))
+	)
+end
+
+local function open_hist_picker(id, on_search)
+	return function()
+		picker.open({
+			history = id,
+			source = {
+				name = "Hist " .. id,
+				search = function(filter, done)
+					if on_search then
+						on_search(filter.query)
+					end
+					done({ "needle", "other", "from_b" })
+				end,
+			},
+		})
+	end
+end
+
+local function run_child(env)
+	local outcome = vim.system({
+		vim.v.progpath,
+		"--headless",
+		"-u",
+		"NONE",
+		"-i",
+		"NONE",
+		"-n",
+		"+luafile xdg_config/nvim/tests/picker.lua",
+	}, {
+		cwd = vim.fs.dirname(vim.fs.dirname(config:gsub("/$", ""))),
+		env = env,
+		text = true,
+		timeout = 5000,
+	}):wait()
+	assert(outcome.code == 0, outcome.stderr .. outcome.stdout)
+end
+
+local function run()
+	if test_mode == "append" then
+		interact(open_hist_picker("first"), {
+			{ ready, "<C-k>" },
+			{ query_is("other"), "<C-u>from_b" },
+			{ query_is("from_b"), "<Esc>" },
+		})
+		return
+	elseif test_mode == "verify_merge" then
+		interact(open_hist_picker("first"), {
+			{ ready, "<C-k>" },
+			{ query_is("from_b"), "<C-k>" },
+			{ query_is("other"), "<C-k>" },
+			{ query_is("needle"), "<Esc>" },
+		})
+		return
+	elseif test_mode == "corrupt_read" then
+		local notifications = {}
+		local orig_notify = vim.notify
+		vim.notify = function(msg, level)
+			notifications[#notifications + 1] = { msg = msg, level = level }
+		end
+		interact(open_hist_picker("corrupt"), {
+			{ ready, "<C-k>" },
+			{ query_is("needle"), "<Esc>" },
+		})
+		vim.wait(100, function()
+			return #notifications > 0
+		end)
+		vim.notify = orig_notify
+		assert(#notifications == 1 and notifications[1].level == vim.log.levels.WARN)
+		assert(notifications[1].msg:find("ignored invalid records", 1, true))
+		return
+	elseif test_mode == "write_error" then
+		local notifications = {}
+		local orig_notify = vim.notify
+		vim.notify = function(msg, level)
+			notifications[#notifications + 1] = { msg = msg, level = level }
+		end
+		interact(open_hist_picker("unwritable"), {
+			{ ready, "needle" },
+			{ query_is("needle"), "<Esc>" },
+		})
+		assert(vim.wait(200, function()
+			return #notifications > 0
+		end), "Expected write failure warning")
+		assert(notifications[1].level == vim.log.levels.WARN)
+		interact(open_hist_picker("unwritable"), {
+			{ ready, "<C-k>" },
+			{ query_is("needle"), "<Esc>" },
+		})
+		vim.notify = orig_notify
+		return
+	end
+
+	-- 0. Quickfix/diagnostic mappings remain covered independently of picker UI.
+	do
+		vim.cmd.edit(source_file)
+		vim.api.nvim_feedkeys(vim.keycode("\\c-wF -- <C-r><C-w><CR>"), "mx", false)
+		assert(vim.bo.buftype == "quickfix", "\\c should open quickfix")
+		vim.cmd.cclose()
+		vim.api.nvim_feedkeys(vim.keycode("\\C-wF -- <C-r><C-w><CR>"), "mx", false)
+		assert(vim.bo.buftype == "quickfix", "\\C should open quickfix")
+		vim.cmd.cclose()
+	end
+
+	-- 1. Core real input buffer, caret editing, static source, navigation, preview, idempotent finish
+	do
+		local orig_win = api.nvim_get_current_win()
+		local items = {
+			{ id = 1, text = "alpha item" },
+			{ id = 2, text = "beta item" },
+			{ id = 3, text = "gamma item" },
+		}
+		local confirmed, cancelled = nil, 0
+		interact(function()
+			picker.open({
+				source = {
+					name = "Static Test",
+					items = items,
+					preview = function(buf, item)
+						api.nvim_buf_set_lines(buf, 0, -1, false, { "PREVIEW:" .. item.text })
+					end,
+				},
+				on_confirm = function(item)
+					confirmed = item
+				end,
+				on_cancel = function()
+					cancelled = cancelled + 1
+				end,
+			})
+		end, {
+			{
+				function()
+					local input_win, input_buf = find_win_by_ft("picker_input")
+					local _, prev_buf = find_win_by_ft("picker_preview")
+					if not input_win or not prev_buf then
+						return false
+					end
+					assert(api.nvim_get_current_win() == input_win, "Input window must be focused")
+					assert(vim.bo[input_buf].buftype == "nofile", "Input buffer must be real nofile buffer")
+					assert(vim.fn.mode():sub(1, 1) == "i", "Picker must enter insert mode")
+					local plines = api.nvim_buf_get_lines(prev_buf, 0, 1, false)
+					return plines[1] == "PREVIEW:alpha item"
+				end,
+				"<Down>",
+			},
+			{ cur_has("beta item"), "<C-n>" },
+			{ cur_has("gamma item"), "<C-p>" },
+			{ cur_has("beta item"), "bet" },
+			{ query_is("bet"), "<C-a>" },
+			{ col_is(0), "<C-f>" },
+			{ col_is(1), "<C-b>" },
+			{ col_is(0), "<C-e>" },
+			{ col_is(3), "<Home>" },
+			{ col_is(0), "<End>" },
+			{
+				function()
+					return col_is(3)() and cur_has("beta item")()
+				end,
+				"<CR>",
+			},
+		})
+		assert(confirmed == items[2], "Static source must return exact selected item")
+		assert(cancelled == 0, "Confirm must not fire on_cancel")
+		assert(api.nvim_get_current_win() == orig_win, "Focus must return to origin window")
+		assert(not picker.is_active(), "Picker must be inactive after confirm")
+		-- Idempotent close when already inactive must not fire on_cancel.
+		picker.close()
+		assert(cancelled == 0)
+	end
+
+	-- 2. Stale async generation protection + abort + close idempotence
+	do
+		local pending_done = {}
+		local aborted = {}
+		local cancel_calls = 0
+		interact(function()
+			picker.open({
+				source = {
+					name = "Async Test",
+					search = function(filter, done)
+						local q = filter.query
+						pending_done[q] = done
+						return function()
+							aborted[q] = (aborted[q] or 0) + 1
+						end
+					end,
+				},
+				on_cancel = function()
+					cancel_calls = cancel_calls + 1
+				end,
+			})
+		end, {
+			{
+				function()
+					return pending_done[""] ~= nil
+				end,
+				"old",
+			},
+			{
+				function()
+					return pending_done["old"] ~= nil and aborted[""] == 1
+				end,
+				"<C-u>new",
+			},
+			{
+				function()
+					return pending_done["new"] ~= nil and aborted["old"] == 1
+				end,
+				function()
+					pending_done["new"]({ "fresh_result" })
+				end,
+			},
+			{
+				cur_has("fresh_result"),
+				function()
+					-- Stale callback arrives AFTER fresh result; must be ignored by generation guard.
+					pending_done["old"]({ "stale_result" })
+					assert(
+						current_result_line() == "fresh_result",
+						"Stale async result overwrote fresh result: " .. tostring(current_result_line())
+					)
+					picker.close()
+					picker.close()
+				end,
+			},
+		})
+		assert(cancel_calls == 1, "Idempotent finish must fire on_cancel once, got " .. cancel_calls)
+		-- The newest task already completed; finish must not abort a completed search.
+		assert((aborted["new"] or 0) == 0, "Completed search must not be aborted")
+		-- Delivering stale async callback after close must be a harmless no-op.
+		pending_done["new"]({ "after_close" })
+		assert(not picker.is_active())
+	end
+
+	-- 3. vim.ui.select: false, nil item, empty list, nil opts, cancel, chained select
+	do
+		-- Selecting false must preserve false (not treat as nil/cancel).
+		local got_choice, got_idx, got_argc, calls = "unset", -1, -1, 0
+		interact(function()
+			vim.ui.select({ true, false }, { prompt = "Boolean:" }, function(...)
+				got_argc = select("#", ...)
+				got_choice, got_idx = ...
+				calls = calls + 1
+			end)
+		end, {
+			{ cur_has("true"), "<Down>" },
+			{ cur_has("false"), "<CR>" },
+		})
+		assert(calls == 1 and got_argc == 2 and got_choice == false and got_idx == 2, "select(false) failed")
+
+		-- Selecting a nil item slot must pass (nil, 1) with 2 args.
+		got_choice, got_idx, got_argc, calls = "unset", -1, -1, 0
+		interact(function()
+			vim.ui.select({ [1] = nil, [2] = "second" }, {
+				format_item = function(x)
+					return x == nil and "<none>" or x
+				end,
+			}, function(...)
+				got_argc = select("#", ...)
+				got_choice, got_idx = ...
+				calls = calls + 1
+			end)
+		end, {
+			{ cur_has("<none>"), "<CR>" },
+		})
+		assert(calls == 1 and got_argc == 2 and got_choice == nil and got_idx == 1, "select(nil item) failed")
+
+		-- Cancel via <Esc> passes (nil, nil) with 2 args, once.
+		local obj = {}
+		got_choice, got_idx, got_argc, calls = "unset", -1, -1, 0
+		interact(function()
+			vim.ui.select({ obj }, {
+				format_item = function()
+					return "one item"
+				end,
+			}, function(...)
+				got_argc = select("#", ...)
+				got_choice, got_idx = ...
+				calls = calls + 1
+			end)
+		end, {
+			{ cur_has("one item"), "<Esc>" },
+		})
+		assert(calls == 1 and got_argc == 2 and got_choice == nil and got_idx == nil, "select(cancel) failed")
+
+		-- Empty list invokes on_choice(nil, nil) immediately without activating picker.
+		got_choice, got_idx, got_argc, calls = "unset", -1, -1, 0
+		vim.ui.select({}, nil, function(...)
+			got_argc = select("#", ...)
+			got_choice, got_idx = ...
+			calls = calls + 1
+		end)
+		assert(calls == 1 and got_argc == 2 and got_choice == nil and got_idx == nil and not picker.is_active())
+
+		-- nil opts accepted per Neovim contract.
+		local nil_opts_choice, nil_opts_idx
+		interact(function()
+			vim.ui.select({ "plain item" }, nil, function(choice, idx)
+				nil_opts_choice, nil_opts_idx = choice, idx
+			end)
+		end, {
+			{ cur_has("plain item"), "<CR>" },
+		})
+		assert(nil_opts_choice == "plain item" and nil_opts_idx == 1)
+
+		-- Chained vim.ui.select inside on_choice (used by gopls interactive prompts).
+		local first_choice, second_choice
+		interact(function()
+			vim.ui.select({ "step1" }, { prompt = "First" }, function(c1)
+				first_choice = c1
+				vim.ui.select({ "step2a", "step2b" }, { prompt = "Second" }, function(c2)
+					second_choice = c2
+				end)
+			end)
+		end, {
+			{ cur_has("step1"), "<CR>" },
+			{ cur_has("step2a"), "<Down>" },
+			{ cur_has("step2b"), "<CR>" },
+		})
+		assert(first_choice == "step1" and second_choice == "step2b", "Chained vim.ui.select failed")
+	end
+
+	-- 4. Oldfiles (<leader>so): current_dir + preserve_order
+	do
+		vim.v.oldfiles = { outside_file, target_file, source_file }
+		interact(" so", {
+			{
+				function()
+					local lines = results_lines()
+					return #lines == 2
+						and lines[1]:find("target.txt", 1, true) ~= nil
+						and lines[2]:find("source.txt", 1, true) ~= nil
+				end,
+				"<CR>",
+			},
+		})
+		assert_target()
+	end
+
+	-- 5. Registers (<leader>sr): charwise and linewise paste
+	do
+		vim.cmd.enew()
+		api.nvim_set_current_line("AB")
+		vim.fn.setreg("a", "PASTE", "v")
+		interact(" sr", {
+			{ has_results, "PASTE" },
+			{ cur_has("a │ PASTE"), "<CR>" },
+		})
+		assert(vim.wait(200, function()
+			return api.nvim_get_current_line() == "PASTEAB"
+		end), "Expected charwise register paste, got: " .. api.nvim_get_current_line())
+
+		api.nvim_buf_set_lines(0, 0, -1, false, { "hello world" })
+		api.nvim_win_set_cursor(0, { 1, 6 })
+		vim.fn.setreg("l", "LINEWISE_VALUE\n", "V")
+		interact(" sr", {
+			{ has_results, "LINEWISE_VALUE" },
+			{ cur_has("l │ LINEWISE_VALUE"), "<CR>" },
+		})
+		assert(vim.wait(200, function()
+			return vim.deep_equal(api.nvim_buf_get_lines(0, 0, -1, false), { "LINEWISE_VALUE", "hello world" })
+		end), "Expected linewise register paste")
+		vim.bo.modified = false
+	end
+
+	-- 6. Files (<leader>sf): plain, path:line, <C-r>a paste, history recall
+	do
+		interact(" sf", {
+			{ has_results, "target" },
+			{ function()
+				return query_is("target")() and cur_has("target.txt")()
+			end, "<CR>" },
+		})
+		assert_target()
+
+		interact(" sf", {
+			{ has_results, "target.txt:" },
+			{
+				function()
+					return query_is("target.txt:")() and cur_has("target.txt")()
+				end,
+				"2",
+			},
+			{
+				function()
+					return query_is("target.txt:2")() and cur_has("target.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert_target(2)
+
+		vim.cmd.edit(source_file)
+		vim.fn.setreg("a", "target.txt:3")
+		interact(" sf", {
+			{ has_results, "<C-r>a" },
+			{
+				function()
+					return query_is("target.txt:3")() and cur_has("target.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert_target(3)
+
+		vim.cmd.edit(source_file)
+		interact(" sf", {
+			{ has_results, "<C-k>" },
+			{
+				function()
+					return query_is("target.txt:3")() and cur_has("target.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert_target(3)
+	end
+
+	-- 7. Marks (<leader>sm) including preview & quickfix, Buffers (<leader>sb), Help (<leader>sh)
+	do
+		local target_buf = api.nvim_get_current_buf()
+		api.nvim_buf_set_mark(0, "a", 3, 0, {})
+		interact(" sm", {
+			{ has_results, "a" },
+			{
+				function()
+					local _, pbuf = find_win_by_ft("picker_preview")
+					if not pbuf or not cur_has("a │")() then
+						return false
+					end
+					local plines = api.nvim_buf_get_lines(pbuf, 0, -1, false)
+					return plines[3] == "other"
+				end,
+				"<CR>",
+			},
+		})
+		assert_target(3)
+
+		vim.fn.setqflist({}, "r")
+		interact(" sm", {
+			{ has_results, "a" },
+			{ cur_has("a │"), "<Tab>" },
+			{
+				function()
+					return marked_count() == 1
+				end,
+				"<M-CR>",
+			},
+		})
+		assert(vim.wait(500, function()
+			return vim.bo.buftype == "quickfix" and #vim.fn.getqflist() == 1
+		end), "Marks <Tab><M-CR> must populate quickfix")
+		local mark_qf = vim.fn.getqflist()[1]
+		assert(mark_qf.bufnr == target_buf and mark_qf.lnum == 3, "Mark quickfix must point to target buffer line 3")
+		vim.cmd.cclose()
+
+		vim.cmd.edit(source_file)
+		interact(" sb", {
+			{ has_results, "target" },
+			{ cur_has("target.txt"), "<CR>" },
+		})
+		assert_target()
+
+		interact(" sh", {
+			{ has_results, "nvim_open_win" },
+			{ cur_has("nvim_open_win"), "<CR>" },
+		})
+		assert(vim.wait(500, function()
+			return vim.bo.buftype == "help"
+		end), "Expected help buffer to open")
+		vim.cmd.helpclose()
+	end
+
+	-- 8. Grep (<leader>sg): live rg, <M-e> regex/plain toggle, <Tab> & <M-a> + <M-CR> quickfix
+	do
+		interact(" sg", {
+			{ ready, "other" },
+			{ cur_has("other"), "<CR>" },
+		})
+		assert_target(3)
+
+		-- <M-e> switches regex -> plain so "a+b" matches literally.
+		interact(" sg", {
+			{ ready, "a+b" },
+			{
+				function()
+					return query_is("a+b")() and current_input_title():find("regex", 1, true) ~= nil
+				end,
+				"<M-e>",
+			},
+			{
+				function()
+					return current_input_title():find("plain", 1, true) ~= nil and cur_has("a+b literal")()
+				end,
+				"<CR>",
+			},
+		})
+		assert(vim.fn.expand("%:p") == source_file and vim.fn.line(".") == 2, "Plain grep should match literal a+b")
+
+		-- <M-a> + <M-CR> sends all grep matches to quickfix.
+		vim.fn.setqflist({}, "r")
+		interact(" sg", {
+			{ ready, "needle" },
+			{
+				function()
+					return #results_lines() >= 3
+				end,
+				"<M-a>",
+			},
+			{
+				function()
+					return marked_count() == #results_lines()
+				end,
+				"<M-CR>",
+			},
+		})
+		assert(vim.wait(500, function()
+			return vim.bo.buftype == "quickfix" and #vim.fn.getqflist() >= 3
+		end), "<M-a><M-CR> should send all matches to quickfix")
+		vim.cmd.cclose()
+
+		-- <Tab> marks a single item and <M-CR> sends only that item to quickfix.
+		vim.fn.setqflist({}, "r")
+		interact(" sg", {
+			{ ready, "needle" },
+			{
+				function()
+					return #results_lines() >= 2
+				end,
+				"<Tab>",
+			},
+			{
+				function()
+					return marked_count() == 1
+				end,
+				"<M-CR>",
+			},
+		})
+		assert(vim.wait(500, function()
+			return vim.bo.buftype == "quickfix" and #vim.fn.getqflist() == 1
+		end), "<Tab><M-CR> should send only the marked item to quickfix")
+		vim.cmd.cclose()
+	end
+
+	-- 10. Persistent history: boundary no-op, draft preservation, multi-process merge, corrupt read, write error
+	do
+		interact(open_hist_picker("first"), {
+			{ ready, "needle" },
+			{ query_is("needle"), "<Esc>" },
+		})
+		interact(open_hist_picker("second"), {
+			{ ready, "other" },
+			{ query_is("other"), "<C-k>Z" },
+			{ query_is("otherZ"), "<Esc>" },
+		})
+
+		local search_calls = 0
+		local calls_before_noop = 0
+		interact(
+			open_hist_picker("first", function()
+				search_calls = search_calls + 1
+			end),
+			{
+				{ ready, "oth" },
+				{ query_is("oth"), "<C-a>" },
+				{
+					function()
+						if col_is(0)() then
+							calls_before_noop = search_calls
+							return true
+						end
+					end,
+					"<C-j><Right>",
+				},
+				{
+					function()
+						return query_is("oth")() and col_is(1)() and search_calls == calls_before_noop
+					end,
+					"<C-k>",
+				},
+				{ query_is("needle"), "<C-a>" },
+				{
+					function()
+						if col_is(0)() then
+							calls_before_noop = search_calls
+							return true
+						end
+					end,
+					"<C-k><Right>",
+				},
+				{
+					function()
+						return query_is("needle")() and col_is(1)() and search_calls == calls_before_noop
+					end,
+					"<C-j>",
+				},
+				{ query_is("oth"), "er" },
+				{ query_is("other"), "<C-k>" },
+				{ query_is("needle"), "<C-j>" },
+				{ query_is("other"), "<CR>" },
+			}
+		)
+
+		local saved_state = vim.env.XDG_STATE_HOME
+		run_child({ PICKER_TEST_RELOAD_STATE = saved_state, PICKER_TEST_MODE = "append" })
+		run_child({ PICKER_TEST_RELOAD_STATE = saved_state, PICKER_TEST_MODE = "verify_merge" })
+
+		-- Corrupt JSONL warns and still loads legacy char-array entries.
+		local corrupt_state = root .. "/corrupt_state"
+		local corrupt_dir = corrupt_state .. "/nvim/picker-history"
+		vim.fn.mkdir(corrupt_dir, "p")
+		vim.fn.writefile({ "not json", '["n","e","e","d","l","e"]', "{}" }, corrupt_dir .. "/corrupt.jsonl")
+		run_child({ PICKER_TEST_RELOAD_STATE = corrupt_state, PICKER_TEST_MODE = "corrupt_read" })
+
+		-- Write failure warns and preserves in-process recall.
+		local blocked_state = root .. "/blocked_state"
+		vim.fn.mkdir(blocked_state .. "/nvim", "p")
+		vim.fn.writefile({ "blocker" }, blocked_state .. "/nvim/picker-history")
+		run_child({ PICKER_TEST_RELOAD_STATE = blocked_state, PICKER_TEST_MODE = "write_error" })
+	end
+
+	-- 10. Custom show() highlight chunks, UTF-8 match spans, preview toggle, and no-preview cleanup
+	do
+		-- No-preview picker must destroy its input and results windows/buffers on close.
+		local captured_wins, captured_bufs = {}, {}
+		interact(function()
+			picker.open({
+				source = {
+					name = "No Preview",
+					items = { "中文abc" },
+					show = function(item)
+						return {
+							{ "TAG ", "PickerLabel" },
+							{ item, "PickerFile" },
+						}
+					end,
+				},
+			})
+		end, {
+			{
+				function()
+					local iw, ib = find_win_by_ft("picker_input")
+					local rw, rb = find_win_by_ft("picker_results")
+					if not iw or not rw then
+						return false
+					end
+					captured_wins = { iw, rw }
+					captured_bufs = { ib, rb }
+					return cur_has("TAG 中文abc")()
+				end,
+				"a",
+			},
+			{
+				function()
+					if not query_is("a")() or not cur_has("TAG 中文abc")() then
+						return false
+					end
+					local _, rbuf = find_win_by_ft("picker_results")
+					local ns = api.nvim_get_namespaces()["picker/results"]
+					local marks = api.nvim_buf_get_extmarks(rbuf, ns, 0, -1, { details = true })
+					local saw_label, saw_file, saw_utf8_match = false, false, false
+					for _, m in ipairs(marks) do
+						local d = m[4]
+						if d.hl_group == "PickerLabel" and m[3] == 0 and d.end_col == 4 then
+							saw_label = true
+						elseif d.hl_group == "PickerFile" and m[3] == 4 then
+							saw_file = true
+						elseif d.hl_group == "PickerMatch" then
+							-- "TAG " (4 bytes) + "中文" (6 bytes) = byte col 10 for 'a'
+							saw_utf8_match = (m[3] == 10 and d.end_col == 11)
+						end
+					end
+					return saw_label and saw_file and saw_utf8_match
+				end,
+				"<Esc>",
+			},
+		})
+		for _, w in ipairs(captured_wins) do
+			assert(not api.nvim_win_is_valid(w), "No-preview picker leaked window " .. tostring(w))
+		end
+		for _, b in ipairs(captured_bufs) do
+			assert(not api.nvim_buf_is_valid(b), "No-preview picker leaked buffer " .. tostring(b))
+		end
+
+		-- <M-p> toggles preview off and cleanly reopens it; vim.ui.select supports 0.13 { buf, pos } preview_item.
+		local ext_preview_buf = api.nvim_create_buf(false, true)
+		api.nvim_buf_set_lines(ext_preview_buf, 0, -1, false, { "line1", "line2 target", "line3" })
+		interact(function()
+			vim.ui.select({ "one" }, {
+				prompt = "PreviewSelect",
+				preview_item = function()
+					return { buf = ext_preview_buf, pos = { 2, 0 } }
+				end,
+			}, function() end)
+		end, {
+			{
+				function()
+					local _, pbuf = find_win_by_ft("picker_preview")
+					return pbuf ~= nil and api.nvim_buf_get_lines(pbuf, 1, 2, false)[1] == "line2 target"
+				end,
+				"<M-p>",
+			},
+			{
+				function()
+					return find_win_by_ft("picker_preview") == nil
+				end,
+				"<M-p>",
+			},
+			{
+				function()
+					local _, pbuf = find_win_by_ft("picker_preview")
+					return pbuf ~= nil and api.nvim_buf_get_lines(pbuf, 1, 2, false)[1] == "line2 target"
+				end,
+				"<Esc>",
+			},
+		})
+		assert(api.nvim_buf_is_valid(ext_preview_buf), "Picker must not delete caller-owned preview_item buffer")
+		api.nvim_buf_delete(ext_preview_buf, { force = true })
+	end
+
+	-- 11. Large result windows, colorscheme reload, and preview position contract.
+	do
+		vim.cmd.colorscheme("nord")
+		local current_hl = api.nvim_get_hl(0, { name = "PickerCurrent", link = false })
+		assert(current_hl and current_hl.bg, "PickerCurrent must survive colorscheme setup")
+		local items = {}
+		for i = 1, 12 do
+			items[i] = { text = ("item-%02d"):format(i), id = i }
+		end
+		local selected
+		interact(function()
+			picker.open({
+				display_limit = 3,
+				source = { name = "Windowed", items = items },
+				on_confirm = function(item)
+					selected = item
+				end,
+			})
+		end, {
+			{ has_results, "<Up>" },
+			{
+				function()
+					local lines = results_lines()
+					return #lines == 3 and lines[1]:find("item%-10") ~= nil and current_result_line():find("item%-12") ~= nil
+				end,
+				"<CR>",
+			},
+		})
+		assert(selected and selected.id == 12, "Windowed list must confirm the visible wrapped item")
+
+		vim.cmd.colorscheme("nord")
+		local restored = api.nvim_get_hl(0, { name = "PickerMatch", link = false })
+		assert(restored ~= nil, "Picker highlights must be restored after colorscheme reload")
+	end
+end
+
+vim.defer_fn(function()
+	local runner = coroutine.create(function()
+		local ok, err = xpcall(run, debug.traceback)
+		if not ok then
+			fail(err)
+		end
+		print("Native picker core, sources, select, stale async, and persistent history passed")
+		vim.cmd("qa!")
+	end)
+	local ok, err = coroutine.resume(runner)
+	if not ok then
+		fail(err)
+	end
+end, 50)

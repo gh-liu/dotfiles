@@ -151,61 +151,64 @@ local function pick_interface(client, bufnr)
 	if not is_struct_cursor() then
 		return vim.print("No type identifier found under cursor")
 	end
-	local pick = require("mini.pick")
-	if _G.MiniPick == nil then
-		pick.setup()
+	local picker = _G._my_picker
+	if not picker or type(picker.open) ~= "function" then
+		return vim.notify("Go impl picker requires _G._my_picker", vim.log.levels.ERROR)
 	end
 	local params = vim.lsp.util.make_range_params(0, client.offset_encoding)
-	local req_id
-	local function cancel_request()
-		if req_id and not client:is_stopped() then
-			client:cancel_request(req_id)
-		end
-		req_id = nil
-	end
-	local function query_interfaces(query)
-		cancel_request()
-		local tick = pick.get_querytick()
-		local _, id = client:request("interactive/listEnum", {
-			source = "workspaceSymbol",
-			query = query,
-			config = { Kinds = { vim.lsp.protocol.SymbolKind.Interface } },
-		}, function(err, result)
-			if not pick.is_picker_active() or pick.get_querytick() ~= tick then
-				return
-			end
-			req_id = nil
-			if err then
-				return notify_err(err)
-			end
-			local items = vim.tbl_map(function(entry)
-				return entry.value
-			end, result or {})
-			pick.set_picker_items(items, { do_match = false, querytick = tick })
-		end, bufnr)
-		req_id = id
-	end
-
-	local opts = {
+	picker.open({
+		history = "go_impl",
 		source = {
 			name = "Go Impl",
-			items = {},
-			match = function()
-				query_interfaces(table.concat(pick.get_picker_query()))
-				return {}
+			search = function(filter, done)
+				if client:is_stopped() or not vim.api.nvim_buf_is_valid(bufnr) then
+					done({})
+					return nil
+				end
+				local cancelled = false
+				local req_id = nil
+				local ok, id = client:request("interactive/listEnum", {
+					source = "workspaceSymbol",
+					query = filter.query,
+					config = { Kinds = { vim.lsp.protocol.SymbolKind.Interface } },
+				}, function(err, result)
+					req_id = nil
+					if cancelled then
+						return
+					end
+					if err then
+						notify_err(err)
+						return done({})
+					end
+					local items = vim.tbl_map(function(entry)
+						return entry.value
+					end, result or {})
+					done(items)
+				end, bufnr)
+				if not ok then
+					done({})
+					return nil
+				end
+				req_id = id
+				return function()
+					cancelled = true
+					if req_id and not client:is_stopped() then
+						client:cancel_request(req_id)
+					end
+					req_id = nil
+				end
 			end,
-			choose = function() end,
 		},
-	}
-	local item = pick.start(_G._picker_history and _G._picker_history("go_impl", opts) or opts)
-	cancel_request()
-	if item then
-		interactive_command({
-			command = "gopls.implement_interface",
-			arguments = { { Location = { uri = params.textDocument.uri, range = params.range } } },
-			formAnswers = { { id = "interface", value = item } },
-		}, { client_id = client.id, bufnr = bufnr })
-	end
+		on_confirm = function(item)
+			if item then
+				interactive_command({
+					command = "gopls.implement_interface",
+					arguments = { { Location = { uri = params.textDocument.uri, range = params.range } } },
+					formAnswers = { { id = "interface", value = item } },
+				}, { client_id = client.id, bufnr = bufnr })
+			end
+		end,
+	})
 end
 -- }}}
 

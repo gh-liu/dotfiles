@@ -63,15 +63,15 @@ zig build install -Doptimize=ReleaseFast --prefix "$HOME/.local" # 需要 zig >=
 - **`tests/*.{lua,vim}`**：核心配置与 `after/plugin/` 的 headless 回归测试。
 - **`colors/`、`snippets/`、`compiler/`、`autoload/`、`after/syntax/`、`filetype.lua`**：配色、代码片段与轻量原生扩展。
 
-## Mini picker & quickfix split
+## Picker & quickfix split
 
-模糊筛选与交互选择（`<leader>sf` / `sg` / `sb` / `sh` / `sm` / `so` / `sr`、`grI`、`vim.ui.select`）直接使用 `mini.pick` / `mini.extra` 内置 picker。用 `↑` / `↓` 或 `<C-p>` / `<C-n>` 移动选中项，回车确认，`<M-a>` 全选匹配项后按 `<M-CR>` 送入 quickfix list。
+模糊筛选与交互选择（`<leader>sf` / `sg` / `sb` / `sh` / `sm` / `so` / `sr`、`grI`、`vim.ui.select`）由 `after/plugin/picker.lua` 提供的原生浮窗 picker 实现（公开入口为 `_G._my_picker.{open,select,close,is_active}`；静态模糊匹配使用 Neovim 0.13 内置的 `matchfuzzy()`）。用 `↑` / `↓` 或 `<C-p>` / `<C-n>` 移动选中项，`<CR>` 确认（`<C-s>` / `<C-v>` / `<C-t>` 分别在 split / vsplit / tab 打开），`<Tab>` 标记当前项、`<M-a>` 全选匹配项，`<M-CR>` 将标记项送入 quickfix list；`<M-p>` 开关预览，`<PageUp>` / `<PageDown>` 滚动预览。
 
 需要持久浏览、预览和逐条处理的主任务清单走 quickfix（`[q` / `]q`、`yuq`，在列表窗口内用 `[f` / `]f` 切换历史栈）：`\c` / `\C` 分别预填当前文件 `:grep … % | cw` 与全目录 `:grep … | cw`（命令行内可用 `<C-r><C-w>` 插入光标词）；`\d` / `\D` 分别将当前 buffer / 全工作区诊断送入 quickfix。LSP 旁查导航（`gd` / `gD` / `grr` / `gri` / `grt` / `grs`）单结果直接跳转且不写列表，多结果默认进当前窗口的 loclist（`[e` / `]e` 导航，`yoe` 开关列表窗口），带 count（如 `1grr` / `1grs`）时送入 quickfix；内置 `gO` 保持原生行为（始终写 loclist）。
 
-Mini picker 入口的查询历史按 picker 保存到 `stdpath("state")/liu/picker-history/`。`<C-k>` 回翻，`<C-j>` 前翻并可恢复当前草稿；输入框里 `<C-a>` / `Home` 到开头，`<C-e>` / `End` 到末尾，`<C-b>/<C-f>` 左右移动。实时 grep 用 `<M-e>` 切换正则和纯文本模式。多个进程追加到同一份历史，下次打开 Neovim 时可读到合并结果。写盘失败会告警，当次查询仍可在当前进程召回。旧 Snacks 历史不导入、不删除。
+Picker 查询历史按来源保存到 `stdpath("state")/picker-history/`（JSONL 追加写入）。`<C-k>` 回翻，`<C-j>` 前翻并可恢复当前草稿；真实输入 buffer 支持 `<C-a>` / `Home` 到开头，`<C-e>` / `End` 到末尾，`<C-b>/<C-f>` 左右移动，`<C-u>` 清空光标前文本，`<C-r>{reg}` 粘贴寄存器。文件 picker（`<leader>sf`）支持 `path:line` 跳行；实时 grep（`<leader>sg`）基于 `vim.system` + `close()`，用 `<M-e>` 切换正则与纯文本模式。多个进程追加到同一份历史，下次打开 Neovim 时可读到合并结果；写盘失败会告警，当次查询仍可在当前进程召回。旧 Snacks 历史不导入、不删除。
 
-如果本机仍装有 `snacks.nvim`，`vim.pack` 可能为这个未启用的本地副本重新生成锁条目。确认已切到 Mini 后，可以在新启动的 Neovim 中执行 `:packdel snacks.nvim` 清理本地副本。
+如果本机仍装有 `snacks.nvim`，`vim.pack` 可能为这个未启用的本地副本重新生成锁条目。确认已切到原生 picker 后，可以在新启动的 Neovim 中执行 `:packdel snacks.nvim` 清理本地副本。
 
 ## How I Use Fold
 

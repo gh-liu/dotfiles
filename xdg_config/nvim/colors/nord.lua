@@ -219,8 +219,6 @@ local highlights = {
 	MiniFilesNormal = { link = "NormalFloat" },
 	MiniFilesTitle = { link = "Title" },
 	MiniFilesTitleFocused = { fg = c.yellow, bold = true },
-	MiniPickMatchCurrent = { bg = c.brightergray, bold = true },
-	MiniPickPreviewLine = { bg = c.brightergray },
 	MiniDiffSignAdd = { link = "Added" },
 	MiniDiffSignDelete = { link = "Removed" },
 	MiniDiffSignChange = { link = "Changed" },

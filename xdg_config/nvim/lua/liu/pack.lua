@@ -137,7 +137,6 @@ api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
 
 --====== mini.nvim {{{
 vim.pack.add({ "https://github.com/nvim-mini/mini.nvim" })
--- mini.pick / mini.extra are lazy-loaded by after/plugin/mini_pick.lua (and after/lsp/gopls.lua).
 -- mini.files is lazy-loaded by after/plugin/mini_files.lua (implementation in lua/liu/mini_files.lua).
 
 package.preload["nvim-web-devicons"] = function()
