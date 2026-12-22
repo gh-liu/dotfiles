@@ -11,7 +11,7 @@ Locate the dominant bottleneck with representative measurements before changing 
 
 ## Anchor the target and theoretical ceiling
 
-- Identify the workload and the metric that matters, such as p99 latency, throughput, or peak memory. If no target is agreed, measure the baseline and report the change without inventing a pass threshold.
+- Identify the workload and the metric that matters, such as p99 latency, throughput, or peak memory. If no target is agreed, measure the baseline and report the change.
 - For serial work with unchanged remaining costs, use Amdahl's law to bound the speedup of that same workload. For tail latency, trace slow requests and their queueing delays. Aggregate time shares cannot bound percentile gains.
 - Under concurrency, watch for Universal Scalability Law degradation where lock contention or coherency traffic lowers throughput as parallelism rises.
 

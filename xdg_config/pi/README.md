@@ -20,6 +20,18 @@
 - 要独立推进 → 优先 /fork 或 /clone。
 - 与原任务基本无关，也不需要继承背景 → 直接新 session，避免带入无关上下文。
 
+## prompts
+
+本地 Prompt 模板位于 `agent/prompts/`，文件名即 `/` 命令名。各模板的用途、示例与参考资料见 [agent/prompts.md](agent/prompts.md)，何时该写 Prompt 见 [agents/README.md](../agents/README.md) 第 2 节。
+
+### 编写约束
+
+- **frontmatter**：`description` 用一句话说明产出与读写边界，显示在命令补全中，[`agyprompts`](../bin/agyprompts) 也用它生成 Antigravity CLI 的 skill 描述。`argument-hint` 中可选参数写 `[...]`，必填参数写 `<...>`。
+- **首行**：`<动作>: ${@:-<无参数时的默认目标>}`，默认目标指向当前会话中最近的相关对象。只用 `${@:-default}` 这一种参数展开，`agyprompts` 仅转换这种写法。
+- **正文三段**：`Strategy` 写怎么做，包括目标缺失或有歧义时询问并停止的条件；`Output` 写交付结构；`Boundary` 用一行写读写与决策边界。
+- **自包含**：Prompt 不依赖任何 Skill 被加载，入口结果所依赖的判断允许与 Skill 重复。修改一方的同类规则时检查另一方。
+- **生效**：修改后在活动会话中执行 `/reload`；`make agy` 同步到 Antigravity CLI。
+
 ## extensions
 
 本仓库维护的 Pi 扩展位于 `agent/extensions/`（每个子目录为独立 npm 包；[Pi extension API documentation](https://pi.dev/docs/latest/extensions)）：

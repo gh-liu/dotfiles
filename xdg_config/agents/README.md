@@ -82,7 +82,7 @@ L0–L3 决定配置放在哪里。设计任务时，再按预期产出选用下
 
 - **L0 与 L2/L3 分工（避免跨层重复）**：L0 记录协作底线、工程原则、默认推进方式与触发词；L2 补充独立于入口的具体方法与示例，L3 补充入口契约与写边界。L0 已规定的纪律与原则不在 L2/L3 重复抄写，避免双源漂移。
 - **软约束（L0）与硬护栏（L1）**：L0 跨 harness 生效但属软协议；需要强类型约束、权限隔离、命令拦截或外部接入的确定性保障，落到 L1（Tools / Extensions / MCP tools）。
-- **按入口约定决定步骤放 L2 还是 L3**：删掉某个步骤会改变用户调用入口时得到的结果，就在 Prompt 中写明。例如某入口依赖特定模型或工具、并规定其失败时的降级输出，这些都属于入口约定。独立于具体入口的通用判断或方法留在 Skill 中，Prompt 与 Skill 彼此独立、不建立绑定关系。
+- **按入口约定决定步骤放 L2 还是 L3**：删掉某个步骤会改变用户调用入口时得到的结果，就在 Prompt 中写明。例如某入口依赖特定模型或工具、并规定其失败时的降级输出，这些都属于入口约定。独立于具体入口的通用判断或方法留在 Skill 中，Prompt 与 Skill 彼此独立、不建立绑定关系。因为无法保证对应 Skill 被加载，Prompt 须自包含：入口结果所依赖的判断允许与 Skill 重复，这是“跨层不重复”的有意例外；修改一方的同类规则时检查另一方。
 - **自建 Skill 边界清晰、可组合**：单个任务可按需组合多个 Skill（如先定位根因，再用消融实验验证单因素）；`description` 路由公式与冲突划界规则见 [skills/README.md](skills/README.md)。
 - **用词符合目标语言语境（跨层通用）**：各层配置、规范、Skill 与 Prompt 采用哪种语言，就遵循该语言的自然工程表达——写中文贴合中文习惯，写英文贴合英文习惯，以此类推；避免跨语种直译、翻译腔或生造词（如中文里用“停机”代指暂停询问、用“可抛弃原型”直译 *throwaway prototype*），仅在确无更自然表达或需锚定精确技术概念时保留原词。
 
@@ -95,6 +95,7 @@ xdg_config/
 ├── agents/                        # 跨 Harness 单一真源（受 git 管理）
 │   ├── README.md                  # 本文档
 │   ├── AGENTS.md                  # L0 通用协作协议
+│   ├── skills.md                  # 各 Skill 的判断依据与参考资料（供人阅读，不加载）
 │   └── skills/                    # L2 自建通用工程方法论
 │       ├── README.md              # Skill 编写与路由规范
 │       └── <skill-name>/SKILL.md
@@ -110,12 +111,13 @@ xdg_config/
         ├── keybindings.json       # pi 快捷键
         ├── mcp.json               # MCP 服务连接配置
         ├── extensions/            # L1 pi 扩展工具（subagent、sessions 等）
+        ├── prompts.md             # 各 Prompt 的用途、示例与参考资料（供人阅读，不加载）
         └── prompts/               # L3 任务入口模板
 
 ~/.agents/skills/                  # L2 全局加载目录（Pi、Amp、Antigravity CLI 共用）
 ```
 
-`AGENTS.md` 的跨 harness symlink（`pi`、`amp`、`codex`、`gemini` 等）通过 `make agents` 或 [zsh/.zshrc](../zsh/.zshrc) 中的 `mdagent` 函数创建，使用绝对路径，仓库位置变化后重新执行即可。
+`AGENTS.md` 的跨 harness symlink（`pi`、`amp`、`codex`、`gemini` 等）通过 `make agents` 创建（[zsh/.zshrc](../zsh/.zshrc) 中的 `mdagent` 转调该目标，链接清单只维护在 [Makefile](../../Makefile)），使用绝对路径，仓库位置变化后重新执行即可。
 
 各层编写规范单一入口：**L0** 见本文档第 2 节、**L1（Extensions）** 见 [pi/README.md](../pi/README.md#extensions)、**L2（Skills）** 见 [skills/README.md](skills/README.md)、**L3（Prompts）** 见 [pi/README.md](../pi/README.md#prompts)。
 
@@ -130,7 +132,7 @@ xdg_config/
 
 Skills 通过 [`skillsu`](../bin/skillsu) 安装，用法为 `skillsu [agent]`（默认 `pi`）：
 
-- **Pi、Amp、Antigravity CLI**：自动读取 `~/.agents/skills/`。首次安装或修改自建 Skills 后，运行 `skillsu antigravity-cli` 同步到共享目录（`make agy` 也会执行这一步）。Pi 不再单独引用仓库源码，以免重复加载。
+- **Pi、Amp、Antigravity CLI**：自动读取 `~/.agents/skills/`。首次安装或修改自建 Skills 后，运行 `make skills` 同步到共享目录（即 `skillsu antigravity-cli`，`make agy` 也会执行这一步）；未同步时各 harness 加载的仍是旧副本。Pi 不再单独引用仓库源码，以免重复加载。
 - **其他 harness**：运行 `skillsu <agent>`，由 `skills add` 安装自建 Skills 到目标 harness 可见的位置。`skillsu pi` 不同步自建 Skills；它仍会在设置了 `PI_CODING_AGENT_DIR` 时将 `~/.pi/agent/skills` 链接到 `$PI_CODING_AGENT_DIR/skills`。
 - **第三方 Skills**：所有 harness 都由脚本通过 `skills add -g` 安装（当前为 agent-browser、typesafe-ai、worktrunk、tui）；业务项目专属 Skill 可在 `~/.agents/skills/` 下手动软链（如 `devops-cli`）。
 
@@ -139,7 +141,7 @@ Skills 通过 [`skillsu`](../bin/skillsu) 安装，用法为 `skillsu [agent]`�
 自建 Skills（L2）按 **纵 4 环（工程主循环）+ 横 2 轴（贯穿支撑）** 组织，编码环节保持克制，重投入放在左端（理解/诊断/建模/设计）、右端（审查/验证）与横轴（工具/表达）：
 
 - **理解与诊断（逆向/存量）**：`code-reading`（追踪并按合适层级讲清代码行为与 diff）、`failure-diagnosis`（定位未知故障与回归根因）、`performance-profiling`（基于可复现测量定位瓶颈与验证优化收益）
-- **问题澄清与方案设计（正向定义）**：`problem-clarification`（澄清模糊需求、问题与边界）、`problem-stating`（独立于实现陈述问题与正确性条件）、`acceptance-criteria`（独立于实现定义可证伪的验收标准与不变量）、`domain-driven-design`（从业务场景提炼统一语言、限界上下文和聚合不变量）、`solution-exploration`（根据约束提出并比较可行方案）、`spec-authoring`（起草与修订面向评审或实现交接的软件规格与外部契约）、`adr-management`（ADR 查阅、生命周期治理与记录规程）
+- **问题澄清与方案设计（正向定义）**：`problem-clarification`（澄清模糊需求与边界，并独立于实现陈述问题）、`acceptance-criteria`（独立于实现定义可证伪的验收标准与不变量）、`domain-driven-design`（从业务场景提炼统一语言、限界上下文和聚合不变量）、`solution-exploration`（根据约束提出并比较可行方案）、`spec-authoring`（起草与修订面向评审或实现交接的软件规格与外部契约）、`adr-management`（ADR 查阅、生命周期治理与记录规程）
 - **编码**：`code-structuring`（模块分解、结构重构与接口边界设计）
 - **审查与验证**：`code-and-design-review`（审阅代码、配置、设计与计划的正确性、必要性与测试缺口）、`behavior-testing`（通过测试和真实入口验证软件行为）、`verifier-building`（构建并校准用于评估候选结果的判定器）、`ablation-study`（单因素对照实验）
 - **工具使用**：`git-commit`（原子提交与本地历史整理）、`gemini-decisions`（Gemini Decision 2 请求设计与概率解读）；第三方工具见上方 `skillsu` 清单
@@ -151,5 +153,5 @@ Skills 通过 [`skillsu`](../bin/skillsu) 安装，用法为 `skillsu [agent]`�
 
 ### 使用习惯
 
-- **问题驱动演进（三天升格漏斗）**：单次踩坑先记入缓冲（如项目 `LESSONS.md`，附日期与 commit/日志证据），不直接塞进 L0/L2；同类失误跨 **3 个独立日期** 复发再升格，且优先固化为仓库守卫测试、lint 或类型检查，仅对无法机械检查的判断性规则沉淀为 Skill 或补充反例；需要随任务入口显式声明的读写护栏放在 Prompt，不为填满分类表预先造 Skill。
+- **问题驱动演进（三天升格漏斗）**：漏斗只管**观察到的失误**：单次踩坑先记入缓冲（如项目 `LESSONS.md`，附日期与 commit/日志证据），不直接塞进 L0/L2；同类失误跨 **3 个独立日期** 复发再升格，且优先固化为仓库守卫测试、lint 或类型检查，仅对无法机械检查的判断性规则沉淀为 Skill 或补充反例；需要随任务入口显式声明的读写护栏放在 Prompt，不为填满分类表预先造 Skill。已确认的内部约定与代价明确的陷阱不走漏斗，按第 2 节直接记录。
 - **定期回收与瘦身**：长期不再触发或增量（delta）已被 L0/其他 Skill 吸收的 Skill 或 Prompt → 及时合并或清理，保持路由清晰。

@@ -12,7 +12,7 @@ Isolate one factor's causal effect by comparing the full baseline against a matc
 ## Design the comparison
 
 - Predict which outcome should change, on which inputs, and what result would weaken the explanation.
-- Choose the primary metric and label exploratory checks before running. Use an agreed minimum decision-changing difference when available. If none is established, report the effect without inventing a threshold.
+- Choose the primary metric and label exploratory checks before running. Use an agreed minimum decision-changing difference when available. If none is established, report the effect as measured.
 - Hold implementation, inputs, initial state, and evaluation identical. Never bundle unrelated preprocessing, heuristics, or tuning tweaks with the factor under test.
 - Define failure accounting up front. Score failed runs on the primary metric and report failure rates alongside latency or cost instead of dropping them, with explicit rerun rules for infrastructure faults.
 - Match the intervention to the question:

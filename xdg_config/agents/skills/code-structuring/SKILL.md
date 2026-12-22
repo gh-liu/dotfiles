@@ -12,7 +12,7 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 ## Decompose around change, not steps
 
 - Inspect surrounding callers, dependency manifests, data ownership, and error conventions before reshaping code so new boundaries fit existing seams and reuse standard-library or existing-dependency capabilities without adding packages.
-- Trace the call chain, data flow, and parallel repository implementations to place each decision and invariant in the layer that owns its state or contract—not at the caller, transport, or UI boundary where a symptom first surfaces. If ownership conflicts across layers, align on placement before editing.
+- Trace the call chain, data flow, and parallel repository implementations to find the layer that owns each decision's state or contract. If ownership conflicts across layers, align on placement before editing.
 - Weigh the propagation cost of codebase-wide invariants before adopting them. A strong invariant should simplify the common workload rather than forcing every caller to pay for a rare edge case.
 - Decompose modules around design decisions likely to change (data representations, wire or storage formats, external policies) rather than sequential execution steps, favoring deep modules with narrow interfaces over shallow pass-through wrappers.
 - For stateful protocols or time-driven workflows, keep the core state machine pure with injected inputs and timestamps (Sans-I/O), and push sockets, timers, and concurrency into a thin outer adapter.
@@ -20,7 +20,7 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 
 ## Make states and interfaces self-enforcing
 
-- Parse untrusted input into constrained domain types instead of running void or boolean `validate()` checks that discard proof. Perform cheap auth or size guards before expensive parsing when DoS matters.
+- Replace void or boolean `validate()` checks that discard proof with a parse step that returns the constrained type. Perform cheap auth or size guards before expensive parsing when DoS matters.
 - Replace scattered boolean flags and mutually dependent optional fields with explicit tagged states or sum types so illegal state combinations cannot be constructed.
 - Distinguish facts that remain true for a value from facts that can change between checking and writing. A typed account ID can guarantee valid syntax. Enforce uniqueness at the shared write boundary where concurrent requests compete.
 - For finite control lifecycles, centralize `State × Event -> State` transitions in one table or match expression and handle undefined transitions explicitly instead of swallowing them in a catch-all branch.
@@ -38,7 +38,6 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 ## Separate refactoring from behavior changes
 
 - Complete preparatory structural tidying as strictly behavior-preserving steps before changing behavior so regressions stay easy to isolate.
-- Before deleting apparently redundant logic, check which callers, tests, or compatibility guarantees still rely on it. Consult history when the current evidence leaves its purpose unclear.
 - Migrate interfaces in stages when old and new versions must coexist across consumers, stored data, or rollback windows. Retire the old form once those obligations end. When all callers can change atomically and no compatibility constraint remains, update both sides together.
 
 ## Examples

@@ -19,7 +19,7 @@ Define what must be observable for a known requirement to pass. The output is a 
 
 - Pair each quantitative target with the workload, data scale, concurrency or injected fault, operating environment, measurement method, and evaluation window. Use the percentile or worst case the requirement calls for; an average can hide tail failures.
 - Separate mandatory constraints from optimization goals. Improving one metric cannot compensate for violating a hard requirement.
-- Leave unconfirmed business thresholds, fault tolerances, and consistency trade-offs open for the user. Do not invent values to complete the specification.
+- Leave unconfirmed business thresholds, fault tolerances, and consistency trade-offs open for the user.
 
 ## Pair safety with liveness
 

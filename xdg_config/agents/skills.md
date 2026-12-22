@@ -49,7 +49,7 @@
 
 ## 问题澄清与方案设计
 
-### [`problem-clarification`](skills/problem-clarification/SKILL.md) · 发现真实需求
+### [`problem-clarification`](skills/problem-clarification/SKILL.md) · 发现真实需求并陈述问题
 
 [Problem Frames][problem-frames-analysing-and-structuring-software] 和 [Zave 与 Jackson][four-dark-corners-of-requirements-engineering] 把环境事实、希望取得的结果和系统能控制的行为分开，[IREB 术语表][cpre-online-glossary-cpre] 可用于核对需求术语。用户提出缓存时，先确认当前发生了什么、谁受影响，以及外部系统能提供什么保证。若“必须使用现有缓存”已经是硬约束，就保留它。
 
@@ -57,9 +57,7 @@
 
 **检验场景**　用户要求“加缓存”时，能否区分想减少上游费用、降低延迟和离线可用这三种目标？
 
-### [`problem-stating`](skills/problem-stating/SKILL.md) · 写出独立于方案的问题
-
-[Lamport][state-the-problem-before-describing-the] 要求问题脱离具体修法也能成立，[Shape Up 的提案写法][shape-up-write-the-pitch] 则强调用具体故事说明为什么值得做。结合 [Bettenburg 等人][what-makes-a-good-bug-report] 对缺陷报告的调查与 [Joel Spolsky][painless-bug-tracking]、[Mozilla][mozilla-bug-writing-guidelines] 的复现指南，优先留下能让别人重现差异的信息，包括触发条件、可见结果和预期行为的依据。
+陈述问题时，[Lamport][state-the-problem-before-describing-the] 要求问题脱离具体修法也能成立，[Shape Up 的提案写法][shape-up-write-the-pitch] 则强调用具体故事说明为什么值得做。结合 [Bettenburg 等人][what-makes-a-good-bug-report] 对缺陷报告的调查与 [Joel Spolsky][painless-bug-tracking]、[Mozilla][mozilla-bug-writing-guidelines] 的复现指南，优先留下能让别人重现差异的信息，包括触发条件、可见结果和预期行为的依据。
 
 [Google SRE 事故复盘样例][google-sre-incident-postmortem-example-for] 展示了事故中影响、触发和成因可以分别记录。借用 [GitHub Issues][syntax-for-issue-forms-github-docs] 的表单约束时，把条件性字段留给相关场景。若问题是用户首次提出的新能力，就写目前无法完成的任务和期望结果，避免虚构一场回归。
 
