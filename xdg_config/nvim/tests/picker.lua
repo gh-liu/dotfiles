@@ -571,7 +571,12 @@ local function run()
 		api.nvim_set_current_line("AB")
 		vim.fn.setreg("a", "PASTE", "v")
 		interact(" sr", {
-			{ has_results, "PASTE" },
+			{
+				function()
+					return has_results() and find_win_by_ft("picker_preview") == nil
+				end,
+				"PASTE",
+			},
 			{ cur_has("a │ PASTE"), "<CR>" },
 		})
 		assert(vim.wait(200, function()
@@ -582,7 +587,12 @@ local function run()
 		api.nvim_win_set_cursor(0, { 1, 6 })
 		vim.fn.setreg("l", "LINEWISE_VALUE\n", "V")
 		interact(" sr", {
-			{ has_results, "LINEWISE_VALUE" },
+			{
+				function()
+					return has_results() and find_win_by_ft("picker_preview") == nil
+				end,
+				"LINEWISE_VALUE",
+			},
 			{ cur_has("l │ LINEWISE_VALUE"), "<CR>" },
 		})
 		assert(vim.wait(200, function()

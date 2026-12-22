@@ -2102,9 +2102,6 @@ function Sources.registers()
 			name = "Registers",
 			items = items,
 			show = ItemPresenters.register,
-			preview = function(buf, item)
-				api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(item.regcontents or "", "\n", { plain = true }))
-			end,
 			choose = function(item)
 				if not item then
 					return
