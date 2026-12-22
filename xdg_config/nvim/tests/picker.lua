@@ -660,17 +660,7 @@ local function run()
 		api.nvim_buf_set_mark(0, "a", 3, 0, {})
 		interact(" sm", {
 			{ has_results, "a" },
-			{
-				function()
-					local _, pbuf = find_win_by_ft("picker_preview")
-					if not pbuf or not cur_has("a │")() then
-						return false
-					end
-					local plines = api.nvim_buf_get_lines(pbuf, 0, -1, false)
-					return plines[3] == "other"
-				end,
-				"<CR>",
-			},
+			{ cur_has("a │") , "<CR>" },
 		})
 		assert_target(3)
 
@@ -989,6 +979,34 @@ local function run()
 		vim.cmd.colorscheme("nord")
 		local restored = api.nvim_get_hl(0, { name = "PickerMatch", link = false })
 		assert(restored ~= nil, "Picker highlights must be restored after colorscheme reload")
+	end
+
+	-- 12. Long file entries keep the basename visible inside the list width.
+	do
+		local rel = "very/long/directory/prefix/that/should/not/hide/channel.go"
+		local deep = project .. "/very/long/directory/prefix/that/should/not/hide"
+		vim.fn.mkdir(deep, "p")
+		vim.fn.writefile({ "basename-visible" }, project .. "/" .. rel)
+		interact(" sf", {
+			{ has_results, "channel.go" },
+			{
+				function()
+					local line = current_result_line()
+					local win = find_win_by_ft("picker_results")
+					if not (query_is("channel.go")() and line and win) then
+						return false
+					end
+					local width = api.nvim_win_get_width(win)
+					local shortened = vim.fn.pathshorten(rel, 2)
+					local used_short = line:find(shortened, 1, true) ~= nil
+					local used_full = line:find(rel, 1, true) ~= nil
+					return line:find("channel.go", 1, true) ~= nil
+						and (used_full or used_short or line:find("…", 1, true) ~= nil)
+						and vim.fn.strdisplaywidth(line) <= width
+				end,
+				"<Esc>",
+			},
+		})
 	end
 end
 

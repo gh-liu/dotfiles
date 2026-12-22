@@ -8,7 +8,7 @@
 --
 -- Source contract:
 --   source.items (table | fun(filter): table) or source.search(filter, done) -> abort?
---   source.show(item) -> { { text, hl_group? }, ... } (optional rich row chunks)
+--   source.show(item, width?) -> { { text, hl_group? }, ... } (optional rich row chunks)
 --   source.format_item(item) -> string (optional plain text / match ordinal)
 --   source.choose(item, ctx) / source.preview(buf, item, ctx) (optional)
 --   source.allow_marked = true (opt-in to <M-CR> quickfix export)
@@ -64,6 +64,87 @@ local function sanitize_line(text)
 	return tostring(text or ""):gsub("%z", "│"):gsub("[\r\n]+", " "):gsub("\t", " ")
 end
 
+local function display_width(text)
+	return vim.fn.strdisplaywidth(text or "")
+end
+
+local function prefix_to_width(text, width)
+	text = sanitize_line(text)
+	if width <= 0 then
+		return ""
+	end
+	if display_width(text) <= width then
+		return text
+	end
+	local chars = vim.fn.strchars(text)
+	for count = chars, 1, -1 do
+		local prefix = vim.fn.strcharpart(text, 0, count, true)
+		if display_width(prefix) <= width then
+			return prefix
+		end
+	end
+	return ""
+end
+
+local function suffix_to_width(text, width)
+	text = sanitize_line(text)
+	if width <= 0 then
+		return ""
+	end
+	if display_width(text) <= width then
+		return text
+	end
+	local chars = vim.fn.strchars(text)
+	for count = chars, 1, -1 do
+		local suffix = vim.fn.strcharpart(text, chars - count, count, true)
+		if display_width(suffix) <= width then
+			return suffix
+		end
+	end
+	return ""
+end
+
+-- Filename-bearing entries keep the basename. When the full path does not fit,
+-- shorten directory components with pathshorten(..., 2) before cutting further.
+local function fit_path(path, width)
+	path = sanitize_line(path)
+	if width <= 0 then
+		return ""
+	end
+	if display_width(path) <= width then
+		return path
+	end
+	local shortened = vim.fn.pathshorten(path, 2)
+	if display_width(shortened) <= width then
+		return shortened
+	end
+	local base = shortened:match("([^/\\]+)$") or shortened
+	local ellipsis = "…"
+	local ell_w = display_width(ellipsis)
+	if display_width(base) >= width then
+		return suffix_to_width(base, width)
+	end
+	local budget = width - display_width(base) - ell_w
+	if budget <= 0 then
+		return ellipsis .. suffix_to_width(base, math.max(0, width - ell_w))
+	end
+	local dir = shortened:sub(1, #shortened - #base)
+	return ellipsis .. suffix_to_width(dir, budget) .. base
+end
+
+local function fit_text(text, width)
+	text = sanitize_line(text)
+	if not width or display_width(text) <= width then
+		return text
+	end
+	local ellipsis = "…"
+	local ell_w = display_width(ellipsis)
+	if width <= ell_w then
+		return prefix_to_width(text, width)
+	end
+	return prefix_to_width(text, width - ell_w) .. ellipsis
+end
+
 -- ----------------------------------------------------------------------------
 -- 1. Matcher (Domain Service)
 -- ----------------------------------------------------------------------------
@@ -85,9 +166,9 @@ function Matcher.ordinal(source, item)
 end
 
 --- Rich highlight chunks for display: { { text, hl_group? }, ... }.
-function Matcher.present(source, item)
+function Matcher.present(source, item, width)
 	if type(source.show) == "function" then
-		local ok, chunks = pcall(source.show, item)
+		local ok, chunks = pcall(source.show, item, width)
 		if ok and type(chunks) == "table" and vim.islist(chunks) then
 			local out = {}
 			for _, chunk in ipairs(chunks) do
@@ -100,7 +181,7 @@ function Matcher.present(source, item)
 			end
 		end
 	end
-	return { { Matcher.ordinal(source, item) } }
+	return { { fit_text(Matcher.ordinal(source, item), width) } }
 end
 
 --- Return 1-based matched indices into `stritems` using Neovim native matchfuzzy.
@@ -298,12 +379,12 @@ function View.compute_layout(has_preview)
 	local avail_lines = math.max(vim.o.lines - vim.o.cmdheight, 10)
 	local total_w = math.max(20, math.min(math.floor(columns * 0.94), 180))
 	local total_h = math.max(7, math.min(math.floor(avail_lines * 0.84), 45))
+	local body_h = math.max(3, total_h - 5)
 	local left_col = math.max(0, math.floor((columns - total_w) / 2))
 	local top_row = math.max(0, math.floor((avail_lines - total_h) / 2))
 
 	local input_w = math.max(10, total_w - 2)
 	local body_row = top_row + 3
-	local body_h = math.max(3, total_h - 5)
 
 	local show_preview = has_preview and total_w >= 60
 	local results_w, preview_cfg
@@ -502,9 +583,12 @@ function View.render_results(session)
 	local render_end = math.min(#items, render_start + limit - 1)
 	session.render_start, session.render_end = render_start, render_end
 	local lines, chunks_by_row = {}, {}
+	local result_width = api.nvim_win_is_valid(session.view.results_win)
+		and math.max(1, api.nvim_win_get_width(session.view.results_win) - 2)
+		or 80
 	for i = render_start, render_end do
 		local row = i - render_start + 1
-		local chunks = Matcher.present(session.source, items[i])
+		local chunks = Matcher.present(session.source, items[i], result_width)
 		chunks_by_row[row] = chunks
 		local parts = {}
 		for _, chunk in ipairs(chunks) do
@@ -1576,71 +1660,93 @@ local function file_icon(path)
 	return nil, nil
 end
 
-local function append_path_chunks(chunks, path)
-	local dir, base = path:match("^(.+[/\\])([^/\\]+)$")
+local function chunks_width(chunks)
+	local width = 0
+	for _, chunk in ipairs(chunks) do
+		width = width + display_width(chunk[1])
+	end
+	return width
+end
+
+local function append_path_chunks(chunks, path, width)
+	path = sanitize_line(path)
+	local shown = width and fit_path(path, width) or path
+	local dir, base = shown:match("^(.+[/\\])([^/\\]+)$")
 	if dir and base then
 		chunks[#chunks + 1] = { dir, "PickerDir" }
 		chunks[#chunks + 1] = { base, "PickerFile" }
 	else
-		chunks[#chunks + 1] = { path, "PickerFile" }
+		chunks[#chunks + 1] = { shown, "PickerFile" }
 	end
 end
 
-function ItemPresenters.file(item)
+function ItemPresenters.file(item, width)
 	local path = sanitize_line(type(item) == "table" and (item.path or item.filename) or item)
 	local chunks = {}
 	local icon, icon_hl = file_icon(path)
 	if icon then
 		chunks[#chunks + 1] = { icon .. " ", icon_hl }
 	end
-	append_path_chunks(chunks, path)
+	local used = chunks_width(chunks)
+	append_path_chunks(chunks, path, width and math.max(1, width - used) or nil)
 	return chunks
 end
 
-function ItemPresenters.buffer(item)
+function ItemPresenters.buffer(item, width)
 	local path = sanitize_line(item.text or "[No Name]")
 	local chunks = { { ("%3d "):format(item.bufnr or 0), "PickerLine" } }
 	local icon, icon_hl = file_icon(path)
 	if icon then
 		chunks[#chunks + 1] = { icon .. " ", icon_hl }
 	end
-	append_path_chunks(chunks, path)
+	local used = chunks_width(chunks)
+	append_path_chunks(chunks, path, width and math.max(1, width - used) or nil)
 	return chunks
 end
 
-function ItemPresenters.grep(item)
+function ItemPresenters.grep(item, width)
 	local path = sanitize_line(item.path or "")
+	local loc = (":%s:%s │ "):format(item.lnum or "", item.col or "")
 	local chunks = {}
 	local icon, icon_hl = file_icon(path)
 	if icon then
 		chunks[#chunks + 1] = { icon .. " ", icon_hl }
 	end
-	chunks[#chunks + 1] = { path, "PickerPath" }
-	chunks[#chunks + 1] = { (":%s:%s │ "):format(item.lnum or "", item.col or ""), "PickerLine" }
-	chunks[#chunks + 1] = { sanitize_line(item.line or item.text or "") }
+	local reserved = chunks_width(chunks) + display_width(loc)
+	local path_width = width and math.max(1, width - reserved) or nil
+	chunks[#chunks + 1] = { path_width and fit_path(path, path_width) or path, "PickerPath" }
+	chunks[#chunks + 1] = { loc, "PickerLine" }
+	local used = chunks_width(chunks)
+	local text = sanitize_line(item.line or item.text or "")
+	chunks[#chunks + 1] = { width and fit_text(text, math.max(0, width - used)) or text }
 	return chunks
 end
 
-function ItemPresenters.mark(item)
+function ItemPresenters.mark(item, width)
+	local loc = (":%s:%s"):format(item.lnum or "", item.col or "")
 	local chunks = {
 		{ sanitize_line(item.mark or ""), "PickerLabel" },
 		{ " │ ", "PickerLine" },
 	}
+	local reserved = chunks_width(chunks) + display_width(loc)
 	if item.path then
-		append_path_chunks(chunks, sanitize_line(item.path))
+		append_path_chunks(chunks, sanitize_line(item.path), width and math.max(1, width - reserved) or nil)
 	else
 		chunks[#chunks + 1] = { "[current buffer]", "PickerDir" }
 	end
-	chunks[#chunks + 1] = { (":%s:%s"):format(item.lnum or "", item.col or ""), "PickerLine" }
+	chunks[#chunks + 1] = { loc, "PickerLine" }
 	return chunks
 end
 
-function ItemPresenters.register(item)
-	return {
+function ItemPresenters.register(item, width)
+	local prefix = {
 		{ sanitize_line(item.regname or ""), "PickerLabel" },
 		{ " │ ", "PickerLine" },
-		{ sanitize_line(item.regcontents or "") },
 	}
+	local used = chunks_width(prefix)
+	local text = sanitize_line(item.regcontents or "")
+	prefix[#prefix + 1] = { width and fit_text(text, math.max(0, width - used)) or text }
+	return prefix
 end
 
 -- ----------------------------------------------------------------------------
