@@ -27,6 +27,7 @@ import {
   formatTokens,
   formatTokenUsage,
   formatToolCall,
+  shortenSessionPath,
   highlightJsLines,
   linkPath,
   parseJsonObject,
@@ -34,6 +35,7 @@ import {
   styleInlineBackticks,
   THINKING_COLOR,
 } from "./format.ts";
+import { formatRoleName } from "./role-icons.ts";
 import { shimmerLine, shimmerText } from "./shimmer.ts";
 
 const MAX_COLLAPSED_TOP_LEVEL = 8;
@@ -409,6 +411,12 @@ function renderTimeline(
   }
 }
 
+function removeChildSessionDiagnostic(output: string, sessionFile: string | undefined): string {
+  if (!sessionFile) return output;
+  const escaped = sessionFile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return output.replace(new RegExp(`\\n?Child session: ${escaped}\\s*$`), "");
+}
+
 function renderOutput(
   component: Container,
   output: string,
@@ -491,8 +499,8 @@ function formatHeaderLine(
   theme: Theme,
 ): string {
   const head = invalid
-    ? `${boldTitle(theme, title)} ${theme.fg("error", "[invalid arg]")}`
-    : boldTitle(theme, title);
+    ? `${boldTitle(theme, formatRoleName(title))} ${theme.fg("error", "[invalid arg]")}`
+    : boldTitle(theme, formatRoleName(title));
   const parts = [head];
   if (meta?.badge) parts.push(formatBadge(meta.badge, theme));
   if (meta?.model) parts.push(theme.fg("accent", display(meta.model)));
@@ -557,7 +565,7 @@ function renderFooter(
   }
   if (details.sessionFile && (ctx?.isError || details.omitted || (options.expanded && hasTruncatedEntries(entries)))) {
     const linked = linkPath(
-      theme.fg("dim", display(details.sessionFile)),
+      theme.fg("dim", shortenSessionPath(details.sessionFile)),
       details.sessionFile,
       details.effectiveCwd ?? ctx?.cwd,
     );
@@ -657,12 +665,12 @@ export const renderResult: NonNullable<ToolDefinition<any, Details>["renderResul
   renderTimeline(component, entries, details, options, theme, cwd);
 
   if (!options.isPartial) {
-    const output = display(
+    const output = removeChildSessionDiagnostic(display(
       result.content
         .filter((part) => part.type === "text")
         .map((part) => part.text)
         .join("\n"),
-    );
+    ), details?.sessionFile);
     renderOutput(component, output, options.expanded, Boolean(ctx?.isError), theme);
   }
 

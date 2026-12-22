@@ -6,6 +6,7 @@ import { highlightCode, type Theme, type ThemeColor } from "@earendil-works/pi-c
 import { getCapabilities, hyperlink } from "@earendil-works/pi-tui";
 import { ARGS_TRUNCATED_SUFFIX } from "../core/bounds.ts";
 import type { RunStatus, Thinking, ToolCallEntry } from "../types.ts";
+import { badgeIcon } from "./role-icons.ts";
 
 export const THINKING_COLOR: Record<Thinking, ThemeColor> = {
   off: "thinkingOff",
@@ -27,8 +28,9 @@ export function display(text: string): string {
 }
 
 export function formatBadge(badge: string, theme: Theme): string {
-  const icon = badge === "Blind" ? "🙈" : badge === "Read-only" ? "👀" : display(badge);
-  return theme.fg("muted", icon);
+  const icon = badgeIcon(badge);
+  const shown = icon === badge ? display(icon) : icon;
+  return theme.fg("muted", shown);
 }
 
 export function summarizeTask(task: string, limit = 120): string {
@@ -114,6 +116,13 @@ export function shortenPath(raw: string, cwd?: string): string {
     }
   }
   return raw;
+}
+
+/** Keep child-session links recognizable without exposing the whole agent directory. */
+export function shortenSessionPath(raw: string): string {
+  const normalized = raw.replaceAll("\\", "/");
+  const match = normalized.match(/(?:^|\/)(sessions\/(?:subagents|scout|oracle)\/[^/]+)$/);
+  return match ? `…/${match[1]}` : shortenPath(raw);
 }
 
 export function linkPath(styledText: string, rawPath: string, cwd?: string): string {

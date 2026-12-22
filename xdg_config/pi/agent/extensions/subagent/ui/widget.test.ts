@@ -129,7 +129,7 @@ test("rows fit narrow and wide terminals and keep the marker and elapsed time", 
   expect(renderWidgetRow(item, 50, theme, 3000)).toBe("● oracle · high: Review 配置 · Thinking… · 2.0s");
   expect(renderWidgetRow(item, 20, theme, 3000)).not.toContain("model/variant");
   const blindOracle = run({ toolName: "oracle", title: "Audit plan", readOnly: false, blind: true });
-  expect(renderWidgetRow(blindOracle, 80, theme, 3000)).toBe("● oracle · 🙈: Audit plan · Starting… · 2.0s");
+  expect(renderWidgetRow(blindOracle, 80, theme, 3000)).toBe("● oracle · B: Audit plan · Starting… · 2.0s");
   const ctxOracle = run({ toolName: "oracle", title: "Follow up", readOnly: false, blind: false });
   expect(renderWidgetRow(ctxOracle, 80, theme, 3000)).toBe("● oracle: Follow up · Starting… · 2.0s");
   for (const width of [120, 80, 45, 20]) {
@@ -147,10 +147,10 @@ test("a long oracle task leaves room for live activity and fills the remaining r
   store.update({ ...update("review", details({ uiBadge: "Blind" })), toolName: "oracle" });
   const [item] = store.runs;
   const wide = renderWidgetRow(item, 600, theme, 3000);
-  expect(wide).toBe(`● oracle · 🙈: ${task} · Thinking… · 2.0s`);
+  expect(wide).toBe(`● oracle · B: ${task} · Thinking… · 2.0s`);
 
   const narrow = renderWidgetRow(item, 80, theme, 3000);
-  expect(stripTerminalSequences(narrow)).toMatch(/^● oracle · 🙈: 请独立复审.*… · Thinking… · 2\.0s$/);
+  expect(stripTerminalSequences(narrow)).toMatch(/^● oracle · B: 请独立复审.*… · Thinking… · 2\.0s$/);
   expect(visibleWidth(narrow)).toBeGreaterThanOrEqual(79);
 });
 
@@ -229,7 +229,7 @@ test("the widget follows the configuration loaded at session start", () => {
   h.emit("session_start");
   h.emit("tool_execution_start", start("two"));
   h.emit("tool_execution_update", update("two", details({ startedAt: Date.now() })));
-  expect(h.rows()).toEqual([expect.stringContaining("subagent · 👀 · provider/model: Review two · Thinking…")]);
+  expect(h.rows()).toEqual([expect.stringContaining("subagent · RO · provider/model: Review two · Thinking…")]);
 });
 
 test("height limits reserve the existing dock and a transcript row, with no rows in regular mode", () => {

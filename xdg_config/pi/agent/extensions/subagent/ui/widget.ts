@@ -3,6 +3,7 @@ import { truncateToWidth, visibleWidth, type Component, type TUI } from "@earend
 import type { ToolCallEntry } from "../types.ts";
 import { boldTitle, duration, formatBadge, formatToolCall, singleLine, statusIconAndColor, THINKING_COLOR } from "./format.ts";
 import { SHIMMER_FRAME_MS, shimmerText } from "./shimmer.ts";
+import { formatRoleName } from "./role-icons.ts";
 import { resolveWidgetEnabled, selectVisibleRuns, SubagentWidgetStore, type WidgetRun } from "./widget-state.ts";
 
 export const WIDGET_KEY = "subagent-runs";
@@ -47,7 +48,7 @@ export function renderWidgetRow(run: WidgetRun, width: number, theme: Theme, now
   if (budget < 1) return truncateToWidth(`${marker} ${elapsed}`, width, "");
 
   const separator = theme.fg("dim", SEPARATOR);
-  const name = boldTitle(theme, run.toolName);
+  const name = boldTitle(theme, formatRoleName(run.toolName));
   const badge = run.toolName === "oracle" ? (run.blind ? "Blind" : "") : (run.readOnly ? "Read-only" : "");
   const effectiveModel = run.details?.effectiveModel;
   const model = effectiveModel ?? run.modelOverride;

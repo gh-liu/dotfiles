@@ -5,6 +5,7 @@ import { SessionTelemetry } from "../core/telemetry.ts";
 import { createRealTheme } from "../test-helpers.ts";
 import type { Details, TimelineEntry, ToolCallEntry } from "../types.ts";
 import { duration, formatTokenUsage, formatToolCall } from "./format.ts";
+import { configureRoleIcons } from "./role-icons.ts";
 import { createRenderCall, renderResult } from "./renderer.ts";
 
 const theme = {
@@ -45,14 +46,15 @@ test("duration formats milliseconds, seconds, minutes, and hours", () => {
 });
 
 test("createRenderCall shows [invalid arg] for non-string description or task", () => {
+  configureRoleIcons({ getSettings: () => ({ subagent: { icon: "◆" } }) } as any);
   const renderCall = createRenderCall("subagent");
   const badTask = renderCall({ task: 123 as unknown as string }, theme, {} as any).render(80).join("\n");
-  expect(badTask).toContain("subagent [invalid arg]");
+  expect(badTask).toContain("◆ [invalid arg]");
 
   const badDesc = renderCall({ description: { nested: true } as unknown as string, task: "Inspect" }, theme, {} as any)
     .render(80)
     .join("\n");
-  expect(badDesc).toContain("subagent [invalid arg]");
+  expect(badDesc).toContain("◆ [invalid arg]");
   expect(badDesc).toContain("Inspect");
 
   const valid = renderCall({ description: "Check", task: "Inspect" }, theme, {} as any).render(80).join("\n");
@@ -385,7 +387,7 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
 
   // Frame 0 (before renderResult): oracle immediately shows Blind from args.
   const preCall = oracleCall(args, theme, { expanded: false, state: {} } as any).render(100).join("\n");
-  expect(preCall.split("\n")[0].trimEnd()).toBe("oracle · 🙈");
+  expect(preCall.split("\n")[0].trimEnd()).toBe("oracle · B");
 
   // TUI lifecycle: renderCall runs, then renderResult updates headerText before either renders.
   for (const expanded of [false, true]) {
@@ -400,9 +402,9 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
     const resultOut = resultComp.render(240).join("\n");
 
     expect(callOut.split("\n")[0].trimEnd()).toBe(
-      "<toolTitle>oracle</toolTitle><dim> · </dim><muted>🙈</muted><dim> · </dim><accent>openai-codex/gpt-6.2-astra</accent><dim> · </dim><thinkingXhigh>xhigh</thinkingXhigh>",
+      "<toolTitle>oracle</toolTitle><dim> · </dim><muted>B</muted><dim> · </dim><accent>openai-codex/gpt-6.2-astra</accent><dim> · </dim><thinkingXhigh>xhigh</thinkingXhigh>",
     );
-    expect(resultOut).not.toContain("🙈");
+    expect(resultOut).not.toContain("B");
     expect(resultOut).not.toContain("openai-codex/gpt-6.2-astra");
     expect(resultOut).not.toContain("xhigh");
     expect(resultOut).toContain("<dim>Took 2m 11s</dim><dim> · </dim><muted>69 tools</muted><dim> · </dim><text>$1.01</text>");
@@ -431,7 +433,7 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
     theme,
     { args: subArgs, state: subState, isError: false } as any,
   );
-  expect(subCallComp.render(100)[0].trimEnd()).toBe("subagent · 👀 · fixture/test · off → low");
+  expect(subCallComp.render(100)[0].trimEnd()).toBe("◆ · RO · fixture/test · off → low");
   const subFooter = subResultComp.render(100).join("\n");
   expect(subFooter).not.toContain("Read-only");
   expect(subFooter).not.toContain("off → low");
@@ -439,7 +441,7 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
   // Scout immediately shows Read-only before renderResult and avoids duplicating it in the footer.
   const scoutCall = createRenderCall("scout");
   const scoutArgs = { description: "Trace", task: "Locate symbol" };
-  expect(scoutCall(scoutArgs, theme, { expanded: false, state: {} } as any).render(100)[0].trimEnd()).toBe("scout · 👀");
+  expect(scoutCall(scoutArgs, theme, { expanded: false, state: {} } as any).render(100)[0].trimEnd()).toBe("scout · RO");
   const scoutState: Record<string, unknown> = {};
   const scoutCallComp = scoutCall(scoutArgs, theme, { expanded: false, state: scoutState } as any);
   const scoutResultComp = renderResult(
@@ -458,7 +460,7 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
     theme,
     { args: scoutArgs, state: scoutState, isError: false } as any,
   );
-  expect(scoutCallComp.render(120)[0].trimEnd()).toBe("scout · 👀 · magpie/group/scout · low");
+  expect(scoutCallComp.render(120)[0].trimEnd()).toBe("scout · RO · magpie/group/scout · low");
   expect(scoutResultComp.render(120).join("\n")).not.toContain("Read-only");
 });
 
@@ -475,7 +477,7 @@ test("HTML export order (renderCall rendered before renderResult) avoids duplica
 
   // HTML export renders callComponent to text before invoking renderResult.
   const callText = oracleCall(args, theme, { expanded: false, state } as any).render(100).join("\n");
-  expect(callText.split("\n")[0].trimEnd()).toBe("oracle · 🙈");
+  expect(callText.split("\n")[0].trimEnd()).toBe("oracle · B");
 
   const resultExpanded = renderResult(
     { content: [{ type: "text", text: "Done" }], details },
@@ -483,7 +485,7 @@ test("HTML export order (renderCall rendered before renderResult) avoids duplica
     theme,
     { args, state, isError: false } as any,
   ).render(120).join("\n");
-  expect(resultExpanded).not.toContain("🙈");
+  expect(resultExpanded).not.toContain("B");
   expect(resultExpanded).toContain("openai-codex/gpt-6.2-astra");
   expect(resultExpanded).toContain("xhigh");
 });

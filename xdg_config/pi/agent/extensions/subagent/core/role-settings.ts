@@ -7,12 +7,14 @@ type Role = "subagent" | "oracle" | "scout";
 type RoleSection = "subagent" | "oracle" | "scout";
 
 const THINKING_LEVEL_SET = new Set<Thinking>(THINKING_LEVELS);
-const ALLOWED_KEYS = new Set(["model", "thinkingLevel"]);
-const SUBAGENT_KEYS = new Set(["model", "thinkingLevel", "subagent", "oracle", "scout"]);
+const ALLOWED_KEYS = new Set(["model", "thinkingLevel", "icon"]);
+const SUBAGENT_KEYS = new Set(["model", "thinkingLevel", "icon", "badges", "widget", "subagent", "oracle", "scout"]);
 
 export interface RoleSettings {
   model?: string;
   thinkingLevel?: Thinking;
+  /** Display-only role marker. */
+  icon?: string;
 }
 
 function parseSection(role: RoleSection, raw: unknown, source: string): RoleSettings {
@@ -24,7 +26,7 @@ function parseSection(role: RoleSection, raw: unknown, source: string): RoleSett
   const unknownKeys = Object.keys(obj).filter((key) => !(role === "subagent" ? SUBAGENT_KEYS : ALLOWED_KEYS).has(key));
   if (unknownKeys.length > 0) {
     throw new Error(
-      `Unknown ${role} setting key(s) in ${source} settings.json: ${unknownKeys.join(", ")}. Allowed keys: model, thinkingLevel.`,
+      `Unknown ${role} setting key(s) in ${source} settings.json: ${unknownKeys.join(", ")}. Allowed keys: model, thinkingLevel, icon.`,
     );
   }
   const parsed: RoleSettings = {};
@@ -43,6 +45,14 @@ function parseSection(role: RoleSection, raw: unknown, source: string): RoleSett
       );
     }
     parsed.thinkingLevel = obj.thinkingLevel as Thinking;
+  }
+  if (obj.icon !== undefined) {
+    if (typeof obj.icon !== "string" || !obj.icon.trim() || /[\x00-\x1f\x7f-\x9f]/.test(obj.icon)) {
+      throw new Error(
+        `Invalid ${role}.icon in ${source} settings.json: expected a non-empty icon without control characters.`,
+      );
+    }
+    parsed.icon = obj.icon.trim();
   }
   return parsed;
 }

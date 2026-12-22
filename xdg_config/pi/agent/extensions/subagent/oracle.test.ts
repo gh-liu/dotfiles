@@ -524,7 +524,7 @@ test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThin
   const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text } as any;
 
   const callRenderer = createRenderCall("oracle");
-  expect(callRenderer({} as any, theme, { expanded: true } as any).render(80).map((l) => l.trimEnd())).toEqual(["oracle · 🙈"]);
+  expect(callRenderer({} as any, theme, { expanded: true } as any).render(80).map((l) => l.trimEnd())).toEqual(["oracle · B"]);
   expect(callRenderer({ includeParentSession: true } as any, theme, { expanded: true } as any).render(80).map((l) => l.trimEnd())).toEqual(["oracle"]);
 
   const ansiAtBoundary = `${"a".repeat(76)}\x1b[31mRED_TAIL`;
@@ -738,7 +738,7 @@ test("renderer replays legacy persisted Details.calls and keeps evicted-parent n
   expect(legacyRendered).toContain("Legacy thought");
   expect(legacyRendered).toContain("✗ read legacy.ts 5ms");
   expect(legacyRendered).toContain("ENOENT");
-  expect(legacyRendered).toContain("👀");
+  expect(legacyRendered).toContain("RO");
 
   // Evicted parent keeps nested children indented under an explicit notice instead of promoting to top-level
   const orphanDetails: Details = {
@@ -804,7 +804,7 @@ test("handles explicit includeParentSession false/true (with and without parent 
       .render(100)
       .join("\n"),
   );
-  expect(renderedBlind).toContain("🙈");
+  expect(renderedBlind).toContain("B");
 
   const extractUserText = (req: any) => {
     const content = req.messages.find((m: any) => m.role === "user")?.content;
