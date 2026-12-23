@@ -998,6 +998,9 @@ local function run()
 		vim.cmd.colorscheme("nord")
 		local current_hl = api.nvim_get_hl(0, { name = "PickerCurrent", link = false })
 		assert(current_hl and current_hl.bg, "PickerCurrent must survive colorscheme setup")
+		local current_bg = api.nvim_get_hl(0, { name = "PickerCurrentBg", link = false })
+		assert(current_bg and current_bg.bg == current_hl.bg, "Current row line highlight must keep the selection background")
+		assert(current_bg.fg == nil, "Current row line highlight must not override icon foregrounds")
 		local items = {}
 		for i = 1, 12 do
 			items[i] = { text = ("item-%02d"):format(i), id = i }

@@ -39,6 +39,20 @@ local function setup_highlights()
 	api.nvim_set_hl(0, "PickerPath", { link = "Directory", default = true })
 	api.nvim_set_hl(0, "PickerLine", { link = "LineNr", default = true })
 	api.nvim_set_hl(0, "PickerLabel", { link = "Special", default = true })
+
+	-- line_hl_group is combined after extmarks, so a current-row group with fg
+	-- would wipe icon, directory, and match colors. Keep only the selection bg.
+	local current = api.nvim_get_hl(0, { name = "PickerCurrent", link = false })
+	local bg = current.bg
+	if current.reverse then
+		local normal = api.nvim_get_hl(0, { name = "NormalFloat", link = false })
+		bg = current.fg or normal.fg or bg
+	end
+	if bg then
+		api.nvim_set_hl(0, "PickerCurrentBg", { bg = bg })
+	else
+		api.nvim_set_hl(0, "PickerCurrentBg", { link = "PickerCurrent" })
+	end
 end
 
 setup_highlights()
@@ -789,6 +803,7 @@ function View.render_results(session)
 
 		local byte_col = 0
 		local path_start, path_end
+		local is_current = i == session.index
 		for _, chunk in ipairs(chunks_by_row[i - render_start + 1]) do
 			local text, hl = chunk[1], chunk[2]
 			local width = #text
@@ -796,10 +811,12 @@ function View.render_results(session)
 				path_start = path_start or byte_col
 				path_end = byte_col + width
 			end
-			if hl and width > 0 then
+			-- Unstyled current-row text still needs the selection foreground.
+			local chunk_hl = hl or (is_current and "PickerCurrent" or nil)
+			if chunk_hl and width > 0 then
 				api.nvim_buf_set_extmark(buf, ns_results, row, byte_col, {
 					end_col = byte_col + width,
-					hl_group = hl,
+					hl_group = chunk_hl,
 					priority = 140,
 				})
 			end
@@ -830,7 +847,7 @@ function View.render_results(session)
 
 	if #items > 0 and session.index >= render_start and session.index <= render_end then
 		api.nvim_buf_set_extmark(buf, ns_results, session.index - render_start, 0, {
-			line_hl_group = "PickerCurrent",
+			line_hl_group = "PickerCurrentBg",
 			priority = 100,
 		})
 		if api.nvim_win_is_valid(session.view.results_win) then
