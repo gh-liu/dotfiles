@@ -261,7 +261,27 @@ local function run_grI(key, next_step)
 					if current_item() ~= "example.com/minigri.UniqueGreeter" then
 						return fail("Stale gopls response replaced the current candidate")
 					end
-					api.nvim_input(key)
+					local preview_buf
+					local function preview_ready()
+						for _, preview_win in ipairs(api.nvim_list_wins()) do
+							local candidate = api.nvim_win_get_buf(preview_win)
+							if vim.bo[candidate].filetype == "picker_preview" then
+								preview_buf = candidate
+								for _, line in ipairs(api.nvim_buf_get_lines(candidate, 0, -1, false)) do
+									if line == "type UniqueGreeter interface { Greet() string }" then
+										return true
+									end
+								end
+								return false
+							end
+						end
+						return false
+					end
+					await(preview_ready, function()
+						assert(vim.bo[preview_buf].filetype == "picker_preview")
+						assert(vim.treesitter.highlighter.active[preview_buf], "Go implementation preview must be syntax-highlighted")
+						api.nvim_input(key)
+					end, "grI previews the selected interface")
 					await(closed, next_step, "grI closes")
 				end)
 			end, "current gopls interface result")

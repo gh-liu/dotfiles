@@ -13,17 +13,11 @@
 --   source.choose(item, ctx) / source.preview(buf, item, ctx) (optional)
 --   source.allow_marked = true (opt-in to <M-CR> quickfix export)
 --
--- DDD architecture (single-file bounded contexts):
---   Part 1 — Picker Core
---     1. Matcher (Domain Service)        Pure fuzzy filtering & UTF-8 highlight spans
---     2. HistoryRepo (Repository)        Persistent per-source JSONL query history
---     3. View (UI Adapter)               Real input/results/preview floats & rendering
---     4. Session (Aggregate Root)        Query generation, selection, marks & finish
---     5. Application Service             Input bindings, open/select/close, _G._my_picker
---   Part 2 — Sources & Editor Integration
---     6. EditorActions (ACL)             File/buffer jumping, previews, quickfix export
---     7. ItemPresenters                  Rich highlighted rows (icons, dir/file, line)
---     8. Builtin Sources & Mappings      files, grep, buffers, help, oldfiles, marks, registers
+-- Session owns the current query, selection, marks, and completion.
+-- View owns the floats, scratch buffers, and where to show the current item.
+-- Location keeps file/buffer identity and coordinates separate from row labels.
+-- Preview owns content loading and syntax; Sources decide what each item represents.
+-- EditorActions translates locations into Neovim jumps and quickfix entries.
 
 if vim.g.loaded_picker ~= nil then
 	return
@@ -146,7 +140,7 @@ local function fit_text(text, width)
 end
 
 -- ----------------------------------------------------------------------------
--- 1. Matcher (Domain Service)
+-- Matcher (filtering and match spans)
 -- ----------------------------------------------------------------------------
 
 local Matcher = {}
@@ -163,25 +157,6 @@ function Matcher.ordinal(source, item)
 		return sanitize_line(item.ordinal or item.text or item.path or "")
 	end
 	return sanitize_line(item)
-end
-
---- Rich highlight chunks for display: { { text, hl_group? }, ... }.
-function Matcher.present(source, item, width)
-	if type(source.show) == "function" then
-		local ok, chunks = pcall(source.show, item, width)
-		if ok and type(chunks) == "table" and vim.islist(chunks) then
-			local out = {}
-			for _, chunk in ipairs(chunks) do
-				if type(chunk) == "table" and chunk[1] ~= nil then
-					out[#out + 1] = { sanitize_line(chunk[1]), chunk[2] }
-				end
-			end
-			if #out > 0 then
-				return out
-			end
-		end
-	end
-	return { { fit_text(Matcher.ordinal(source, item), width) } }
 end
 
 --- Return 1-based matched indices into `stritems` using Neovim native matchfuzzy.
@@ -259,7 +234,7 @@ function Matcher.make_static_search(source)
 end
 
 -- ----------------------------------------------------------------------------
--- 2. HistoryRepo (Repository)
+-- History repository
 -- ----------------------------------------------------------------------------
 
 local HistoryRepo = {
@@ -369,7 +344,177 @@ function HistoryRepo.record(id, query)
 end
 
 -- ----------------------------------------------------------------------------
--- 3. View (UI Adapter)
+-- Locations distinguish target identity from the path shown in picker rows.
+-- ----------------------------------------------------------------------------
+
+local Location = {}
+
+function Location.valid_buffer(bufnr)
+	return type(bufnr) == "number" and bufnr > 0 and api.nvim_buf_is_valid(bufnr)
+end
+
+function Location.buffer_path(bufnr)
+	local path = api.nvim_buf_get_name(bufnr)
+	if path ~= "" and vim.bo[bufnr].buftype == "" and not path:match("^%w[%w+.-]*://") then
+		return path
+	end
+end
+
+function Location.resolve(path, cwd)
+	if type(path) == "string" and path ~= "" then
+		-- Paths from rg and other listings may contain a literal directory named ~.
+		return vim.fs.abspath(path, { cwd = cwd or vim.fn.getcwd(), plain = true })
+	end
+end
+
+function Location.relative_path(path, cwd)
+	local prefix = vim.fs.normalize(cwd, { expand_env = false }):gsub("/+$", "") .. "/"
+	local normalized = vim.fs.normalize(path, { expand_env = false })
+	if vim.startswith(normalized, prefix) then
+		return normalized:sub(#prefix + 1)
+	end
+end
+
+function Location.display_path(path, cwd)
+	return Location.relative_path(path, cwd) or vim.fn.fnamemodify(path, ":~")
+end
+
+-- Locations use 1-based byte columns and window cursors use 0-based columns.
+function Location.cursor(buf, lnum, byte_col)
+	local row = math.max(1, math.min(api.nvim_buf_line_count(buf), lnum))
+	local line = api.nvim_buf_get_lines(buf, row - 1, row, false)[1] or ""
+	return { row, math.max(0, math.min(#line, byte_col)) }
+end
+
+-- ----------------------------------------------------------------------------
+-- Preview loads location content and applies the shared syntax policy.
+-- ----------------------------------------------------------------------------
+
+local Preview = {}
+
+local function apply_preview_syntax(buf, path, ft)
+	if not ft or ft == "" then
+		ft = vim.filetype.match({ filename = path, buf = buf })
+	end
+	if not ft or ft == "" then
+		return
+	end
+	local lang = vim.treesitter.language.get_lang(ft) or ft
+	local ok, highlighted = pcall(function()
+		if vim.treesitter.query.get(lang, "highlights") == nil then
+			return false
+		end
+		local parser = vim.treesitter.get_parser(buf, lang, {
+			-- Preview buffers must not inherit broken language injections from
+			-- the user's parser configuration. The root language still gets full
+			-- highlighting; embedded scripts are not needed for a file preview.
+			injections = { [lang] = "((comment) @__picker_no_injection (#eq? @__picker_no_injection \"\"))" },
+		})
+		vim.treesitter.highlighter.new(parser)
+		return true
+	end)
+	if not ok or not highlighted then
+		pcall(function()
+			vim.bo[buf].syntax = ft
+		end)
+	end
+end
+
+local function preview_limit(lnum)
+	return math.max(400, (lnum or 0) + 200)
+end
+
+local function read_preview_file(path, limit)
+	local stat, _, code = vim.uv.fs_stat(path)
+	if not stat and code ~= "ENOENT" and code ~= "ENOTDIR" then
+		return nil, "Cannot read: "
+	end
+	if not stat or stat.type ~= "file" then
+		return nil, "Not a file: "
+	end
+	if stat.size > 2 * 1024 * 1024 then
+		return nil, "File too large to preview: "
+	end
+	local max_lines = math.min(limit or math.huge, stat.size + 1)
+	local ok, lines = pcall(vim.fn.readfile, path, "", max_lines)
+	if not ok then
+		return nil, "Cannot read: "
+	end
+	for _, line in ipairs(lines) do
+		-- readfile() represents a NUL byte inside a line as NL.
+		if line:find("\n", 1, true) then
+			return nil, "[Binary file] "
+		end
+	end
+	return lines
+end
+
+local function render_preview(buf, ctx, lines, path, ft, lnum, col, pos_end)
+	vim.bo[buf].modifiable = true
+	api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+	apply_preview_syntax(buf, path, ft)
+	vim.bo[buf].modifiable = false
+	if lnum and lnum > 0 then
+		ctx.highlight_position(lnum, col, pos_end)
+	end
+end
+
+function Preview.message(buf, message)
+	vim.bo[buf].modifiable = true
+	api.nvim_buf_set_lines(buf, 0, -1, false, { sanitize_line(message) })
+	vim.bo[buf].modifiable = false
+end
+
+function Preview.location(buf, item, ctx, find_line)
+	if type(item) == "string" then
+		item = { path = item }
+	end
+	local bufnr = Location.valid_buffer(item.bufnr) and item.bufnr or nil
+	local buffer_path = bufnr and Location.buffer_path(bufnr)
+	if bufnr and api.nvim_buf_is_loaded(bufnr) then
+		local limit = math.min(preview_limit(item.lnum), api.nvim_buf_line_count(bufnr))
+		local lines = api.nvim_buf_get_lines(bufnr, 0, limit, false)
+		render_preview(buf, ctx, lines, buffer_path, vim.bo[bufnr].filetype, item.lnum, (item.col or 1) - 1)
+		return
+	end
+	local path = buffer_path or Location.resolve(item.path, ctx.cwd)
+	if not path then
+		return
+	end
+	-- Help searches the entire document for its tag, within the same size limit.
+	local limit = not find_line and preview_limit(item.lnum) or nil
+	local lines, err = read_preview_file(path, limit)
+	if not lines then
+		api.nvim_buf_set_lines(buf, 0, -1, false, { err .. sanitize_line(Location.display_path(path, ctx.cwd)) })
+		return
+	end
+	local lnum = find_line and find_line(lines) or item.lnum
+	render_preview(buf, ctx, lines, path, item.filetype, lnum, (item.col or 1) - 1, item.pos_end)
+end
+
+function Preview.selection(buf, data, ctx)
+	if type(data) ~= "table" then
+		return
+	end
+	if Location.valid_buffer(data.buf) and api.nvim_buf_is_loaded(data.buf) then
+		local pos = data.pos
+		render_preview(
+			buf,
+			ctx,
+			api.nvim_buf_get_lines(data.buf, 0, -1, false),
+			Location.buffer_path(data.buf),
+			vim.bo[data.buf].filetype,
+			pos and pos[1] or (data.pos_end and 1),
+			pos and pos[2] or 0,
+			data.pos_end
+		)
+	elseif vim.islist(data) then
+		api.nvim_buf_set_lines(buf, 0, -1, false, data)
+	end
+end
+
+-- ----------------------------------------------------------------------------
+-- View (floating windows and scratch buffers)
 -- ----------------------------------------------------------------------------
 
 local View = {}
@@ -569,6 +714,25 @@ function View.update_chrome(session)
 	})
 end
 
+--- Rich highlight chunks for display: { { text, hl_group? }, ... }.
+local function present_item(source, item, width)
+	if type(source.show) == "function" then
+		local ok, chunks = pcall(source.show, item, width)
+		if ok and type(chunks) == "table" and vim.islist(chunks) then
+			local out = {}
+			for _, chunk in ipairs(chunks) do
+				if type(chunk) == "table" and chunk[1] ~= nil then
+					out[#out + 1] = { sanitize_line(chunk[1]), chunk[2] }
+				end
+			end
+			if #out > 0 then
+				return out
+			end
+		end
+	end
+	return { { fit_text(Matcher.ordinal(source, item), width) } }
+end
+
 function View.render_results(session)
 	local buf = session.view.results_buf
 	if session.finished or not api.nvim_buf_is_valid(buf) then
@@ -588,7 +752,7 @@ function View.render_results(session)
 		or 80
 	for i = render_start, render_end do
 		local row = i - render_start + 1
-		local chunks = Matcher.present(session.source, items[i], result_width)
+		local chunks = present_item(session.source, items[i], result_width)
 		chunks_by_row[row] = chunks
 		local parts = {}
 		for _, chunk in ipairs(chunks) do
@@ -624,9 +788,14 @@ function View.render_results(session)
 		end
 
 		local byte_col = 0
+		local path_start, path_end
 		for _, chunk in ipairs(chunks_by_row[i - render_start + 1]) do
 			local text, hl = chunk[1], chunk[2]
 			local width = #text
+			if hl == "PickerDir" or hl == "PickerFile" then
+				path_start = path_start or byte_col
+				path_end = byte_col + width
+			end
 			if hl and width > 0 then
 				api.nvim_buf_set_extmark(buf, ns_results, row, byte_col, {
 					end_col = byte_col + width,
@@ -640,20 +809,21 @@ function View.render_results(session)
 		if do_match_hl and i - render_start < 200 then
 			local display_line = lines[i - render_start + 1]
 			local ordinal = Matcher.ordinal(session.source, items[i])
+			local shown_path = path_start and display_line:sub(path_start + 1, path_end)
 			local offset = display_line:find(ordinal, 1, true)
-			local spans = Matcher.highlight_spans(ordinal, hl_query)
-			if spans then
-				for _, range in ipairs(spans) do
-					local base = offset and vim.fn.byteidx(display_line, 0) + (#display_line:sub(1, offset - 1)) or 0
-					local start_col, end_col = range[1] + base, range[2] + base
-					if start_col >= 0 and start_col < #display_line and end_col > start_col then
-						api.nvim_buf_set_extmark(buf, ns_results, row, start_col, {
-							end_col = end_col,
-							hl_group = "PickerMatch",
-							priority = 150,
-						})
-					end
-				end
+			local text, base
+			if shown_path == ordinal or (not offset and shown_path) then
+				text, base = shown_path, path_start
+			elseif offset then
+				text, base = ordinal, offset - 1
+			end
+			local spans = text and Matcher.highlight_spans(text, hl_query)
+			for _, range in ipairs(spans or {}) do
+				api.nvim_buf_set_extmark(buf, ns_results, row, base + range[1], {
+					end_col = base + range[2],
+					hl_group = "PickerMatch",
+					priority = 150,
+				})
 			end
 		end
 	end
@@ -689,29 +859,62 @@ function View.update_preview(session)
 	api.nvim_buf_clear_namespace(buf, ns_preview, 0, -1)
 	pcall(vim.treesitter.stop, buf)
 	vim.bo[buf].syntax = ""
+	api.nvim_buf_set_lines(buf, 0, -1, false, {})
+	api.nvim_win_set_cursor(win, { 1, 0 })
 
 	if item == nil then
-		api.nvim_buf_set_lines(buf, 0, -1, false, {})
 		vim.bo[buf].modifiable = false
 		return
 	end
 
-	local ctx = {
+	local function highlight_position(lnum, byte_col, pos_end)
+		local cursor = Location.cursor(buf, lnum, byte_col or 0)
+		local row, col = cursor[1] - 1, cursor[2]
+		if pos_end then
+			local line_count = api.nvim_buf_line_count(buf)
+			local last = pos_end[1] > line_count and { line_count + 1, 0 }
+				or Location.cursor(buf, pos_end[1], pos_end[2])
+			if last[1] > cursor[1] or (last[1] == cursor[1] and last[2] > col) then
+				api.nvim_buf_set_extmark(buf, ns_preview, row, col, {
+					end_row = last[1] - 1,
+					end_col = last[2],
+					hl_group = "PickerPreviewLine",
+					priority = 100,
+				})
+			end
+		else
+			api.nvim_buf_set_extmark(buf, ns_preview, row, 0, {
+				line_hl_group = "PickerPreviewLine",
+				priority = 100,
+			})
+		end
+		api.nvim_win_set_cursor(win, cursor)
+		api.nvim_win_call(win, function()
+			vim.cmd("normal! zz")
+		end)
+	end
+
+	local preview_token = session.generation
+	local ctx
+	ctx = {
 		win = win,
 		query = session.query,
 		cwd = session.cwd,
 		ns = ns_preview,
+		highlight_position = highlight_position,
+		preview_location = function(location)
+			if session.generation == preview_token and session.items[session.index] == item then
+				Preview.location(buf, location, ctx)
+			end
+		end,
+		preview_message = function(message)
+			if session.generation == preview_token and session.items[session.index] == item then
+				Preview.message(buf, message)
+			end
+		end,
 		highlight_line = function(lnum)
-			local line_count = api.nvim_buf_line_count(buf)
-			if lnum and lnum >= 1 and lnum <= line_count then
-				api.nvim_buf_set_extmark(buf, ns_preview, lnum - 1, 0, {
-					line_hl_group = "PickerPreviewLine",
-					priority = 100,
-				})
-				pcall(api.nvim_win_set_cursor, win, { lnum, 0 })
-				pcall(api.nvim_win_call, win, function()
-					vim.cmd("normal! zz")
-				end)
+			if lnum and lnum >= 1 and lnum <= api.nvim_buf_line_count(buf) then
+				highlight_position(lnum)
 			end
 		end,
 	}
@@ -743,6 +946,7 @@ function View.relayout(session)
 		View.close_win(view.preview_win)
 		view.preview_win = nil
 	end
+	View.render_results(session)
 	View.update_chrome(session)
 	View.update_preview(session)
 end
@@ -763,7 +967,7 @@ function View.scroll_preview(session, direction)
 end
 
 -- ----------------------------------------------------------------------------
--- 4. Session (Aggregate Root)
+-- Session (query, selection, and completion)
 -- ----------------------------------------------------------------------------
 
 local active_session = nil
@@ -907,6 +1111,7 @@ function Session:request_search(force)
 	end
 
 	if self.loading then
+		View.update_preview(self)
 		View.update_chrome(self)
 	end
 end
@@ -1144,7 +1349,7 @@ function Session:handle()
 end
 
 -- ----------------------------------------------------------------------------
--- 5. Application Service & Public API
+-- Application and public API
 -- ----------------------------------------------------------------------------
 
 local function bind_input(session, opts)
@@ -1390,20 +1595,7 @@ local function select_ui(items, opts, on_choice)
 	local preview_fn = nil
 	if type(opts.preview_item) == "function" then
 		preview_fn = function(buf, entry, ctx)
-			local data = opts.preview_item(entry.value)
-			if type(data) ~= "table" then
-				return
-			end
-			api.nvim_buf_set_lines(buf, 0, -1, false, {})
-			if data.buf and api.nvim_buf_is_valid(data.buf) then
-				local lines = api.nvim_buf_get_lines(data.buf, 0, -1, false)
-				api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-				if data.pos and data.pos[1] then
-					ctx.highlight_line(data.pos[1])
-				end
-			elseif vim.islist(data) then
-				api.nvim_buf_set_lines(buf, 0, -1, false, data)
-			end
+			Preview.selection(buf, opts.preview_item(entry.value), ctx)
 		end
 	end
 
@@ -1442,30 +1634,10 @@ _G._my_picker = {
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
--- 6. EditorActions (Anti-Corruption Layer for Neovim side effects)
+-- Editor actions (jumps and quickfix)
 -- ----------------------------------------------------------------------------
 
 local EditorActions = {}
-
-function EditorActions.is_abs_path(path)
-	return type(path) == "string" and (path:sub(1, 1) == "/" or path:match("^%a:[/\\]") ~= nil)
-end
-
-function EditorActions.resolve_path(path, cwd)
-	if EditorActions.is_abs_path(path) then
-		return path
-	end
-	return (cwd or vim.fn.getcwd()) .. "/" .. path
-end
-
-function EditorActions.normalize_path(path)
-	if not path or path == "" then
-		return ""
-	end
-	local abs = vim.fn.fnamemodify(path, ":p")
-	local real = vim.uv.fs_realpath(abs) or abs
-	return (real:gsub("\\", "/"):gsub("/+$", ""))
-end
 
 function EditorActions.open_cmd(action)
 	if action == "split" then
@@ -1482,17 +1654,13 @@ function EditorActions.jump_to_pos(lnum, col)
 	if not lnum or lnum <= 0 then
 		return
 	end
-	local line_count = api.nvim_buf_line_count(0)
-	local target_lnum = math.max(1, math.min(line_count, lnum))
-	local line = api.nvim_buf_get_lines(0, target_lnum - 1, target_lnum, false)[1] or ""
-	local target_col = col and col > 0 and math.min(col - 1, math.max(#line - 1, 0)) or 0
-	pcall(api.nvim_win_set_cursor, 0, { target_lnum, target_col })
+	pcall(api.nvim_win_set_cursor, 0, Location.cursor(0, lnum, (col or 1) - 1))
 	pcall(vim.cmd, "normal! zvzz")
 end
 
 function EditorActions.open_location(item, ctx)
 	local action = ctx and ctx.action
-	if type(item) == "table" and item.bufnr and api.nvim_buf_is_valid(item.bufnr) then
+	if type(item) == "table" and Location.valid_buffer(item.bufnr) then
 		if action == "split" then
 			vim.cmd("split")
 		elseif action == "vsplit" then
@@ -1509,7 +1677,7 @@ function EditorActions.open_location(item, ctx)
 	if not path or path == "" then
 		return
 	end
-	local full = EditorActions.resolve_path(path, ctx and ctx.cwd)
+	local full = Location.resolve(path, ctx and ctx.cwd)
 	if vim.bo.buftype ~= "" or vim.wo.winfixbuf then
 		vim.cmd("botright split")
 	end
@@ -1521,20 +1689,18 @@ end
 
 function EditorActions.item_to_qf(item, source, cwd)
 	if type(item) == "string" then
-		return { filename = EditorActions.resolve_path(item, cwd), lnum = 1, col = 1, text = item }
+		return { filename = Location.resolve(item, cwd), lnum = 1, col = 1, text = item }
 	end
 	if type(item) ~= "table" then
 		return nil
 	end
-	if item.path == nil and item.filename == nil and item.bufnr == nil then
+	local bufnr = Location.valid_buffer(item.bufnr) and item.bufnr or nil
+	local filename = Location.resolve(item.filename or item.path, cwd)
+	if not bufnr and not filename then
 		return nil
 	end
-	local filename = item.filename or item.path
-	if filename then
-		filename = EditorActions.resolve_path(filename, cwd)
-	end
 	local entry = {
-		bufnr = item.bufnr,
+		bufnr = bufnr,
 		filename = filename,
 		lnum = item.lnum or 1,
 		col = item.col or 1,
@@ -1571,80 +1737,8 @@ default_choose_marked = function(items, ctx)
 	vim.cmd("botright copen")
 end
 
-function EditorActions.apply_syntax(buf, path)
-	local ft = vim.filetype.match({ filename = path, buf = buf })
-	if not ft or ft == "" then
-		return
-	end
-	local lang = vim.treesitter.language.get_lang(ft) or ft
-	local ok = pcall(vim.treesitter.start, buf, lang)
-	if not ok then
-		pcall(function()
-			vim.bo[buf].syntax = ft
-		end)
-	end
-end
-
-function EditorActions.preview_file(buf, path, lnum, ctx)
-	if not path or path == "" then
-		api.nvim_buf_set_lines(buf, 0, -1, false, {})
-		return
-	end
-	local full = EditorActions.resolve_path(path, ctx.cwd)
-	local stat = vim.uv.fs_stat(full)
-	if not stat or stat.type ~= "file" then
-		api.nvim_buf_set_lines(buf, 0, -1, false, { "Not a file: " .. path })
-		return
-	end
-	if stat.size > 2 * 1024 * 1024 then
-		api.nvim_buf_set_lines(buf, 0, -1, false, { "File too large to preview: " .. path })
-		return
-	end
-	local limit = (lnum and lnum > 300) and (lnum + 200) or 400
-	local ok, lines = pcall(vim.fn.readfile, full, "", limit)
-	if not ok then
-		api.nvim_buf_set_lines(buf, 0, -1, false, { "Cannot read: " .. path })
-		return
-	end
-	for i = 1, math.min(#lines, 20) do
-		if lines[i]:find("\0", 1, true) then
-			api.nvim_buf_set_lines(buf, 0, -1, false, { "[Binary file] " .. path })
-			return
-		end
-	end
-	api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-	EditorActions.apply_syntax(buf, full)
-	if lnum and lnum > 0 then
-		ctx.highlight_line(lnum)
-	else
-		pcall(api.nvim_win_set_cursor, ctx.win, { 1, 0 })
-	end
-end
-
-function EditorActions.preview_buffer(buf, bufnr, lnum, ctx)
-	if bufnr and api.nvim_buf_is_valid(bufnr) and api.nvim_buf_is_loaded(bufnr) then
-		local lines = api.nvim_buf_get_lines(bufnr, 0, 500, false)
-		api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-		local name = api.nvim_buf_get_name(bufnr)
-		if name ~= "" then
-			EditorActions.apply_syntax(buf, name)
-		end
-		if lnum and lnum > 0 then
-			ctx.highlight_line(lnum)
-		else
-			pcall(api.nvim_win_set_cursor, ctx.win, { 1, 0 })
-		end
-		return
-	end
-	if bufnr and api.nvim_buf_is_valid(bufnr) then
-		EditorActions.preview_file(buf, api.nvim_buf_get_name(bufnr), lnum, ctx)
-	else
-		api.nvim_buf_set_lines(buf, 0, -1, false, {})
-	end
-end
-
 -- ----------------------------------------------------------------------------
--- 7. ItemPresenters (Custom highlighted row formatters)
+-- Source-specific result rows
 -- ----------------------------------------------------------------------------
 
 local ItemPresenters = {}
@@ -1714,7 +1808,7 @@ function ItemPresenters.grep(item, width)
 	end
 	local reserved = chunks_width(chunks) + display_width(loc)
 	local path_width = width and math.max(1, width - reserved) or nil
-	chunks[#chunks + 1] = { path_width and fit_path(path, path_width) or path, "PickerPath" }
+	append_path_chunks(chunks, path, path_width)
 	chunks[#chunks + 1] = { loc, "PickerLine" }
 	local used = chunks_width(chunks)
 	local text = sanitize_line(item.line or item.text or "")
@@ -1729,8 +1823,8 @@ function ItemPresenters.mark(item, width)
 		{ " │ ", "PickerLine" },
 	}
 	local reserved = chunks_width(chunks) + display_width(loc)
-	if item.path then
-		append_path_chunks(chunks, sanitize_line(item.path), width and math.max(1, width - reserved) or nil)
+	if item.display_path then
+		append_path_chunks(chunks, item.display_path, width and math.max(1, width - reserved) or nil)
 	else
 		chunks[#chunks + 1] = { "[current buffer]", "PickerDir" }
 	end
@@ -1750,7 +1844,7 @@ function ItemPresenters.register(item, width)
 end
 
 -- ----------------------------------------------------------------------------
--- 8. Builtin Sources & Project Integration
+-- Builtin sources and mappings
 -- ----------------------------------------------------------------------------
 
 local Sources = {}
@@ -1798,12 +1892,14 @@ do
 		local closed = false
 
 		local function filter_files(query)
-			local path_query = split_file_query(query)
-			local effective = path_query or query
-			local inds = Matcher.match_indices(all_files, effective)
+			local path_query, line = split_file_query(query)
+			local inds = Matcher.match_indices(all_files, path_query or query)
+			local lnum = tonumber(line)
+			lnum = lnum and lnum > 0 and lnum or nil
 			local out = {}
 			for i = 1, #inds do
-				out[i] = all_files[inds[i]]
+				local path = all_files[inds[i]]
+				out[i] = lnum and { path = path, lnum = lnum } or path
 			end
 			return out
 		end
@@ -1875,19 +1971,8 @@ do
 						end)
 					end
 				end,
-				preview = function(buf, item, ctx)
-					local _, line = split_file_query(ctx.query)
-					EditorActions.preview_file(buf, item, tonumber(line), ctx)
-				end,
-				choose = function(item, ctx)
-					local _, line = split_file_query(ctx.query)
-					local lnum = tonumber(line)
-					if lnum and lnum > 0 then
-						EditorActions.open_location({ path = item, lnum = lnum }, ctx)
-					else
-						EditorActions.open_location(item, ctx)
-					end
-				end,
+				preview = Preview.location,
+				choose = EditorActions.open_location,
 			},
 		})
 	end
@@ -1938,11 +2023,11 @@ function Sources.grep(opts)
 				local aborted = false
 				local proc
 				local timer
-				local function run()
+						local function run()
 					if aborted then
 						return
 					end
-					proc = vim.system(cmd, { cwd = filter.cwd, text = true }, function(res)
+					proc = vim.system(cmd, { cwd = filter.cwd, text = true, timeout = 5000 }, function(res)
 						proc = nil
 						if aborted then
 							return
@@ -1965,7 +2050,11 @@ function Sources.grep(opts)
 							return
 						end
 						local items = {}
+						local max_results = opts.max_results or 2000
 						for raw in res.stdout:gmatch("[^\r\n]+") do
+							if #items >= max_results then
+								break
+							end
 							local path, lnum_s, col_s, text = raw:match("^(.-)%z(%d+)%z(%d+)%z(.*)$")
 							if path then
 								items[#items + 1] = {
@@ -2014,9 +2103,7 @@ function Sources.grep(opts)
 					session.refresh()
 				end,
 			},
-			preview = function(buf, item, ctx)
-				EditorActions.preview_file(buf, item.path, item.lnum, ctx)
-			end,
+			preview = Preview.location,
 			choose = EditorActions.open_location,
 		},
 	})
@@ -2024,6 +2111,7 @@ end
 
 -- Buffers (<leader>sb)
 function Sources.buffers()
+	local cwd = vim.fn.getcwd()
 	local output = api.nvim_exec2("buffers", { output = true }).output
 	local items = {}
 	for _, line in ipairs(vim.split(output, "\n", { trimempty = true })) do
@@ -2031,6 +2119,10 @@ function Sources.buffers()
 		local name = line:match('"(.*)"')
 		local bufnr = tonumber(buf_str)
 		if bufnr and api.nvim_buf_is_valid(bufnr) then
+			local path = Location.buffer_path(bufnr)
+			if path then
+				name = Location.display_path(path, cwd)
+			end
 			items[#items + 1] = {
 				text = name or "[No Name]",
 				bufnr = bufnr,
@@ -2039,15 +2131,14 @@ function Sources.buffers()
 	end
 
 	_G._my_picker.open({
+		cwd = cwd,
 		history = "buffers",
 		source = {
 			name = "Buffers",
 			allow_marked = true,
 			items = items,
 			show = ItemPresenters.buffer,
-			preview = function(buf, item, ctx)
-				EditorActions.preview_buffer(buf, item.bufnr, nil, ctx)
-			end,
+			preview = Preview.location,
 			choose = EditorActions.open_location,
 		},
 	})
@@ -2071,27 +2162,14 @@ function Sources.help()
 			name = "Help",
 			items = tags,
 			preview = function(buf, item, ctx)
-				if not item or not item.filename then
-					return
-				end
-				local ok, lines = pcall(vim.fn.readfile, item.filename)
-				if not ok then
-					api.nvim_buf_set_lines(buf, 0, -1, false, { "Cannot read help file" })
-					return
-				end
-				api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-				EditorActions.apply_syntax(buf, item.filename)
-				local pattern = item.cmd and item.cmd:match("^/(.+)$")
-				if pattern then
+				Preview.location(buf, { path = item.filename, filetype = "help" }, ctx, function(lines)
 					local needle = "*" .. item.name .. "*"
-					for idx, l in ipairs(lines) do
-						if l:find(needle, 1, true) then
-							ctx.highlight_line(idx)
-							return
+					for lnum, line in ipairs(lines) do
+						if line:find(needle, 1, true) then
+							return lnum
 						end
 					end
-				end
-				pcall(api.nvim_win_set_cursor, ctx.win, { 1, 0 })
+				end)
 			end,
 			choose = function(item, ctx)
 				if not item or not item.name then
@@ -2115,14 +2193,15 @@ end
 -- Oldfiles (<leader>so) — current_dir + preserve_order
 function Sources.oldfiles()
 	local cwd = vim.fn.getcwd()
-	local norm_cwd = EditorActions.normalize_path(cwd) .. "/"
+	local project = vim.uv.fs_realpath(cwd) or cwd
 	local items = {}
 	local seen = {}
 	for _, raw in ipairs(vim.v.oldfiles or {}) do
-		local norm = EditorActions.normalize_path(raw)
-		if norm ~= "" and not seen[norm] and vim.fn.filereadable(norm) == 1 and vim.startswith(norm, norm_cwd) then
-			seen[norm] = true
-			items[#items + 1] = norm:sub(#norm_cwd + 1)
+		local path = raw ~= "" and vim.uv.fs_realpath(vim.fs.abspath(raw, { cwd = cwd }))
+		local relative = path and Location.relative_path(path, project)
+		if relative and not seen[path] and vim.fn.filereadable(path) == 1 then
+			seen[path] = true
+			items[#items + 1] = relative
 		end
 	end
 
@@ -2135,9 +2214,7 @@ function Sources.oldfiles()
 			items = items,
 			preserve_order = true,
 			show = ItemPresenters.file,
-			preview = function(buf, item, ctx)
-				EditorActions.preview_file(buf, item, nil, ctx)
-			end,
+			preview = Preview.location,
 			choose = EditorActions.open_location,
 		},
 	})
@@ -2145,21 +2222,28 @@ end
 
 -- Marks (<leader>sm)
 function Sources.marks()
+	local cwd = vim.fn.getcwd()
 	local origin_buf = api.nvim_get_current_buf()
 	local items = {}
 
 	local function populate(mark_list, fallback_bufnr)
 		for _, info in ipairs(mark_list) do
-			local path = type(info.file) == "string" and vim.fn.fnamemodify(info.file, ":.") or nil
-			local bufnr = path == nil and (info.pos[1] > 0 and info.pos[1] or fallback_bufnr) or nil
+			local bufnr = info.pos[1] > 0 and info.pos[1] or fallback_bufnr
+			bufnr = Location.valid_buffer(bufnr) and bufnr or nil
+			local path = bufnr and Location.buffer_path(bufnr)
+			if not path and type(info.file) == "string" and info.file ~= "" then
+				-- getmarklist() may shorten a global mark's file to ~/….
+				path = vim.fs.abspath(info.file, { cwd = cwd })
+			end
+			local display_path = path and Location.display_path(path, cwd)
 			local lnum, col = info.pos[2], math.abs(info.pos[3])
-			local mark_char = info.mark:sub(2)
-			local text = ("%s │ %s%s│%s"):format(mark_char, path == nil and "" or (path .. "│"), lnum, col)
+			local mark = info.mark:sub(2)
 			items[#items + 1] = {
-				text = text,
-				mark = mark_char,
+				text = ("%s │ %s%s│%s"):format(mark, display_path and (display_path .. "│") or "", lnum, col),
+				mark = mark,
 				bufnr = bufnr,
 				path = path,
+				display_path = display_path,
 				lnum = lnum,
 				col = col,
 			}
@@ -2170,19 +2254,14 @@ function Sources.marks()
 	populate(vim.fn.getmarklist(), nil)
 
 	_G._my_picker.open({
+		cwd = cwd,
 		history = "marks",
 		source = {
 			name = "Marks (all)",
 			allow_marked = true,
 			items = items,
 			show = ItemPresenters.mark,
-			preview = function(buf, item, ctx)
-				if item.bufnr then
-					EditorActions.preview_buffer(buf, item.bufnr, item.lnum, ctx)
-				elseif item.path then
-					EditorActions.preview_file(buf, item.path, item.lnum, ctx)
-				end
-			end,
+			preview = Preview.location,
 			choose = EditorActions.open_location,
 		},
 	})

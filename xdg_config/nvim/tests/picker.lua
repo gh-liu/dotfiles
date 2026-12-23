@@ -405,6 +405,9 @@ local function run()
 			picker.open({
 				source = {
 					name = "Async Test",
+					preview = function(buf, item)
+						api.nvim_buf_set_lines(buf, 0, -1, false, { item })
+					end,
 					search = function(filter, done)
 						local q = filter.query
 						pending_done[q] = done
@@ -447,6 +450,18 @@ local function run()
 						current_result_line() == "fresh_result",
 						"Stale async result overwrote fresh result: " .. tostring(current_result_line())
 					)
+					local _, preview = find_win_by_ft("picker_preview")
+					assert(api.nvim_buf_get_lines(preview, 0, -1, false)[1] == "fresh_result")
+					api.nvim_input("<C-u>pending")
+				end,
+			},
+			{
+				function()
+					return pending_done.pending ~= nil
+				end,
+				function()
+					local _, preview = find_win_by_ft("picker_preview")
+					assert(api.nvim_buf_get_lines(preview, 0, -1, false)[1] == "", "Pending search must clear preview")
 					picker.close()
 					picker.close()
 				end,
@@ -691,7 +706,17 @@ local function run()
 
 		interact(" sh", {
 			{ has_results, "nvim_open_win" },
-			{ cur_has("nvim_open_win"), "<CR>" },
+			{
+				function()
+					local win, preview = find_win_by_ft("picker_preview")
+					if not cur_has("nvim_open_win")() or not win then
+						return false
+					end
+					local lnum = api.nvim_win_get_cursor(win)[1]
+					return api.nvim_buf_get_lines(preview, lnum - 1, lnum, false)[1]:find("*nvim_open_win()*", 1, true)
+				end,
+				"<CR>",
+			},
 		})
 		assert(vim.wait(500, function()
 			return vim.bo.buftype == "help"
@@ -910,14 +935,17 @@ local function run()
 			assert(not api.nvim_buf_is_valid(b), "No-preview picker leaked buffer " .. tostring(b))
 		end
 
-		-- <M-p> toggles preview off and cleanly reopens it; vim.ui.select supports 0.13 { buf, pos } preview_item.
+		-- <M-p> reopens the preview with its range. An item without a preview clears it.
 		local ext_preview_buf = api.nvim_create_buf(false, true)
 		api.nvim_buf_set_lines(ext_preview_buf, 0, -1, false, { "line1", "line2 target", "line3" })
+		local preview_ns = api.nvim_get_namespaces()["picker/preview"]
 		interact(function()
-			vim.ui.select({ "one" }, {
+			vim.ui.select({ "one", "two" }, {
 				prompt = "PreviewSelect",
-				preview_item = function()
-					return { buf = ext_preview_buf, pos = { 2, 0 } }
+				preview_item = function(item)
+					if item == "one" then
+						return { buf = ext_preview_buf, pos = { 2, 6 }, pos_end = { 3, 3 } }
+					end
 				end,
 			}, function() end)
 		end, {
@@ -936,8 +964,27 @@ local function run()
 			},
 			{
 				function()
+					local win, pbuf = find_win_by_ft("picker_preview")
+					if not win then
+						return false
+					end
+					local marks = api.nvim_buf_get_extmarks(pbuf, preview_ns, 0, -1, { details = true })
+					local mark = assert(marks[1], "Expected select preview range")
+					assert(vim.deep_equal(api.nvim_win_get_cursor(win), { 2, 6 }), "Select preview ignores byte column")
+					assert(mark[2] == 1 and mark[3] == 6 and mark[4].end_row == 2 and mark[4].end_col == 3,
+						"Select preview range ignores exclusive end position")
+					return true
+				end,
+				"<Down>",
+			},
+			{
+				function()
 					local _, pbuf = find_win_by_ft("picker_preview")
-					return pbuf ~= nil and api.nvim_buf_get_lines(pbuf, 1, 2, false)[1] == "line2 target"
+					if not cur_has("two")() then
+						return false
+					end
+					assert(api.nvim_buf_get_lines(pbuf, 0, -1, false)[1] == "", "Empty select preview kept previous content")
+					return #api.nvim_buf_get_extmarks(pbuf, preview_ns, 0, -1, {}) == 0
 				end,
 				"<Esc>",
 			},
@@ -981,28 +1028,150 @@ local function run()
 		assert(restored ~= nil, "Picker highlights must be restored after colorscheme reload")
 	end
 
-	-- 12. Long file entries keep the basename visible inside the list width.
+	-- 12. Long paths refit on preview toggle and highlight the visible basename.
 	do
 		local rel = "very/long/directory/prefix/that/should/not/hide/channel.go"
-		local deep = project .. "/very/long/directory/prefix/that/should/not/hide"
-		vim.fn.mkdir(deep, "p")
+		local basename = "channel.go"
+		vim.fn.mkdir(vim.fs.dirname(project .. "/" .. rel), "p")
 		vim.fn.writefile({ "basename-visible" }, project .. "/" .. rel)
+		local function fits_and_highlights()
+			local line = current_result_line()
+			local win, buf = find_win_by_ft("picker_results")
+			if not (query_is(basename)() and line and win) then
+				return false
+			end
+			local start = assert(line:find(basename, 1, true), "Long path lost its basename")
+			assert(vim.fn.strdisplaywidth(line) <= api.nvim_win_get_width(win), "Path did not refit on layout change")
+			local ns = api.nvim_get_namespaces()["picker/results"]
+			local matched = {}
+			for _, mark in ipairs(api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })) do
+				if mark[4].hl_group == "PickerMatch" then
+					assert(mark[3] >= start - 1, "Match highlight left the basename")
+					matched[#matched + 1] = line:sub(mark[3] + 1, mark[4].end_col)
+				end
+			end
+			assert(table.concat(matched) == basename, "Visible basename lost matching highlights")
+			return true
+		end
 		interact(" sf", {
-			{ has_results, "channel.go" },
+			{ has_results, basename },
+			{ fits_and_highlights, "<M-p>" },
+			{ function() return find_win_by_ft("picker_preview") == nil and cur_has(rel)() end, "<M-p>" },
+			{ function() return find_win_by_ft("picker_preview") ~= nil and fits_and_highlights() end, "<Esc>" },
+		})
+	end
+
+	-- 13. File sources share path and syntax but preview the appropriate content.
+	do
+		local relative = "nested/picker-preview.lua"
+		local absolute = project .. "/" .. relative
+		vim.fn.mkdir(vim.fs.dirname(absolute), "p")
+		vim.fn.writefile({ "local value = 42" }, absolute)
+		vim.cmd.edit(absolute)
+		api.nvim_buf_set_lines(0, 0, 1, false, { "local value = 43" })
+		vim.v.oldfiles = { absolute }
+
+		for _, entry in ipairs({
+			{ " sf", "picker-preview.lua", "local value = 42" },
+			{ " sb", "picker-preview.lua", "local value = 43" },
+			{ " so", "picker-preview.lua", "local value = 42" },
+			{ " sg", "value = 42", "local value = 42" },
+		}) do
+			local mapping, query, content = unpack(entry)
+			interact(mapping, {
+				{ ready, query },
+				{
+					function()
+						local line = current_result_line()
+						local _, preview = find_win_by_ft("picker_preview")
+						if not query_is(query)() or not line or not preview then
+							return false
+						end
+						local shown_relative = line:find(relative, 1, true) or line:find(vim.fn.pathshorten(relative, 2), 1, true)
+						assert(shown_relative and not line:find(project, 1, true), "Expected project-relative path, got " .. line)
+						assert(api.nvim_buf_get_lines(preview, 0, 1, false)[1] == content, mapping .. " previewed the wrong content")
+						local highlights = vim.inspect_pos(preview, 0, 0, { syntax = false, extmarks = false })
+						return vim.iter(highlights.treesitter):any(function(capture)
+							return capture.lang == "lua" and capture.capture == "keyword"
+						end)
+					end,
+					"<Esc>",
+				},
+			})
+		end
+
+		-- A parser without a highlight query should fall back to Vim syntax.
+		vim.cmd.syntax("enable")
+		local get_query = vim.treesitter.query.get
+		vim.treesitter.query.get = function(lang, query)
+			if lang == "lua" and query == "highlights" then
+				return nil
+			end
+			return get_query(lang, query)
+		end
+		interact(" sf", {
+			{ has_results, "picker-preview.lua" },
 			{
 				function()
-					local line = current_result_line()
-					local win = find_win_by_ft("picker_results")
-					if not (query_is("channel.go")() and line and win) then
+					local win, preview = find_win_by_ft("picker_preview")
+					if not query_is("picker-preview.lua")() or not win then
 						return false
 					end
-					local width = api.nvim_win_get_width(win)
-					local shortened = vim.fn.pathshorten(rel, 2)
-					local used_short = line:find(shortened, 1, true) ~= nil
-					local used_full = line:find(rel, 1, true) ~= nil
-					return line:find("channel.go", 1, true) ~= nil
-						and (used_full or used_short or line:find("…", 1, true) ~= nil)
-						and vim.fn.strdisplaywidth(line) <= width
+					assert(vim.bo[preview].syntax == "lua", "Expected Lua syntax fallback without a highlight query")
+					return api.nvim_win_call(win, function()
+						return vim.fn.synIDattr(vim.fn.synID(1, 1, 1), "name") == "luaStatement"
+					end)
+				end,
+				"<Esc>",
+			},
+		})
+		vim.treesitter.query.get = get_query
+		vim.bo.modified = false
+	end
+
+	-- 14. Global marks keep the loaded buffer, including changes at deep positions.
+	do
+		vim.cmd.edit(outside_file)
+		local bufnr = api.nvim_get_current_buf()
+		local lines = vim.tbl_map(function() return "padding" end, vim.fn.range(799))
+		lines[800] = "local target = 42"
+		api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
+		vim.bo.filetype = "lua"
+		api.nvim_buf_set_mark(bufnr, "Z", 800, 6, {})
+
+		interact(" sm", {
+			{ has_results, "Z" },
+			{
+				function()
+					local win, preview = find_win_by_ft("picker_preview")
+					if not cur_has("Z │")() or not win then
+						return false
+					end
+					assert(vim.deep_equal(api.nvim_win_get_cursor(win), { 800, 6 }), "Global mark preview missed the target")
+					assert(api.nvim_buf_get_lines(preview, 799, 800, false)[1] == lines[800], "Mark preview lost unsaved content")
+					return #vim.inspect_pos(preview, 799, 0, { syntax = false, extmarks = false }).treesitter > 0
+				end,
+				"<Tab>",
+			},
+			{ function() return marked_count() == 1 end, "<M-CR>" },
+		})
+		local entry = assert(vim.fn.getqflist()[1], "Missing global mark in quickfix")
+		assert(entry.bufnr == bufnr and entry.lnum == 800 and entry.col == 7, "Global mark quickfix lost its buffer or location")
+		vim.cmd.cclose()
+	end
+
+	-- 15. A NUL beyond the first screen still makes a disk preview binary.
+	do
+		local fixture = vim.tbl_map(function() return "padding" end, vim.fn.range(30))
+		fixture[31] = "binary\nline"
+		vim.fn.writefile(fixture, project .. "/binary-preview.bin", "b")
+		interact(" sf", {
+			{ has_results, "binary-preview.bin" },
+			{
+				function()
+					local _, preview = find_win_by_ft("picker_preview")
+					return cur_has("binary-preview.bin")() and preview
+						and api.nvim_buf_get_lines(preview, 0, 1, false)[1] == "[Binary file] binary-preview.bin"
 				end,
 				"<Esc>",
 			},

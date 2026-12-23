@@ -156,10 +156,60 @@ local function pick_interface(client, bufnr)
 		return vim.notify("Go impl picker requires _G._my_picker", vim.log.levels.ERROR)
 	end
 	local params = vim.lsp.util.make_range_params(0, client.offset_encoding)
+	local function preview_interface(buf, item, ctx)
+		if type(item) ~= "string" then
+			return
+		end
+		local request_id
+		local cancelled = false
+		local ok, id = client:request("workspace/symbol", { query = item }, function(err, symbols)
+			request_id = nil
+			if cancelled or err or type(symbols) ~= "table" then
+				if err then
+					ctx.preview_message("workspace/symbol: " .. tostring(err))
+				end
+				return
+			end
+			if #symbols == 0 then
+				ctx.preview_message("No source location for " .. item)
+				return
+			end
+			for _, symbol in ipairs(symbols) do
+				local location = symbol.location or symbol
+				local uri = location and location.uri
+				local range = location and location.range
+				if uri and range then
+					local start = range.start
+					local finish = range["end"] or range.end_
+					local path = vim.uri_to_fname(uri)
+					local lnum = start.line + 1
+					local col = start.character
+					ctx.preview_location({
+						path = path,
+						lnum = lnum,
+						col = col + 1,
+						pos_end = finish and { finish.line + 1, finish.character } or nil,
+					})
+					return
+				end
+			end
+		end, bufnr)
+		if ok then
+			request_id = id
+		end
+		return function()
+			cancelled = true
+			if request_id and not client:is_stopped() then
+				client:cancel_request(request_id)
+			end
+		end
+	end
 	picker.open({
 		history = "go_impl",
 		source = {
 			name = "Go Impl",
+			format_item = tostring,
+			preview = preview_interface,
 			search = function(filter, done)
 				if client:is_stopped() or not vim.api.nvim_buf_is_valid(bufnr) then
 					done({})
