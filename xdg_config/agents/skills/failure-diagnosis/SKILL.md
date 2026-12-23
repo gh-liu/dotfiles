@@ -19,7 +19,7 @@ Trace each unexplained failure to the first divergence from its contract. If pri
 ## Falsify competing hypotheses
 
 - List plausible causes, then run the smallest read-only check that can rule one out. If a temporary probe requires edits, propose it instead of applying it in a read-only task. When edits are authorized, remove only your own instrumentation afterward.
-- Discard hypotheses contradicted by evidence rather than patching them with unverified assumptions.
+- Before running a probe, predict how the competing explanations would differ. Discard contradicted hypotheses. If all predict the observed result, change the observation point or vary a single input before repeating the probe.
 - For intermittent or timing-sensitive failures, treat a single non-reproducing run as inconclusive rather than falsification.
 
 ## Report the causal chain

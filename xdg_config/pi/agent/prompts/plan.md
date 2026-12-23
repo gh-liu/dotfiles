@@ -13,7 +13,7 @@ Strategy:
 
 Output:
 - Lead with scope, non-goals, acceptance criteria and material gaps, including unverified external contracts.
-- Map each criterion to existing checks and missing cases. Then list the smallest ordered steps, affected files and how to verify each step.
+- Map each criterion to existing checks and missing cases. Order the smallest steps by dependency. Name affected files, the observable result for each step and any failed check that would invalidate later steps.
 - For a local fix, the behavior, edit location and regression check may suffice. Include signatures, settled trade-offs or documentation changes when they constrain implementation. Add a small diagram only when it clarifies component interactions, flows or states.
 
 Boundary: Read-only for this step; do not modify files or implement the plan.

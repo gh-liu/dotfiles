@@ -7,7 +7,7 @@ metadata:
 
 # Problem clarification
 
-Clarify the need behind an ambiguous request before comparing solutions, and state the resulting problem so it stands without a proposed fix. Use the code, documentation, and tests to distinguish established constraints from questions only the user can answer. Stop when the goal and scope are clear and remaining uncertainties have safe defaults or an explicit validation plan.
+Clarify the need behind an ambiguous request before comparing solutions, and state the resulting problem so it stands without a proposed fix. Use the code, documentation, and tests to distinguish established constraints from questions only the user can answer. Once the goal and scope are clear, carry remaining testable assumptions into the next authorized step. For clarification alone, return the agreed outcome and any open decisions.
 
 ## Discover the need behind the request
 
@@ -20,8 +20,8 @@ Clarify the need behind an ambiguous request before comparing solutions, and sta
 - Define what is in scope, out of scope, and unacceptable (anti-goals such as silent data loss or breaking clients), along with existing guarantees that must hold and how competing quality priorities rank.
 - Treat stated time or complexity appetite as a constraint on scope rather than an estimate: preserve the core outcome, cut optional work, or propose simpler alternatives when scope exceeds it.
 - Surface high-risk unknowns (rabbit holes) to investigate, contain, or defer before committing to a plan.
-- Ask the user only when available evidence cannot settle an unknown that changes architecture, interfaces, data semantics, or testing, or is costly to reverse.
-- Propose reasonable defaults for reversible decisions, and ask one concrete scenario question at a time instead of an abstract questionnaire.
+- Check whether a caller, contract, or small authorized experiment can settle the question. Ask the user when competing outcomes require a choice about scope, guarantees, or a costly commitment.
+- Use a reversible default for implementation details. When a decision belongs to the user, show one concrete scenario where the options produce different results.
 
 ## Confirm the requirements through scenarios
 

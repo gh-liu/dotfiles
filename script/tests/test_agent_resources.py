@@ -168,11 +168,11 @@ class SkillContractTests(unittest.TestCase):
 
     def test_agents_readme_skill_inventory_matches_directory(self) -> None:
         readme = AGENTS_README.read_text(encoding="utf-8")
-        section_match = re.search(r"^## 4\. .+?$(.*?)(?=^### |\Z)", readme, flags=re.M | re.S)
-        self.assertIsNotNone(section_match, "missing section 4 skill inventory in xdg_config/agents/README.md")
+        section_match = re.search(r"^## (?:\d+\. )?自建 Skills 清单$(.*?)(?=^## |\Z)", readme, flags=re.M | re.S)
+        self.assertIsNotNone(section_match, "missing skill inventory in xdg_config/agents/README.md")
         assert section_match is not None
         documented_list = re.findall(r"`([a-z0-9]+(?:-[a-z0-9]+)*)`（", section_match.group(1))
-        self.assertTrue(documented_list, "parsed zero skills from xdg_config/agents/README.md section 4")
+        self.assertTrue(documented_list, "parsed zero skills from xdg_config/agents/README.md inventory")
         self.assertEqual(len(documented_list), len(set(documented_list)), "duplicate skill in agents/README.md")
         actual = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir()}
         self.assertEqual(set(documented_list), actual)

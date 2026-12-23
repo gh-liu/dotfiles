@@ -11,7 +11,7 @@ Behavior tests protect observable contracts while allowing internal refactoring.
 
 ## Choose the test layer and entry point
 
-- Run existing tests first if they already exercise the target success and failure paths through a realistic entry point before adding new ones.
+- Run existing checks that exercise the target behavior. Add cases only for gaps in the contract they cover.
 - Choose the unit under test by the behavior its callers rely on. Exercise that contract through its public entry point rather than mirroring private helpers or internal call sequences, allowing internal collaborators and implementation details to change.
 - Prefer the narrowest fast, deterministic test that exercises the intended contract. Expand to integration or end-to-end tests when the claim depends on component interactions or the full entry point; narrow to unit tests for pure logic, dense edge-case matrices, or non-deterministic higher layers.
 - Prefer real implementations or lightweight fakes at narrow seams. If the claim depends on a component guarantee such as transaction isolation, exercise that guarantee on the real component when authorized. State what a fake leaves unverified.
@@ -21,7 +21,7 @@ Behavior tests protect observable contracts while allowing internal refactoring.
 ## Test contracts, edge cases, and failure paths
 
 - Assert observable outcomes (return values, state transitions, persisted records, external effects) across normal, boundary, and error paths. Verify that error handlers and fault orderings leave no unintended side effects.
-- For a reproducible bug or a well-defined new behavior, prefer starting with an automated test that fails for the expected reason. Verify it passes after the change and deliver the test with the implementation. For a reproducible bug, run the regression test before and after the fix (or against unpatched behavior) to confirm it fails on the defect and passes with the fix.
+- For a reproducible defect, run the same regression case against the original and corrected behavior. Confirm the failure exposes the defect. For new behavior, prefer a test that fails for the expected reason before implementation. Include the passing test with the change.
 - Use coverage to find unexercised paths, but do not treat high or complete coverage as proof that boundary cases and outcomes are correct.
 - For new critical invariants, verify that the test fails for the expected reason against an unpatched baseline or an isolated copy with the guard inverted. Report unverified sensitivity when neither check is in scope.
 - Before editing poorly tested legacy code, trace its callers and data flow (an effect sketch) to bound the test net. Find or introduce a narrow seam (such as a parameter or interface) and add a characterization test pinning down current behavior before changing it.
@@ -35,10 +35,10 @@ Behavior tests protect observable contracts while allowing internal refactoring.
 
 ## Verify results against the baseline
 
-- Re-run affected tests and static checks after the final edit. Keep full failure output until every failing test is named (never truncate failing logs through `tail`).
+- Re-run affected tests and static checks after the final edit. For noisy suites, retain the full log until each failure is accounted for. Return the failing cases, relevant diagnostics and a way to reproduce them.
 - Confirm any claimed pre-existing failure by re-running it against the clean baseline under the same conditions. When missing credentials, live accounts, or environments block a check, name the exact unverified risk.
 - State which behaviors the checks establish and which risks remain unverified, especially when assessing release readiness.
-- When a test fails, fix a flawed test when in scope, but leave valid failing tests intact when production code breaks the contract. Never weaken or delete assertions to force green.
+- Classify failures against the contract. In a repair task, fix the implementation or the faulty check in scope and rerun the same case. In verification alone, preserve the failure and report it. A setup failure leaves the behavior unverified. Never weaken assertions to force a pass.
 
 ## Examples
 

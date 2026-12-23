@@ -23,7 +23,7 @@ A verifier is a reusable judge for candidate outputs, such as generated code or 
 
 - Measure the actual outcome rather than a surrogate, such as executing a query instead of inspecting its plan. Fix inputs, environment, and seeds so that every candidate runs under the same conditions.
 - Give the search a reproducible counterexample for a hard constraint violated on development inputs. For optimization, return the measurement conditions and repeat noisy measurements to report their spread.
-- Check hard constraints before scoring. A favorable score cannot offset a violation.
+- Check hard constraints before scoring. A favorable score cannot offset a violation. For agent tasks, inspect the final state independently of the completion message. Grade the path only where the contract restricts actions, such as a write followed by a rollback in a read-only task.
 - Return pass, fail, or inconclusive. A reliably measured breach of a candidate's deadline is a failure. A verifier timeout, broken measurement, or missing evidence that prevents a verdict is inconclusive.
 
 ## Prevent overfitting to the grader

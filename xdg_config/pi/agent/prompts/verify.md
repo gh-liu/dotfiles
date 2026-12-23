@@ -7,8 +7,8 @@ Verify: ${@:-the latest relevant work product or behavior under discussion in th
 
 Strategy:
 - If the target is missing or ambiguous, ask what to verify and stop. Use applicable requirements, agreed criteria and established contracts. If none defines success, ask for the expected outcome and stop. Leave missing thresholds open.
-- For each required criterion, identify the expected outcome and its source. Run the smallest authorized set of checks sufficient to establish that outcome. Check that they can detect relevant violations. Treat gaps in coverage as Inconclusive unless a violation is confirmed. Reuse evidence only when the version, conditions and coverage still apply.
-- Continue independent checks when one is blocked. If runs disagree, retain both observations and distinguish product behavior from setup or measurement errors. A passing retry alone cannot erase a confirmed violation.
+- For each required criterion, identify the expected outcome and its source. Run the smallest authorized set of checks sufficient to establish that outcome. Inspect the resulting state independently of success messages. Check action history when a forbidden side effect could have been undone. Confirm the checks can detect relevant violations. Treat gaps in coverage as Inconclusive unless a violation is confirmed. Reuse evidence only when the version, conditions and coverage still apply.
+- If a check is blocked, use an authorized equivalent only when it establishes the same claim. Name the substitution and any unmet requirement. Continue independent checks. If runs disagree, retain both observations and distinguish product behavior from setup or measurement errors. A passing retry alone cannot erase a confirmed violation.
 
 Output:
 - Lead with Fail if any requirement is demonstrably violated, otherwise Inconclusive if any remains unresolved, otherwise Pass.

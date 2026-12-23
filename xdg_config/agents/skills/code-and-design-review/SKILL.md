@@ -41,7 +41,7 @@ Review a proposed design or implementation against its requirements, contracts, 
 - Lead with the overall judgment—including any missing, failing, stale, or incomplete verification—so the author knows immediately whether the change is ready or blocked.
 - For multi-file or cross-layer diffs, orient the reader with a brief layer or data-flow map that attaches key diff hunks (`file:line`) and related findings to the boundary they touch; skip the map for localized single-file edits.
 - Order findings by impact. Anchor each to `file:line` or a specific claim. For a behavior defect, trace a reachable trigger to the consequence. For a flawed argument, identify the unsupported premise or inference. Suggest the smallest correction.
-- If reachability depends on an unverified condition, report the risk and the evidence needed to settle it. Keep optional suggestions separate from blocking defects.
+- Try to disprove each material finding by checking upstream guards, caller behavior or an existing test. Drop refuted findings. If reachability remains uncertain, report the missing evidence. Keep optional suggestions separate from blocking defects.
 - Flag any existing documentation, runbooks, or shared contracts that must be updated if the change or proposed fix alters an interface or invariant.
 - Escalate findings that rely on unwritten team conventions outside the codebase or document rather than contesting or dropping them silently.
 

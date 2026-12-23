@@ -1,5 +1,5 @@
 ---
-description: Restate your understanding so the user can correct assumptions and misunderstandings
+description: Summarize the current agreement and unresolved assumptions without further investigation or edits
 argument-hint: "[topic]"
 ---
 
@@ -11,7 +11,7 @@ Strategy:
 
 Output:
 - Lead with the outcome as you understand it. For a task, include scope, constraints and agreed acceptance criteria. Mention progress only when it changes what remains.
-- Distinguish confirmed facts, requirements and decisions from assumptions, inferred criteria and proposals awaiting agreement. Keep the user's degree of commitment intact.
+- Distinguish confirmed facts, requirements and decisions from assumptions, inferred criteria and proposals awaiting agreement. Preserve the scope of authorization. Keep a proposal, an agreed choice and permission to act distinct.
 - Where two readings would change the work, name the difference and ask the smallest question that resolves it. Omit routine requests for confirmation.
 
 Boundary: Read-only. Use only the conversation and cited references. Clarify what you understand without judging the merits, investigating further, planning, or implementing changes.

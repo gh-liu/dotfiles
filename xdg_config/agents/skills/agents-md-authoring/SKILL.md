@@ -20,7 +20,7 @@ Use this guidance when the instructions themselves are the deliverable. Reading 
 ## Choose the owner and scope
 
 - Keep personal preferences in personal instructions. Put shared project rules where contributors can discover them without the author's global configuration.
-- Prefer a type, test, linter, or build check for a mechanical invariant. Keep only the decision the agent still needs to make, such as which source to edit or when to run a check. Link to the maintained procedure or skill for detailed steps.
+- For a mechanical invariant, check whether a safer default or an actionable diagnostic would prevent the mistake. Use pre-action controls for irreversible effects. Keep only the decision the agent still needs to make, such as when to run a check.
 - Verify how the target tools discover and combine instructions for the actual working directories. Check ancestor files, overrides, and generated copies before choosing a location. A child file may never load for a task started at the repository root.
 - Use the narrowest location that reliably reaches all affected tasks. If a rule spans directories or a tool reads only the root, qualify it by path or trigger in the common file. Avoid repeating the rule in every subtree.
 - Trace conflicting rules to their source. Distinguish an intentional exception from an obsolete instruction. If evidence cannot settle a policy choice, show the conflicting clauses and the concrete decision they change. Leave the disputed policy open.
@@ -36,7 +36,7 @@ Use this guidance when the instructions themselves are the deliverable. Reading 
 - Resolve linked paths and verify command names, prerequisites, and targets against the project. Run safe checks within scope. Distinguish static inspection from observed execution.
 - Compare a task that should trigger the rule with a nearby task that should remain unaffected. Check the effective instructions from each relevant starting directory. For a deletion, identify what still prevents the original mistake or why the risk has gone away.
 - To measure behavioral impact, replay the same request in fresh contexts with and without the rule. Hold the tool, model, starting directory, and repository state fixed apart from the instruction.
-- Check separately whether the tool loaded the rule, the agent changed its action, and the task succeeded. For efficiency claims, compare cost or time alongside task outcomes. Report untested cases and distinguish predicted effects from observations.
+- Check separately whether the tool loaded the rule, the agent changed its action, and the task succeeded. After a model or harness upgrade, replay the original failure without the workaround before carrying it forward. For efficiency claims, compare cost or time alongside task outcomes. Report untested cases and distinguish predicted effects from observations.
 
 ## Examples
 
