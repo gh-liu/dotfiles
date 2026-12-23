@@ -8,9 +8,13 @@
 --
 -- Source contract:
 --   source.items (table | fun(filter): table) or source.search(filter, done) -> abort?
+--     Static source.items functions are evaluated once per picker session and
+--     then filtered from that snapshot; handle.refresh() does not reload them.
 --   source.show(item, width?) -> { { text, hl_group? }, ... } (optional rich row chunks)
 --   source.format_item(item) -> string (optional plain text / match ordinal)
---   source.choose(item, ctx) / source.preview(buf, item, ctx) (optional)
+--   source.choose(item, ctx) / source.preview(buf, item, ctx) -> abort? (optional)
+--     Preview callbacks may complete asynchronously through ctx helpers. A
+--     returned function is called when that preview is replaced or closed.
 --   source.allow_marked = true (opt-in to <M-CR> quickfix export)
 --
 -- Session owns the current query, selection, marks, and completion.
@@ -69,7 +73,8 @@ local ns_results = api.nvim_create_namespace("picker/results")
 local ns_preview = api.nvim_create_namespace("picker/preview")
 
 local function sanitize_line(text)
-	return tostring(text or ""):gsub("%z", "│"):gsub("[\r\n]+", " "):gsub("\t", " ")
+	local line = tostring(text or ""):gsub("%z", "│"):gsub("[\r\n]+", " "):gsub("\t", " ")
+	return line
 end
 
 local function display_width(text)
@@ -488,7 +493,16 @@ function Preview.location(buf, item, ctx, find_line)
 	if bufnr and api.nvim_buf_is_loaded(bufnr) then
 		local limit = math.min(preview_limit(item.lnum), api.nvim_buf_line_count(bufnr))
 		local lines = api.nvim_buf_get_lines(bufnr, 0, limit, false)
-		render_preview(buf, ctx, lines, buffer_path, vim.bo[bufnr].filetype, item.lnum, (item.col or 1) - 1)
+		render_preview(
+			buf,
+			ctx,
+			lines,
+			buffer_path,
+			vim.bo[bufnr].filetype,
+			item.lnum,
+			(item.col or 1) - 1,
+			item.pos_end
+		)
 		return
 	end
 	local path = buffer_path or Location.resolve(item.path, ctx.cwd)
@@ -499,7 +513,7 @@ function Preview.location(buf, item, ctx, find_line)
 	local limit = not find_line and preview_limit(item.lnum) or nil
 	local lines, err = read_preview_file(path, limit)
 	if not lines then
-		api.nvim_buf_set_lines(buf, 0, -1, false, { err .. sanitize_line(Location.display_path(path, ctx.cwd)) })
+		Preview.message(buf, err .. sanitize_line(Location.display_path(path, ctx.cwd)))
 		return
 	end
 	local lnum = find_line and find_line(lines) or item.lnum
@@ -536,8 +550,9 @@ local View = {}
 function View.compute_layout(has_preview)
 	local columns = math.max(vim.o.columns, 24)
 	local avail_lines = math.max(vim.o.lines - vim.o.cmdheight, 10)
-	local total_w = math.max(20, math.min(math.floor(columns * 0.94), 180))
-	local total_h = math.max(7, math.min(math.floor(avail_lines * 0.84), 45))
+	-- Keep the picker large on wide monitors without letting it become edge-to-edge.
+	local total_w = math.max(20, math.min(math.floor(columns * 0.96), 300))
+	local total_h = math.max(7, math.min(math.floor(avail_lines * 0.90), 60))
 	local body_h = math.max(3, total_h - 5)
 	local left_col = math.max(0, math.floor((columns - total_w) / 2))
 	local top_row = math.max(0, math.floor((avail_lines - total_h) / 2))
@@ -871,7 +886,10 @@ function View.update_preview(session)
 		return
 	end
 
+	session:abort_preview()
 	local item = session.items[session.index]
+	local preview_seq = session.preview_seq + 1
+	session.preview_seq = preview_seq
 	vim.bo[buf].modifiable = true
 	api.nvim_buf_clear_namespace(buf, ns_preview, 0, -1)
 	pcall(vim.treesitter.stop, buf)
@@ -912,6 +930,14 @@ function View.update_preview(session)
 	end
 
 	local preview_token = session.generation
+	local function valid_preview()
+		return not session.finished
+			and session.preview_seq == preview_seq
+			and session.generation == preview_token
+			and session.items[session.index] == item
+			and api.nvim_buf_is_valid(buf)
+			and api.nvim_win_is_valid(win)
+	end
 	local ctx
 	ctx = {
 		win = win,
@@ -920,25 +946,27 @@ function View.update_preview(session)
 		ns = ns_preview,
 		highlight_position = highlight_position,
 		preview_location = function(location)
-			if session.generation == preview_token and session.items[session.index] == item then
+			if valid_preview() then
 				Preview.location(buf, location, ctx)
 			end
 		end,
 		preview_message = function(message)
-			if session.generation == preview_token and session.items[session.index] == item then
+			if valid_preview() then
 				Preview.message(buf, message)
 			end
 		end,
 		highlight_line = function(lnum)
-			if lnum and lnum >= 1 and lnum <= api.nvim_buf_line_count(buf) then
+			if valid_preview() and lnum and lnum >= 1 and lnum <= api.nvim_buf_line_count(buf) then
 				highlight_position(lnum)
 			end
 		end,
 	}
 
-	local ok, err = pcall(session.source.preview, buf, item, ctx)
+	local ok, result = pcall(session.source.preview, buf, item, ctx)
 	if not ok then
-		api.nvim_buf_set_lines(buf, 0, -1, false, { "Preview error: " .. tostring(err) })
+		Preview.message(buf, "Preview error: " .. tostring(result))
+	elseif type(result) == "function" and valid_preview() then
+		session.preview_abort = result
 	end
 	vim.bo[buf].modifiable = false
 end
@@ -950,14 +978,18 @@ function View.relayout(session)
 	end
 	local want_preview = session.preview_enabled and session.source.preview ~= nil
 	local input_cfg, results_cfg, preview_cfg = View.compute_layout(want_preview)
+	session:abort_preview()
 	pcall(api.nvim_win_set_config, view.input_win, input_cfg)
 	pcall(api.nvim_win_set_config, view.results_win, results_cfg)
 	if preview_cfg then
 		if view.preview_win and api.nvim_win_is_valid(view.preview_win) then
 			pcall(api.nvim_win_set_config, view.preview_win, preview_cfg)
 		elseif view.preview_buf and api.nvim_buf_is_valid(view.preview_buf) then
-			view.preview_win = api.nvim_open_win(view.preview_buf, false, preview_cfg)
-			View.configure_win(view.preview_win, { number = true })
+			local ok, preview_win = pcall(api.nvim_open_win, view.preview_buf, false, preview_cfg)
+			if ok then
+				view.preview_win = preview_win
+				View.configure_win(view.preview_win, { number = true })
+			end
 		end
 	elseif view.preview_win and api.nvim_win_is_valid(view.preview_win) then
 		View.close_win(view.preview_win)
@@ -1005,7 +1037,7 @@ function Session.new(opts, view, augroup)
 		id = session_seq,
 		source = source,
 		search_fn = is_static and Matcher.make_static_search(source) or source.search,
-		highlight_matches = source.highlight_matches ~= nil and source.highlight_matches or is_static,
+		highlight_matches = source.highlight_matches == nil and is_static or source.highlight_matches,
 		origin_win = opts.origin_win,
 		origin_buf = opts.origin_buf,
 		cwd = opts.cwd,
@@ -1019,6 +1051,8 @@ function Session.new(opts, view, augroup)
 		query = "",
 		generation = 0,
 		task = nil,
+		preview_seq = 0,
+		preview_abort = nil,
 		loading = false,
 		items = {},
 		index = 0,
@@ -1060,6 +1094,15 @@ function Session:abort_inflight()
 	end
 end
 
+function Session:abort_preview()
+	local abort_fn = self.preview_abort
+	self.preview_abort = nil
+	self.preview_seq = self.preview_seq + 1
+	if abort_fn then
+		pcall(abort_fn)
+	end
+end
+
 function Session:request_search(force)
 	if self.finished then
 		return
@@ -1073,6 +1116,9 @@ function Session:request_search(force)
 	self.generation = self.generation + 1
 	local gen = self.generation
 	self:abort_inflight()
+	if self.finished or self.generation ~= gen then
+		return
+	end
 	self.query = query
 	self.loading = true
 	self.items = {}
@@ -1091,6 +1137,7 @@ function Session:request_search(force)
 		end
 		task.completed = true
 		task.abort = nil
+		self.task = nil
 		self.loading = false
 		self.marked = {}
 		self.items = type(items) == "table" and items or {}
@@ -1115,11 +1162,14 @@ function Session:request_search(force)
 
 	local ok, abort_fn = pcall(self.search_fn, filter, done)
 	if not ok then
-		self.loading = false
-		vim.schedule(function()
-			vim.notify("Picker search error: " .. tostring(abort_fn), vim.log.levels.ERROR)
-		end)
 		apply({})
+		if not self.finished and self.generation == gen then
+			vim.schedule(function()
+				if not self.finished and self.generation == gen then
+					vim.notify("Picker search error: " .. tostring(abort_fn), vim.log.levels.ERROR)
+				end
+			end)
+		end
 		return
 	end
 
@@ -1175,6 +1225,9 @@ function Session:step_history(step)
 end
 
 function Session:move_selection(delta)
+	if self.finished then
+		return
+	end
 	local count = #self.items
 	if count == 0 then
 		return
@@ -1186,7 +1239,7 @@ function Session:move_selection(delta)
 end
 
 function Session:toggle_mark()
-	if self.source.allow_marked ~= true then
+	if self.finished or self.source.allow_marked ~= true then
 		return
 	end
 	local index = self.index
@@ -1207,7 +1260,7 @@ function Session:toggle_mark()
 end
 
 function Session:toggle_mark_all()
-	if self.source.allow_marked ~= true then
+	if self.finished or self.source.allow_marked ~= true then
 		return
 	end
 	local items = self.items
@@ -1235,14 +1288,18 @@ function Session:toggle_mark_all()
 end
 
 function Session:toggle_preview()
-	if self.source.preview == nil then
+	if self.finished or self.source.preview == nil then
 		return
 	end
+	self:abort_preview()
 	self.preview_enabled = not self.preview_enabled
 	View.relayout(self)
 end
 
 function Session:confirm(action)
+	if self.finished then
+		return
+	end
 	local current_query = View.read_input(self.view, self.query)
 	if current_query ~= self.query then
 		self:request_search(true)
@@ -1260,6 +1317,9 @@ function Session:confirm(action)
 end
 
 function Session:confirm_marked()
+	if self.finished then
+		return
+	end
 	if self.source.allow_marked ~= true then
 		self:confirm(nil)
 		return
@@ -1291,6 +1351,8 @@ function Session:finish(outcome)
 		return
 	end
 	self.finished = true
+	self.generation = self.generation + 1
+	self:abort_preview()
 
 	local final_query = View.read_input(self.view, self.query)
 	self.query = final_query
@@ -1317,7 +1379,8 @@ function Session:finish(outcome)
 
 	View.destroy(self.view)
 
-	if self.origin_win and api.nvim_win_is_valid(self.origin_win) then
+	local replaced = active_session ~= nil and active_session ~= self
+	if not replaced and self.origin_win and api.nvim_win_is_valid(self.origin_win) then
 		pcall(api.nvim_set_current_win, self.origin_win)
 	end
 
@@ -1331,6 +1394,9 @@ function Session:finish(outcome)
 		action = outcome and outcome.action or nil,
 	}
 
+	if replaced then
+		return
+	end
 	if outcome and outcome.kind == "confirm" then
 		local handler = self.on_confirm or self.source.choose
 		if handler then
@@ -2053,7 +2119,7 @@ function Sources.grep(opts)
 							done({})
 							return
 						end
-						if res.code ~= 0 and res.code ~= 2 then
+						if res.code ~= 0 and res.code ~= 1 then
 							vim.schedule(function()
 								if not aborted then
 									vim.notify("rg failed: " .. sanitize_line(res.stderr or "unknown error"), vim.log.levels.WARN)
@@ -2068,8 +2134,10 @@ function Sources.grep(opts)
 						end
 						local items = {}
 						local max_results = opts.max_results or 2000
+						local truncated = false
 						for raw in res.stdout:gmatch("[^\r\n]+") do
 							if #items >= max_results then
+								truncated = true
 								break
 							end
 							local path, lnum_s, col_s, text = raw:match("^(.-)%z(%d+)%z(%d+)%z(.*)$")
@@ -2081,6 +2149,13 @@ function Sources.grep(opts)
 									line = text,
 								}
 							end
+						end
+						if truncated then
+							vim.schedule(function()
+								if not aborted then
+									vim.notify(("rg results truncated at %d matches"):format(max_results), vim.log.levels.INFO)
+								end
+							end)
 						end
 						done(items)
 					end)
@@ -2107,8 +2182,8 @@ function Sources.grep(opts)
 					end
 					if proc and not proc:is_closing() then
 						pcall(function()
-							proc:close()
 							proc:kill(9)
+							proc:close()
 						end)
 					end
 				end

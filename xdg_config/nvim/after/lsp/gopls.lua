@@ -182,13 +182,19 @@ local function pick_interface(client, bufnr)
 					local start = range.start
 					local finish = range["end"] or range.end_
 					local path = vim.uri_to_fname(uri)
-					local lnum = start.line + 1
-					local col = start.character
+					local lines = vim.fn.readfile(path, "", math.max(start.line, finish and finish.line or start.line) + 1)
+					local start_line = lines[start.line + 1] or ""
+					local finish_line = finish and (lines[finish.line + 1] or "") or nil
+					local use_utf16 = client.offset_encoding == "utf-16"
+					local start_col = use_utf16 and vim.str_byteindex(start_line, start.character, true)
+						or start.character
+					local finish_col = finish and (use_utf16 and vim.str_byteindex(finish_line, finish.character, true)
+						or finish.character) or nil
 					ctx.preview_location({
 						path = path,
-						lnum = lnum,
-						col = col + 1,
-						pos_end = finish and { finish.line + 1, finish.character } or nil,
+						lnum = start.line + 1,
+						col = start_col + 1,
+						pos_end = finish and { finish.line + 1, finish_col } or nil,
 					})
 					return
 				end
