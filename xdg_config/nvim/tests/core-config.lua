@@ -53,6 +53,7 @@ local ok, err = pcall(function()
 		dofile(cfg_root .. "/options.lua")
 		dofile(cfg_root .. "/autocmds.lua")
 		vim.cmd.source(nvim_root .. "/after/plugin/buf_root_dir.lua")
+		vim.cmd.source(nvim_root .. "/after/plugin/image_preview.lua")
 	]],
 		cfg_root,
 		nvim_root
@@ -133,6 +134,86 @@ local ok, err = pcall(function()
 		vim.wait(50)
 		assert(vim.api.nvim_buf_is_valid(noname), "re-shown [No Name] buffer must survive BufHidden cleanup")
 		vim.cmd("tabclose!")
+	]],
+		tmp
+	)
+
+	-- PNG preview follows the active window, not background buffer reads.
+	lua(
+		[[
+		local tmp = ...
+		local png = tmp .. "/preview.PNG"
+		local bytes = vim.base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jE1sAAAAASUVORK5CYII=")
+		local uv = vim.uv
+		local fd = assert(uv.fs_open(png, "w", 384))
+		assert(uv.fs_write(fd, bytes, 0) == #bytes)
+		assert(uv.fs_close(fd))
+		local img = vim.ui.img
+		local set, del, supported = img.set, img.del, img._supported
+		local shown, hidden, resized = 0, 0, 0
+		local api = vim.api
+		local owner = api.nvim_get_current_win()
+		local canvas, canvas_buf
+		vim.wo.winbar = "Preview test"
+		img._supported = function() return true end
+		img.set = function(data, opts)
+			if type(data) == "number" then
+				assert(data == shown, "resize must keep the same image ID")
+				local config = api.nvim_win_get_config(canvas)
+				local win = vim.fn.getwininfo(owner)[1]
+				assert(opts.height == win.height and config.height == win.height, "resize must update the image and canvas")
+				resized = resized + 1
+				return data
+			end
+			assert(data == bytes, "preview must pass raw PNG bytes")
+			assert(api.nvim_get_current_win() == owner and api.nvim_buf_get_name(0) == png, "canvas must not take focus")
+			local win = vim.fn.getwininfo(owner)[1]
+			assert(opts.row == win.winrow + win.winbar and opts.col == win.wincol, "preview must cover the content area")
+			canvas = nil
+			for _, id in ipairs(api.nvim_tabpage_list_wins(0)) do
+				local config = api.nvim_win_get_config(id)
+				if config.relative == "editor" and not config.focusable then
+					canvas = id
+					assert(config.row == opts.row - 1 and config.col == opts.col - 1, "canvas and image must align")
+					assert(config.width == win.width and config.height == win.height, "canvas must hide the entire file text")
+					assert(config.border == "none" and vim.wo[id].winblend == 0, "canvas must be opaque and borderless")
+				end
+			end
+			assert(canvas, "preview needs a canvas")
+			canvas_buf = api.nvim_win_get_buf(canvas)
+			assert(vim.deep_equal(api.nvim_buf_get_lines(canvas_buf, 0, -1, false), { "" }), "canvas must be blank")
+			shown = shown + 1
+			return shown
+		end
+		img.del = function(id)
+			assert(id == shown, "only the active preview should be removed")
+			hidden = hidden + 1
+		end
+
+		vim.cmd("edit " .. vim.fn.fnameescape(png))
+		assert(vim.wait(100, function() return shown == 1 end), ":edit should show a PNG")
+		local lines = vim.o.lines
+		vim.o.lines = lines + 5
+		api.nvim_exec_autocmds("WinResized", {})
+		assert(resized > 0, "resizing the window must update the preview")
+		local background_png = tmp .. "/background.png"
+		assert(uv.fs_copyfile(png, background_png))
+		vim.fn.bufload(vim.fn.bufadd(background_png))
+		local settled = false
+		vim.schedule(function() settled = true end)
+		assert(vim.wait(100, function() return settled end))
+		assert(shown == 1 and hidden == 0 and api.nvim_win_is_valid(canvas), "background bufload must not replace the preview")
+		vim.cmd("enew")
+		assert(hidden == 1, "leaving the PNG must remove its preview")
+		assert(not api.nvim_win_is_valid(canvas) and not api.nvim_buf_is_valid(canvas_buf), "leaving must free the canvas")
+		vim.cmd("edit " .. vim.fn.fnameescape(png))
+		assert(vim.wait(100, function() return shown == 2 end), "returning to a loaded PNG should show it again")
+		api.nvim_win_close(canvas, true)
+		assert(hidden == 2, "closing the canvas directly must remove its image")
+		vim.cmd("enew")
+		vim.wo.winbar = ""
+		vim.o.lines = lines
+		img.set, img.del, img._supported = set, del, supported
 	]],
 		tmp
 	)
