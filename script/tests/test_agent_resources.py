@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 AGENTS_MD = ROOT / "xdg_config/agents/AGENTS.md"
 AGENTS_README = ROOT / "xdg_config/agents/README.md"
 SKILLS_DIR = ROOT / "xdg_config/agents/skills"
-PI_README = ROOT / "xdg_config/pi/README.md"
+PROMPTS_DOC = ROOT / "xdg_config/pi/agent/prompts.md"
 PROMPTS_DIR = ROOT / "xdg_config/pi/agent/prompts"
 EXTENSIONS_DIR = ROOT / "xdg_config/pi/agent/extensions"
 AGYPROMPTS = ROOT / "xdg_config/bin/agyprompts"
@@ -81,7 +81,30 @@ class AgentsLayoutTests(unittest.TestCase):
         self.assertTrue(AGENTS_MD.is_file(), "xdg_config/agents/AGENTS.md must exist")
         self.assertTrue(AGENTS_MD.read_text(encoding="utf-8").strip(), "AGENTS.md must not be empty")
         zshrc = ZSHRC.read_text(encoding="utf-8")
-        self.assertIn("$XDG_CONFIG_HOME/agents/AGENTS.md", zshrc)
+        self.assertRegex(zshrc, r'mdagent\(\)\s*\{\s*make -C "\$XDG_CONFIG_HOME/\.\." agents\s*\}')
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            config = home / "xdg_config"
+            source = config / "agents/AGENTS.md"
+            source.parent.mkdir(parents=True)
+            source.write_bytes(AGENTS_MD.read_bytes())
+            subprocess.run(
+                ["make", "-f", str(ROOT / "Makefile"), "agents"],
+                cwd=home,
+                env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
+                check=True,
+                stdout=subprocess.PIPE,
+            )
+            for target in (
+                home / ".config/AGENT.md",
+                home / ".codex/AGENTS.md",
+                config / "amp/AGENTS.md",
+                config / "pi/agent/AGENTS.md",
+                home / ".gemini/config/AGENTS.md",
+            ):
+                with self.subTest(target=target):
+                    self.assertTrue(target.is_symlink())
+                    self.assertEqual(target.resolve(strict=True), source)
 
 
 class SkillContractTests(unittest.TestCase):
@@ -181,14 +204,14 @@ class PromptContractTests(unittest.TestCase):
     def test_no_readme_in_prompts_dir(self) -> None:
         self.assertFalse((PROMPTS_DIR / "README.md").exists(), "prompts/README.md would register as /README")
 
-    def test_pi_readme_prompt_table_matches_directory(self) -> None:
-        readme = PI_README.read_text(encoding="utf-8")
-        section_match = re.search(r"^## prompts$(.*?)(?=^### |\Z)", readme, flags=re.M | re.S)
-        self.assertIsNotNone(section_match, "missing ## prompts section in xdg_config/pi/README.md")
-        assert section_match is not None
-        documented_list = re.findall(r"^\|\s*[^|]+\|\s*`/([a-z]+)`\s*\|", section_match.group(1), flags=re.M)
-        self.assertTrue(documented_list, "parsed zero prompts from xdg_config/pi/README.md table")
-        self.assertEqual(len(documented_list), len(set(documented_list)), "duplicate prompt in pi/README.md")
+    def test_prompt_inventory_matches_directory(self) -> None:
+        doc = PROMPTS_DOC.read_text(encoding="utf-8")
+        links = re.findall(r"^\|[^|]+\|\s*\[`/([a-z]+)`\]\(([^)]+)\)", doc, flags=re.M)
+        self.assertTrue(links, "missing prompt table in prompts.md")
+        documented_list = [name for name, _ in links]
+        self.assertEqual(len(documented_list), len(set(documented_list)), "duplicate prompt in prompts.md")
+        for name, link in links:
+            self.assertEqual(PROMPTS_DOC.parent / link, PROMPTS_DIR / f"{name}.md")
         actual = {p.stem for p in PROMPTS_DIR.glob("*.md")}
         self.assertEqual(set(documented_list), actual)
 
