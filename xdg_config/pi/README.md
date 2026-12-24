@@ -68,3 +68,7 @@
     - `codemode`（注册后不激活顶层声明，但始终可从脚本调用并列在系统提示的 `<codemode>` 区段中）：面向脚本组合的辅助工具；
     - `deferred`（不常驻顶层工具列表或系统提示的 `codemode` 单工具清单，仅列所属命名空间；顶层可用 `tool_search` 按需发现，脚本内可用 `await api("exa")` 查看命名空间的工具签名或用 `await api({ query, namespace })` 搜索）：适合低频或已有明确检索入口的工具；
     - `hidden`（已注册但不可达，`setActiveTools()` 亦不会激活）。
+
+## 模型能力与 thinking level
+
+- `settings.json` 的 `thinkingLevel` 是意图值；Pi 优先向上选择可用级别。`group/scout` 当前只声明 `xhigh` 与 `max`，所以当前配置里的 `low` 实际按 `xhigh` 运行。该能力由 magpie 路由组成员的 effort 决定。
