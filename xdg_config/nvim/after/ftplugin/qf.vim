@@ -90,9 +90,9 @@ endif
 if s:info.quickfix && !s:info.loclist
   wincmd J
 endif
-if exists('+winpinned')
-  setlocal winpinned
-endif
+" if exists('+winpinned')
+"   setlocal winpinned
+" endif
 
 let s:filter = s:info.loclist ? 'Lfilter' : 'Cfilter'
 execute 'nnoremap <buffer> cf :<C-U>' . s:filter . '<Space>'
