@@ -12,7 +12,6 @@ endfor
 unlet s:c
 " }}}
 " navigation {{{
-" do not need `zv` cause option `foldopen` contain search
 nnoremap <expr> n 'Nn'[v:searchforward]..'zzzv'
 nnoremap <expr> N 'nN'[v:searchforward]..'zzzv'
 

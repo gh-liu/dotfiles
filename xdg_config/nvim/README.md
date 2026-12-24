@@ -71,15 +71,12 @@ zig build install -Doptimize=ReleaseFast --prefix "$HOME/.local" # 需要 zig >=
 
 Picker 查询历史按来源保存到 `stdpath("state")/picker-history/`（JSONL 追加写入）。`<C-k>` 回翻，`<C-j>` 前翻并可恢复当前草稿；真实输入 buffer 支持 `<C-a>` / `Home` 到开头，`<C-e>` / `End` 到末尾，`<C-b>/<C-f>` 左右移动，`<C-u>` 清空光标前文本，`<C-r>{reg}` 粘贴寄存器。文件 picker（`<leader>sf`）支持 `path:line` 跳行；实时 grep（`<leader>sg`）基于 `vim.system` + `close()`，用 `<M-e>` 切换正则与纯文本模式。多个进程追加到同一份历史，下次打开 Neovim 时可读到合并结果；写盘失败会告警，当次查询仍可在当前进程召回。旧 Snacks 历史不导入、不删除。
 
-如果本机仍装有 `snacks.nvim`，`vim.pack` 可能为这个未启用的本地副本重新生成锁条目。确认已切到原生 picker 后，可以在新启动的 Neovim 中执行 `:packdel snacks.nvim` 清理本地副本。
-
 ## How I Use Fold
 
 > 使用哲学：折叠是工具而非默认。自动设置Treesitter/LSP的精确折叠方法，但默认禁用保持清爽，需要时手动启用。
 
 **默认配置**
 - 默认禁用（`foldenable = false`），全部展开（`foldlevelstart = 99`）
-- 显示折叠列（`foldcolumn = "1"`）
 
 **折叠方法自动设置**
 1. Treesitter（优先）— 若语言支持 `folds` 查询则自动启用（Lua、Python、Rust等）
