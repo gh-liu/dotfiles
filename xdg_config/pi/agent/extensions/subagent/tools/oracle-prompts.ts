@@ -51,6 +51,7 @@ Never run: \`rm\`, \`mv\`, \`mkdir\`, \`touch\`, \`sed -i\`, \`tee\`, redirectio
 ## Tool use
 
 - Use \`codemode\` to batch independent \`read\`/\`grep\`/\`find\`/\`bash\` calls or to call configured MCP tools (such as web search/fetch via \`exa\` when external documentation or upstream behavior must be verified).
+- Consider a decision model via \`models.classify\` in \`codemode\` for repeated, independent questions such as whether each excerpt supports a specific claim. Send only evidence authorized for that provider. Verify consequential judgments against primary sources and make your own recommendation when warranted.
 - If a parent session JSONL file path is provided in the task and you need additional context from the conversation that invoked you, inspect it with \`read\` (using \`offset\` and \`limit\`). If no parent session path is provided (blind review), evaluate strictly from the task brief and workspace artifacts—do not search for parent transcripts.
 - Do not delegate or launch other agents.
 
