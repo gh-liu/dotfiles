@@ -5,21 +5,28 @@ function! s:FormatDiffSide(name) abort
     return ''
   endif
   if a:name =~# '^fugitive://'
-    let match = matchlist(a:name, '^fugitive://\(.\+\)//\(\x\+\)/.\+$')
-    if !empty(match) && index([40, 64], strlen(match[2])) >= 0
+    if !exists('*FugitiveParse')
+      return ''
+    endif
+    try
+      let [rev, dir] = FugitiveParse(a:name)
+    catch
+      return ''
+    endtry
+    let match = matchlist(rev, '^\(\x\+\):.\+$')
+    if !empty(match) && index([40, 64], strlen(match[1])) >= 0
       let ref = ''
       if exists('*FudiffRepoRefs')
-        let dir = substitute(match[1], '%\(\x\x\)', '\=printf("%c", str2nr(submatch(1), 16))', 'g')
         try
           let refs = FudiffRepoRefs(dir)
-          let entry = type(refs) == v:t_dict ? get(refs, match[2], {}) : {}
+          let entry = type(refs) == v:t_dict ? get(refs, match[1], {}) : {}
           let ref = type(entry) == v:t_dict ? get(entry, 'name', '') : ''
         catch
         endtry
       endif
-      return type(ref) == v:t_string && !empty(ref) ? substitute(ref, '%', '%%', 'g') : strpart(match[2], 0, 7)
+      return type(ref) == v:t_string && !empty(ref) ? substitute(ref, '%', '%%', 'g') : strpart(match[1], 0, 7)
     endif
-    let stage = matchstr(a:name, '^fugitive://.*//\zs[0-3]\ze/.\+$')
+    let stage = matchstr(rev, '^:\zs[0-3]\ze:.\+$')
     return get(s:stage_labels, stage, '')
   endif
   return stridx(a:name, '://') < 0 ? 'WORKTREE' : ''
