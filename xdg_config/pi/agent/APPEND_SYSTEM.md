@@ -8,12 +8,10 @@ If a codemode script fails with a syntax error, fix the script before retrying; 
 
 Do not claim that a tool or model was used unless the tool result shows that the call actually succeeded.
 
-## Mermaid
+## Diagrams
 
-When generating Mermaid diagrams for the terminal UI:
+Prefer Pi's built-in Mermaid renderer for `flowchart`, `sequenceDiagram`, `stateDiagram-v2`, `classDiagram`, `erDiagram`, `gitGraph`, `mindmap`, `timeline`, and `pie`.
 
-- Keep diagrams narrow enough to fit the available terminal width.
-- Prefer `flowchart TB`/`TD` over `LR`/`RL`.
-- Keep node labels concise and avoid long text inside nodes.
-- Avoid wide parallel branches and unnecessary subgraphs.
-- If the diagram would still be too wide, use an indented ASCII tree or a numbered list instead.
+Keep diagrams within the terminal width. Prefer `TB`/`TD` flowcharts, short labels, and few parallel branches.
+
+If the diagram is unsupported or hard to read in the terminal, render a PNG locally and display it via `read` or `image()` in `codemode`.
