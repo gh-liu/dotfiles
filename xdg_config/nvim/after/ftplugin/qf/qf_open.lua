@@ -1,8 +1,13 @@
--- Ack-style quickfix/loclist navigation mappings (disable via vim.g.qf_mapping_ack_style = 0 or false):
+-- Open and preview quickfix/loclist entries (disable via vim.g.qf_mapping_open = 0 or false):
 --   o / O                open entry (keep list open / close list)
---   g<C-s> / g<C-v>      open entry in horizontal / vertical split
---   g<C-t> / gK          open entry in new tab / preview window
-if vim.g.qf_mapping_ack_style == 0 or vim.g.qf_mapping_ack_style == false then
+--   p / P                 open / close the preview window
+--   <C-w><C-s>/<C-w><C-v> open entry in horizontal / vertical split
+--   <C-w><C-t>           open entry in new tab
+local enabled = vim.g.qf_mapping_open
+if enabled == nil then
+	enabled = vim.g.qf_mapping_ack_style -- Legacy setting when qf_mapping_open is unset.
+end
+if enabled == 0 or enabled == false then
 	return
 end
 
@@ -117,22 +122,31 @@ local function open_in_tab()
 	end
 end
 
-local target_maps = {
-	{ "g<c-s>", "split", false, "open entry in a new horizontal window" },
-	{ "g<c-v>", "vsplit", false, "open entry in a new vertical window" },
-	{ "gK", "pedit", false, "open entry in a preview window" },
-	{ "o", nil, false, "open entry and come back" },
-	{ "O", nil, true, "open entry and close the location/quickfix window" },
-}
-
 local undo = {}
-for _, m in ipairs(target_maps) do
-	vim.keymap.set("n", m[1], function()
-		open_entry(m[2], m[3])
-	end, { buf = buf, desc = m[4] })
-	undo[#undo + 1] = "execute 'silent! nunmap <buffer> " .. m[1] .. "'"
+local function map(lhs, rhs, desc)
+	vim.keymap.set("n", lhs, rhs, { buf = buf, desc = desc })
+	undo[#undo + 1] = "execute 'silent! nunmap <buffer> " .. lhs .. "'"
 end
-vim.keymap.set("n", "g<c-t>", open_in_tab, { buf = buf, desc = "open entry in a new tab" })
-undo[#undo + 1] = "execute 'silent! nunmap <buffer> g<c-t>'"
+
+map("o", function()
+	open_entry(nil, false)
+end, "open entry and come back")
+map("O", function()
+	open_entry(nil, true)
+end, "open entry and close the location/quickfix window")
+
+map("p", function()
+	open_entry("pedit", false)
+end, "open entry in a preview window")
+map("P", "<Cmd>pclose<CR>", "close the preview window")
+
+map("<C-w><C-s>", function()
+	open_entry("split", false)
+end, "open entry in a new horizontal window")
+map("<C-w><C-v>", function()
+	open_entry("vsplit", false)
+end, "open entry in a new vertical window")
+map("<C-w><C-t>", open_in_tab, "open entry in a new tab")
+
 local undo_cmd = table.concat(undo, " | ")
 vim.b.undo_ftplugin = vim.b.undo_ftplugin and (vim.b.undo_ftplugin .. " | " .. undo_cmd) or undo_cmd

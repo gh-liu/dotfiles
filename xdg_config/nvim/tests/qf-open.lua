@@ -1,4 +1,4 @@
--- nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/qf-ack.lua
+-- nvim --headless -u NONE -i NONE -l xdg_config/nvim/tests/qf-open.lua
 local api, fn = vim.api, vim.fn
 local root = vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))
 vim.opt.runtimepath:append(root .. "/after")
@@ -32,7 +32,7 @@ local ok, err = xpcall(function()
 	local entry = { filename = path, lnum = 3, col = 2, text = "jump", user_data = { keep = "ok" } }
 	local message = { text = "message without a file", valid = 1 }
 
-	fn.setqflist({}, " ", { title = "qf-ack-test", context = { tag = "ctx" }, items = { message, entry } })
+	fn.setqflist({}, " ", { title = "qf-open-test", context = { tag = "ctx" }, items = { message, entry } })
 	vim.cmd.copen()
 	local qf = api.nvim_get_current_win()
 	run_mapping("O")
@@ -40,13 +40,15 @@ local ok, err = xpcall(function()
 	assert(fn.getqflist({ idx = 0 }).idx == 1, "Failed O must not change quickfix idx")
 
 	api.nvim_win_set_cursor(qf, { 2, 0 })
-	run_mapping("gK")
-	local preview = assert(preview_win(), "gK must open a preview window")
-	assert(vim.deep_equal(api.nvim_win_get_cursor(preview), { 3, 1 }), "gK must position the preview cursor")
-	assert(vim.deep_equal(api.nvim_win_get_cursor(file_win), { 1, 0 }), "gK must leave the source cursor alone")
-	assert(api.nvim_get_current_win() == qf, "gK must keep focus in the list")
-	assert(fn.getqflist({ idx = 0 }).idx == 1, "gK preview must not overwrite quickfix idx")
-	vim.cmd.pclose()
+	run_mapping("p")
+	local preview = assert(preview_win(), "p must open a preview window")
+	assert(vim.deep_equal(api.nvim_win_get_cursor(preview), { 3, 1 }), "p must position the preview cursor")
+	assert(vim.deep_equal(api.nvim_win_get_cursor(file_win), { 1, 0 }), "p must leave the source cursor alone")
+	assert(api.nvim_get_current_win() == qf, "p must keep focus in the list")
+	assert(fn.getqflist({ idx = 0 }).idx == 1, "p preview must not overwrite quickfix idx")
+	run_mapping("P")
+	assert(not api.nvim_win_is_valid(preview), "P must close the preview window")
+	assert(api.nvim_get_current_win() == qf, "P must keep focus in the list")
 
 	run_mapping("O")
 	assert(not api.nvim_win_is_valid(qf), "O must close the list after a successful jump")
@@ -54,11 +56,11 @@ local ok, err = xpcall(function()
 	local qf_after = fn.getqflist({ idx = 0, nr = "$", title = 1, context = 1, items = 1 })
 	assert(qf_after.idx == 2, "O must sync quickfix idx to opened entry, got " .. tostring(qf_after.idx))
 	assert(qf_after.nr == 1, "O must not push a new quickfix list onto the stack")
-	assert(qf_after.title == "qf-ack-test", "O must preserve quickfix title")
+	assert(qf_after.title == "qf-open-test", "O must preserve quickfix title")
 	assert(vim.deep_equal(qf_after.context, { tag = "ctx" }), "O must preserve quickfix context")
 	assert(vim.deep_equal(qf_after.items[2].user_data, { keep = "ok" }), "O must preserve item user_data")
 
-	-- o, g<C-s>, g<C-v>, and g<C-t> also sync quickfix idx.
+	-- o and the window mappings also sync quickfix idx.
 	fn.writefile({ "one", "two" }, path2)
 	fn.setqflist({}, " ", {
 		title = "multi-entry",
@@ -73,14 +75,33 @@ local ok, err = xpcall(function()
 	run_mapping("o")
 	assert(fn.getqflist({ idx = 0 }).idx == 2, "o must sync quickfix idx")
 	api.nvim_win_set_cursor(qf, { 1, 0 })
-	run_mapping("g<c-s>")
-	assert(fn.getqflist({ idx = 0 }).idx == 1, "g<C-s> must sync quickfix idx")
+	local width = api.nvim_win_get_width(file_win)
+	local wins = api.nvim_tabpage_list_wins(0)
+	run_mapping("<C-w><C-s>")
+	assert(fn.getqflist({ idx = 0 }).idx == 1, "<C-w><C-s> must sync quickfix idx")
+	assert(api.nvim_get_current_win() == qf, "<C-w><C-s> must keep focus in the list")
+	local split
+	for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+		if not vim.tbl_contains(wins, win) then
+			split = win
+			break
+		end
+	end
+	assert(split and api.nvim_win_get_width(split) == width, "horizontal split must add a full-width window")
+	api.nvim_win_close(split, false)
+
 	api.nvim_win_set_cursor(qf, { 2, 0 })
-	run_mapping("g<c-v>")
-	assert(fn.getqflist({ idx = 0 }).idx == 2, "g<C-v> must sync quickfix idx")
+	run_mapping("<C-w><C-v>")
+	assert(fn.getqflist({ idx = 0 }).idx == 2, "<C-w><C-v> must sync quickfix idx")
+	assert(api.nvim_get_current_win() == qf, "<C-w><C-v> must keep focus in the list")
+	assert(api.nvim_win_get_width(file_win) < width, "vertical split must narrow the original window")
+
 	api.nvim_win_set_cursor(qf, { 1, 0 })
-	run_mapping("g<c-t>")
-	assert(fn.getqflist({ idx = 0 }).idx == 1, "g<C-t> must sync quickfix idx")
+	local list_tab = api.nvim_get_current_tabpage()
+	run_mapping("<C-w><C-t>")
+	assert(fn.getqflist({ idx = 0 }).idx == 1, "<C-w><C-t> must sync quickfix idx")
+	assert(api.nvim_get_current_tabpage() ~= list_tab, "<C-w><C-t> must focus a new tab")
+	assert(api.nvim_get_current_buf() == fn.getqflist()[1].bufnr, "<C-w><C-t> must open the selected file")
 	vim.cmd.tabclose()
 	vim.cmd.cclose()
 	vim.cmd.only()
@@ -109,21 +130,35 @@ local ok, err = xpcall(function()
 	vim.cmd.edit(path)
 	vim.bo.tabstop = 2
 	vim.cmd.copen()
-	run_mapping("gK")
-	preview = assert(preview_win(), "gK must open a preview window")
-	assert(vim.deep_equal(api.nvim_win_get_cursor(preview), native_cursor), "gK must honor display columns")
-	vim.cmd.pclose()
+	run_mapping("p")
+	preview = assert(preview_win(), "p must open a preview window")
+	assert(vim.deep_equal(api.nvim_win_get_cursor(preview), native_cursor), "p must honor display columns")
+	run_mapping("P")
 	run_mapping("o")
 	assert(vim.deep_equal(api.nvim_win_get_cursor(file_win), native_cursor), "o must honor display columns")
 
+	local keys = { "o", "O", "p", "P", "<C-w><C-s>", "<C-w><C-v>", "<C-w><C-t>" }
 	vim.bo.filetype = "text"
-	assert(fn.maparg("gK", "n") == "", "Leaving qf must remove its preview mapping")
-	vim.g.qf_mapping_ack_style = false
+	for _, key in ipairs(keys) do
+		assert(fn.maparg(key, "n") == "", "Leaving qf must remove " .. key)
+	end
+	vim.g.qf_mapping_open = false
+	vim.g.qf_mapping_ack_style = 1
 	vim.bo.filetype = "qf"
-	assert(fn.maparg("gK", "n") == "", "Disabled qf-ack must leave the preview key unmapped")
-	vim.g.qf_mapping_ack_style = nil
+	for _, key in ipairs(keys) do
+		assert(fn.maparg(key, "n") == "", "Disabled qf-open must leave " .. key .. " unmapped")
+	end
+
+	vim.g.qf_mapping_open = nil
+	vim.g.qf_mapping_ack_style = 0
 	vim.bo.filetype = "qf"
-	assert(fn.maparg("gK", "n", false, true).buffer == 1, "Reloading qf must restore its buffer-local mapping")
+	assert(fn.maparg("p", "n") == "", "The legacy setting must still disable mappings when the new setting is unset")
+
+	vim.g.qf_mapping_open = true
+	vim.bo.filetype = "qf"
+	for _, key in ipairs(keys) do
+		assert(fn.maparg(key, "n", false, true).buffer == 1, "The new setting must restore buffer-local " .. key)
+	end
 end, debug.traceback)
 fn.delete(path)
 fn.delete(path2)
