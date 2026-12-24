@@ -580,6 +580,46 @@ local function run()
 		assert_target()
 	end
 
+	-- 4b. Picker confirm dispatches after leaving insert mode so fold cache is computed.
+	do
+		local fold_file = project .. "/fold-picker.lua"
+		vim.fn.writefile({ "local function f()", "  return 1", "end", "return f" }, fold_file)
+		local augroup = api.nvim_create_augroup("picker_fold_test", { clear = true })
+		api.nvim_create_autocmd("BufReadPost", {
+			group = augroup,
+			callback = function(args)
+				if api.nvim_buf_get_name(args.buf):match("fold%-picker%.lua$") then
+					vim.api.nvim_buf_call(args.buf, function()
+						vim.cmd("setfiletype lua")
+					end)
+				end
+			end,
+		})
+		api.nvim_create_autocmd("FileType", {
+			group = augroup,
+			pattern = "lua",
+			callback = function(args)
+				if api.nvim_buf_get_name(args.buf):match("fold%-picker%.lua$") then
+					vim.treesitter.start(args.buf, "lua")
+					vim.wo.foldmethod = "expr"
+					vim.wo.foldexpr = "v:lua.vim.treesitter.foldexpr()"
+					vim.wo.foldlevel = 99
+					vim.wo.foldenable = false
+				end
+			end,
+		})
+		vim.v.oldfiles = { fold_file }
+		interact(" so", {
+			{ has_results, "fold-picker" },
+			{ cur_has("fold-picker"), "<CR>" },
+		})
+		assert(api.nvim_buf_get_name(0) == fold_file, "Oldfiles picker did not open fold fixture")
+		assert(vim.wo.foldmethod == "expr", "FileType fold setup did not run")
+		vim.cmd("normal! za")
+		assert(vim.fn.foldclosed(1) > 0, "za failed after opening fold fixture through picker")
+		api.nvim_del_augroup_by_id(augroup)
+	end
+
 	-- 5. Registers (<leader>sr): charwise and linewise paste
 	do
 		vim.cmd.enew()

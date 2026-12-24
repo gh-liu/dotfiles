@@ -1641,7 +1641,8 @@ function Session:finish(outcome)
 		pcall(api.nvim_del_augroup_by_id, self.augroup)
 	end
 
-	if vim.fn.mode():sub(1, 1) == "i" then
+	local was_insert = vim.fn.mode():sub(1, 1) == "i"
+	if was_insert then
 		vim.cmd.stopinsert()
 	end
 
@@ -1665,16 +1666,26 @@ function Session:finish(outcome)
 	if replaced then
 		return
 	end
-	if outcome and outcome.kind == "confirm" then
-		local handler = self.on_confirm or self.source.choose
-		if handler then
-			handler(outcome.item, ctx)
+	local function dispatch()
+		if outcome and outcome.kind == "confirm" then
+			local handler = self.on_confirm or self.source.choose
+			if handler then
+				handler(outcome.item, ctx)
+			end
+		elseif outcome and outcome.kind == "marked" then
+			local handler = self.on_choose_marked or self.source.choose_marked or default_choose_marked
+			handler(outcome.items, ctx)
+		elseif self.on_cancel then
+			self.on_cancel(ctx)
 		end
-	elseif outcome and outcome.kind == "marked" then
-		local handler = self.on_choose_marked or self.source.choose_marked or default_choose_marked
-		handler(outcome.items, ctx)
-	elseif self.on_cancel then
-		self.on_cancel(ctx)
+	end
+	-- stopinsert() is deferred until the current input callback returns. Opening a
+	-- file while mode() is still insert makes Neovim skip fold cache updates, so
+	-- run the chosen action from normal mode when the picker was confirmed there.
+	if was_insert then
+		api.nvim_create_autocmd("InsertLeave", { once = true, nested = true, callback = dispatch })
+	else
+		dispatch()
 	end
 end
 

@@ -101,9 +101,11 @@ inoremap <silent> <C-G><C-T> <C-R>=repeat(complete(col('.'),map(["%Y-%m-%d %H:%M
 " fold {{{
 " zC: No count = original zC (close all); with count N = close to fold level N (2zC = close to level 2)
 nnoremap <expr> zC printf('<cmd>silent! execute "normal! zC%szz"<cr>', repeat('zo', v:count1 - 1))
-" zN: If count is given, set foldlevel to count; otherwise restore previous fold state
-nnoremap <expr> zN v:count > 0 ? printf('<Cmd>setlocal foldenable foldlevel=%d<CR>', v:count-1) : '<Cmd>setlocal foldenable<CR>'
-" zm: If foldenable is off, open all folds first, then fold more
+" zN: Enable folding and open all folds, or set the requested fold depth.
+nnoremap <expr> zN printf('<Cmd>setlocal foldenable foldlevel=%d<CR>', v:count > 0 ? v:count - 1 : 99)
+" zM: Enable folding before closing all folds (the default zM is a no-op when foldenable is off).
+nnoremap zM <Cmd>setlocal foldenable foldlevel=0<CR>
+" zm: If foldenable is off, open all folds first, then fold more.
 nnoremap <expr> zm (!&foldenable ? 'zR' : '') . v:count1 . 'zm'
 nnoremap z? <cmd>setlocal foldenable? foldlevel? foldmethod? foldexpr? foldmarker? foldtext?<cr>
 " }}}
