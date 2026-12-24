@@ -201,16 +201,13 @@ local function lookup_commit_ref(ref_cache, dir, sha)
 end
 
 local function parse_fugitive_prefix(module, bufname, ref_cache)
-	if vim.startswith(bufname, "fugitive://") then
-		local dir, target, target_path = bufname:match("^fugitive://(.+)//(%x+)/(.+)$")
+	if vim.startswith(bufname, "fugitive://") and fn.exists("*FugitiveParse") == 1 then
+		local ok, parsed = pcall(fn.FugitiveParse, bufname)
+		local rev, dir = ok and parsed[1] or "", ok and parsed[2] or ""
+		local target, target_path = rev:match("^(%x+):(.+)$")
 		if target and (#target == 40 or #target == 64) then
 			local q = target:sub(1, 7)
-			local unescaped_dir = dir:find("%%", 1, true)
-					and dir:gsub("%%(%x%x)", function(h)
-						return string.char(tonumber(h, 16))
-					end)
-				or dir
-			local ref, ref_hl = lookup_commit_ref(ref_cache, unescaped_dir, target)
+			local ref, ref_hl = lookup_commit_ref(ref_cache, dir, target)
 			local full = ref and (ref .. "(" .. q .. "):" .. target_path) or (q .. ":" .. target_path)
 			return {
 				ref = ref,
@@ -221,19 +218,18 @@ local function parse_fugitive_prefix(module, bufname, ref_cache)
 				full = full,
 			}
 		end
-		local stage, stage_path = bufname:match("^fugitive://.*//([0-3])/(.+)$")
+		local stage, stage_path = rev:match("^:([0-3]):(.+)$")
 		if stage and STAGE_LABELS[stage] then
 			local q = STAGE_LABELS[stage]
 			return { qualifier = q, qualifier_hl = "Title", path = stage_path, full = q .. ":" .. stage_path }
 		end
-		local commit = bufname:match("^fugitive://.*//(%x+)$")
-		if commit and (#commit == 40 or #commit == 64) then
+		if (#rev == 40 or #rev == 64) and rev:match("^%x+$") then
 			local reflog = module:match("^([^%s:]+@{%d+})$")
 			if reflog then
 				return { qualifier = reflog, qualifier_hl = "Title", full = reflog }
 			end
 			local mod_hash = module:match("^(%x+)$")
-			local q = (mod_hash and #mod_hash ~= 40 and #mod_hash ~= 64) and mod_hash or commit:sub(1, 7)
+			local q = (mod_hash and #mod_hash ~= 40 and #mod_hash ~= 64) and mod_hash or rev:sub(1, 7)
 			return { qualifier = q, qualifier_hl = "Number", full = q }
 		end
 	end

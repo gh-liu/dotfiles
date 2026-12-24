@@ -3,6 +3,11 @@
 local api = vim.api
 local fn = vim.fn
 vim.opt.runtimepath:prepend("xdg_config/nvim")
+local fugitive_dir = vim.fn.stdpath("data") .. "/site/pack/core/opt/vim-fugitive"
+if vim.fn.isdirectory(fugitive_dir) == 1 then
+	vim.opt.runtimepath:prepend(fugitive_dir)
+	vim.cmd("runtime! plugin/fugitive.vim")
+end
 
 local recorded = {}
 local orig_set_extmark = api.nvim_buf_set_extmark
