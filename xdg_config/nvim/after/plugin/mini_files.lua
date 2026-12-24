@@ -197,9 +197,10 @@ local function on_action_delete(args)
 	local target = args.data.from
 	for _, buf in ipairs(api.nvim_list_bufs()) do
 		if api.nvim_buf_is_valid(buf) and api.nvim_buf_get_name(buf) == target then
-			local ok, bufremove = pcall(require, "mini.bufremove")
-			if ok then
-				bufremove.delete(buf, false)
+			if vim.fn.exists(":BufDelete") == 2 then
+				api.nvim_buf_call(buf, function()
+					vim.cmd("BufDelete")
+				end)
 			end
 			break
 		end
