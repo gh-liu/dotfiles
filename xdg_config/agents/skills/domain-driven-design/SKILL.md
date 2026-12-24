@@ -1,6 +1,6 @@
 ---
 name: domain-driven-design
-description: Apply domain-driven design (DDD) to business workflows. Use when modeling decisions and events in domain language, mapping subdomains and bounded contexts, designing aggregates around invariants, or validating consistency under concurrency and retries.
+description: Model the business model of a workflow. Use when naming decisions and events in domain language, separating conflicting meanings, or deciding which facts must stay consistent under concurrency and retries. Skip routine CRUD that does not need a business model.
 metadata:
   kind: strategy
 ---

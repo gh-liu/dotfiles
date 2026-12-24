@@ -1,13 +1,13 @@
 ---
 name: failure-diagnosis
-description: Diagnose unexplained software failures and regressions. Use when tracing the first divergence from expected behavior, isolating failure triggers, falsifying competing hypotheses or explaining the causal chain with runtime evidence.
+description: Find the cause of a software failure or regression. Use when tracing the first divergence from expected behavior, isolating failure triggers, falsifying competing hypotheses, or explaining the causal chain with runtime evidence. Skip stating the problem before the cause is known.
 metadata:
   kind: strategy
 ---
 
 # Failure diagnosis
 
-Trace each unexplained failure to the first divergence from its contract. If primary evidence already establishes the cause, report it directly or proceed with an authorized fix.
+Trace each unexplained failure to the first divergence from its contract. The object is the failure and its cause, not the later fix. If primary evidence already establishes the cause, report it directly.
 
 ## Trace to the first divergence
 

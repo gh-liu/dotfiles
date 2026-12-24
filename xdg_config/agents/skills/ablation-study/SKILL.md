@@ -1,6 +1,6 @@
 ---
 name: ablation-study
-description: Design, run, and interpret controlled ablation studies. Use when isolating causal effects with matched baseline comparisons, testing interactions, quantifying uncertainty in paired runs, or finding the minimal set of necessary edits.
+description: Judge a causal conclusion with a controlled ablation study. Use when isolating one factor's effect with matched baseline comparisons, testing interactions, quantifying uncertainty in paired runs, or finding the minimal set of necessary edits. Skip implementing the change under test.
 metadata:
   kind: practice
 ---

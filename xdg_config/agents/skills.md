@@ -21,33 +21,9 @@
 
 书籍与论文提供判断方法，工具文档说明特定实现的行为。各节将这些依据用于工程场景，具体操作按项目契约和授权范围执行。部分资料只核对了书目、摘要或节选。文中场景供复核判断使用，论文中的数据仅适用于其报告的实验条件。
 
-## 理解与诊断
+## 问题
 
-### [`code-reading`](skills/code-reading/SKILL.md) · 沿一次调用解释行为
-
-读代码时，先用 [Sillito 等人的研究][questions-programmers-ask-during-software-evolution] 的问题分类确定要解释的是“谁调用它”“值从哪来”还是“改动会影响谁”。[Hermans][the-programmer-s-brain] 和 [Goedecke][how-to-read-code] 帮助缩小一次阅读需要记住的上下文，[Spinellis][code-reading-the-open-source-perspective] 和 [Naur][programming-as-theory-building] 则提醒读者重建实现背后的设计理由。把设计理由暂列为解释，直到契约、测试或历史记录能支持它。
-
-要确认动态分派选中了哪个实现，可参照 [VS Code 调试指南][vs-code-debugging] 检查实际调用栈。跨进程时，借助 [OpenTelemetry][context-propagation] 的上下文传播连接请求。一次轨迹能证明这次走了哪条路径，不能排除其他配置下的分支。分析变更时固定输入和配置，同时沿调用方和被调用方两个方向追踪。用 [Legacy Seam][legacy-seam] 描述替换点时，也要说明测试替换了哪些真实行为。
-
-**检验场景**　用两个同名实现和一次运行轨迹，检查解释能否指出实际调用的是哪一个。
-
-### [`failure-diagnosis`](skills/failure-diagnosis/SKILL.md) · 定位首次偏离
-
-[Zeller《Why Programs Fail》][why-programs-fail]、[Agans][about-the-book-debugging-rules] 和 [Google SRE 排障指南][google-sre-effective-troubleshooting] 都把排障建立在可观察差异上。先写出互相竞争的解释，以及能让它们产生不同预测的最小检查。[Fowler 的差异调试][diff-debugging] 与 [git bisect][git-git-bisect-documentation] 适合把回归缩到版本区间，前提是同一判据在候选版本上都有意义。构建不了的中间版本应记为无法判断。
-
-[Delta Debugging][simplifying-and-isolating-failure-inducing-input] 通过删减输入找出仍能触发错误的组合，[Zeller 的因果链研究][isolating-cause-effect-chains-from-computer] 通过干预程序状态追踪因果链。前者缩小复现条件，后者检验机制。若只有某个调度顺序才失败，先保存运行轨迹和复现频率，别把一次重跑成功当成推翻假设的证据。
-
-**检验场景**　若坏版本同时换了依赖和配置，单独回退其中一项能否改变同一个失败结果？
-
-### [`performance-profiling`](skills/performance-profiling/SKILL.md) · 识别测量偏差
-
-[SRE 黄金信号][google-sre-sre-responsibilities-and-management] 和 [The Tail at Scale][the-tail-at-scale] 从用户看到的延迟、流量与错误出发，[Gregg《Systems Performance》][systems-performance] 和 [USE 检查表][use-method-linux-checklist] 从资源使用、排队与错误查找原因。先定位端到端关键路径，再用 [Gregg 的 Off-CPU 分析][linux-perf-events-off-cpu-time] 检查等待与阻塞。仅看 CPU 火焰图会遗漏线程未运行时的耗时。
-
-[Brooker 的负载模型分析][open-and-closed-omission-and-collapse] 与 [Grafana k6][open-and-closed-models] 解释客户端等待如何改变实际到达率。闭环适合模拟固定并发用户，独立到达的请求则需关注计划发出量、实际发出量与丢弃量。结合 [Mytkowicz 等人的测量研究][producing-wrong-data-without-doing-anything] 和 [主动基准分析][active-benchmarking]，复测时固定构建参数与运行环境、交替运行版本，同时检查负载生成器是否先饱和。
-
-**检验场景**　服务停顿时记录计划到达量与实际发出量。两次压测负载不同，就不能只凭 p99 比较优化效果。
-
-## 问题澄清与方案设计
+这个域的对象是要解决的问题和通过条件。
 
 ### [`problem-clarification`](skills/problem-clarification/SKILL.md) · 发现真实需求并陈述问题
 
@@ -71,6 +47,34 @@
 
 **检验场景**　“至多扣一次”允许永远不扣款。再问合法请求应在什么条件下完成，别凭空指定超时值。
 
+## 方案
+
+这个域的对象是现状和候选做法。
+
+### [`code-reading`](skills/code-reading/SKILL.md) · 沿一次调用解释行为
+
+读代码时，先用 [Sillito 等人的研究][questions-programmers-ask-during-software-evolution] 的问题分类确定要解释的是“谁调用它”“值从哪来”还是“改动会影响谁”。[Hermans][the-programmer-s-brain] 和 [Goedecke][how-to-read-code] 帮助缩小一次阅读需要记住的上下文，[Spinellis][code-reading-the-open-source-perspective] 和 [Naur][programming-as-theory-building] 则提醒读者重建实现背后的设计理由。把设计理由暂列为解释，直到契约、测试或历史记录能支持它。
+
+要确认动态分派选中了哪个实现，可参照 [VS Code 调试指南][vs-code-debugging] 检查实际调用栈。跨进程时，借助 [OpenTelemetry][context-propagation] 的上下文传播连接请求。一次轨迹能证明这次走了哪条路径，不能排除其他配置下的分支。分析变更时固定输入和配置，同时沿调用方和被调用方两个方向追踪。用 [Legacy Seam][legacy-seam] 描述替换点时，也要说明测试替换了哪些真实行为。
+
+**检验场景**　用两个同名实现和一次运行轨迹，检查解释能否指出实际调用的是哪一个。
+
+### [`failure-diagnosis`](skills/failure-diagnosis/SKILL.md) · 定位首次偏离
+
+[Zeller《Why Programs Fail》][why-programs-fail]、[Agans][about-the-book-debugging-rules] 和 [Google SRE 排障指南][google-sre-effective-troubleshooting] 都把排障建立在可观察差异上。先写出互相竞争的解释，以及能让它们产生不同预测的最小检查。[Fowler 的差异调试][diff-debugging] 与 [git bisect][git-git-bisect-documentation] 适合把回归缩到版本区间，前提是同一判据在候选版本上都有意义。构建不了的中间版本应记为无法判断。
+
+[Delta Debugging][simplifying-and-isolating-failure-inducing-input] 通过删减输入找出仍能触发错误的组合，[Zeller 的因果链研究][isolating-cause-effect-chains-from-computer] 通过干预程序状态追踪因果链。前者缩小复现条件，后者检验机制。若只有某个调度顺序才失败，先保存运行轨迹和复现频率，别把一次重跑成功当成推翻假设的证据。
+
+**检验场景**　若坏版本同时换了依赖和配置，单独回退其中一项能否改变同一个失败结果？
+
+### [`performance-profiling`](skills/performance-profiling/SKILL.md) · 识别测量偏差
+
+[SRE 黄金信号][google-sre-sre-responsibilities-and-management] 和 [The Tail at Scale][the-tail-at-scale] 从用户看到的延迟、流量与错误出发，[Gregg《Systems Performance》][systems-performance] 和 [USE 检查表][use-method-linux-checklist] 从资源使用、排队与错误查找原因。先定位端到端关键路径，再用 [Gregg 的 Off-CPU 分析][linux-perf-events-off-cpu-time] 检查等待与阻塞。仅看 CPU 火焰图会遗漏线程未运行时的耗时。
+
+[Brooker 的负载模型分析][open-and-closed-omission-and-collapse] 与 [Grafana k6][open-and-closed-models] 解释客户端等待如何改变实际到达率。闭环适合模拟固定并发用户，独立到达的请求则需关注计划发出量、实际发出量与丢弃量。结合 [Mytkowicz 等人的测量研究][producing-wrong-data-without-doing-anything] 和 [主动基准分析][active-benchmarking]，测量时固定构建参数与运行环境，同时检查负载生成器是否先饱和。这个 skill 只负责定位当前瓶颈，不负责提出优化方案或判定改动后的收益。
+
+**检验场景**　服务停顿时记录计划到达量与实际发出量。两次压测负载不同，就不能只凭 p99 判断当前慢在哪里。
+
 ### [`domain-driven-design`](skills/domain-driven-design/SKILL.md) · 围绕不变量划分一致性边界
 
 [Evans][domain-driven-design-eric-evans]、[Ubiquitous Language][ubiquitous-language] 和 [Bounded Context][bounded-context] 先解决术语归属，[Vernon 的实现指南][implementing-domain-driven-design]、[Effective Aggregate Design][effective-aggregate-design-part-i-modeling] 和 [微软的战术 DDD 指南][microsoft-tactical-ddd] 再解决哪些变化必须共同提交。拿一个具体命令问领域专家，假如系统在两次写入之间停机，什么状态绝对不能对外出现？由答案决定一致性边界。
@@ -87,23 +91,13 @@
 
 **检验场景**　缓存位置与失效策略通常可以组合。哪种部署条件会使其中某个组合不可行？
 
-### [`spec-authoring`](skills/spec-authoring/SKILL.md) · 写清可检验的外部契约
+## 决策
 
-[API Design Patterns][api-design-patterns-jj-geewax] 和 [AIP-180][aip-180-backwards-compatibility] 将兼容性落到已有调用方的可观察行为，[消费者驱动契约][consumer-driven-contracts] 和 [Contract Test][contract-test] 用消费者契约测试捕捉漂移。先列出输入、输出、错误、默认值和状态转移，再标明 schema 能强制哪些条款。[RFC 8174][rfc-8174] 适用于声明采用 BCP 14 的规范。
+这个域的对象是要拍板的决定。目前没有自建 skill。
 
-[Lutz 的需求错误研究][analyzing-software-requirements-errors-in-safety] 提醒评审者检查边界条件与接口假设。高风险并发协议可参考 [Lamport《Specifying Systems》][specifying-systems] 和 [AWS 的形式化方法实践][how-amazon-web-services-uses-formal]，尝试枚举超时、重试与乱序的执行序列。模型的性质依赖建模假设，仍需验证代码是否实现模型，尤其是持久化与外部副作用的先后次序。
+## 执行
 
-**检验场景**　新增枚举值时，旧客户端收到未知值的行为是否明确？示例、正文和 schema 是否一致？
-
-### [`adr-management`](skills/adr-management/SKILL.md) · 保留决策的适用条件
-
-[Fundamentals of Software Architecture][fundamentals-of-software-architecture-architecture-decisions] 和 [决策视图研究][the-decision-view-s-role-in] 从长期架构影响筛选值得记录的决定，[Nygard][documenting-architecture-decisions]、[Zimmermann][how-to-create-architectural-decision-records] 和 [MADR][adr-template] 帮助把文字收敛到决策背景、否决理由和后果。若变动容易撤回且局限于实现，先判断代码或提交说明能否表达全部理由。
-
-[GitHub 上的 ADR 研究][using-architecture-decision-records-in-open] 调查了开源仓库中 ADR 的实际采用情况，不能据此规定每个项目需要多少条记录。结合 [AWS 的 ADR 流程][aws-adr-process] 处理替代关系，明确哪条记录目前生效、哪项假设变化会触发复议。新方案仍在提议阶段时，不应提前把旧决定标为失效。
-
-**检验场景**　原来只支持单机的前提消失后，读者能否从旧记录找到当前有效决策，以及重新评估的原因？
-
-## 编码
+这个域的对象是正在落地的改动和接入。
 
 ### [`code-structuring`](skills/code-structuring/SKILL.md) · 围绕变化组织模块
 
@@ -113,11 +107,19 @@
 
 **检验场景**　替换输入格式时，哪些业务调用点还要重复判断字段是否合法？提取函数后是否真的减少了这种依赖？
 
-## 审查与验证
+## 验证
 
-### [`code-and-design-review`](skills/code-and-design-review/SKILL.md) · 判断发现是否成立
+这个域的对象是被检查的产物或结果。设计评审和代码评审分开，因为对象不同。
 
-[Wiegers][peer-reviews-in-software-a-practical]、[Software Engineering at Google][software-engineering-at-google-code-review] 和 [Google 评审指南][google-what-to-look-for-in] 说明评审目标和检查范围，[微软的评审研究][expectations-outcomes-and-challenges-of-modern] 和 [Google 的评审研究][modern-code-review-a-case-study] 还强调理解变更和知识传递。先从调用方契约复述变化，检查基线，再用可达触发条件证明具体后果。论文中的团队观察不能决定本项目的阻塞等级。
+### [`design-review`](skills/design-review/SKILL.md) · 审查设计产物
+
+设计评审的对象是提案、规格或计划。先看问题是否成立、假设是否站得住、通过条件能否拒绝近似反例。早期提案不能用代码路径或测试结果来证明。
+
+**检验场景**　一份还没有实现细节的提案，是否被误要求提供文件级证据？
+
+### [`code-review`](skills/code-review/SKILL.md) · 审查代码改动
+
+[Wiegers][peer-reviews-in-software-a-practical]、[Software Engineering at Google][software-engineering-at-google-code-review] 和 [Google 评审指南][google-what-to-look-for-in] 说明评审目标和检查范围，[微软的评审研究][expectations-outcomes-and-challenges-of-modern] 和 [Google 的评审研究][modern-code-review-a-case-study] 还强调理解变更和知识传递。代码评审的对象是 diff、提交或实现。先从调用方契约复述变化，检查基线，用可达触发条件证明具体后果。论文中的团队观察不能决定本项目的阻塞等级。
 
 [Google 的小变更指南][small-cls] 让评审对象便于理解，[Google 的反馈建议][better-feedback-makes-for-faster-reviews] 和 [尊重式评审实践][google-testing-blog-code-health-respectful] 让意见便于回应。较大的原子变更也可能合理。若拆分会让任一阶段破坏接口，应优先解释迁移顺序。报告里把确认缺陷、待核实风险和偏好分开。
 
@@ -147,33 +149,9 @@
 
 **检验场景**　若 A 只在启用 B 时有效，比较基线、A、B、A+B 四组。报告 A 在两种 B 状态下分别带来多少变化。
 
-## 工具使用
+## 交付
 
-### [`git-commit`](skills/git-commit/SKILL.md) · 保持提交可单独核查
-
-[Pro Git][pro-git-contributing-to-a-project]、[Herzig 与 Zeller][the-impact-of-tangled-code-changes] 与 [Linux 补丁指南][submitting-patches-the-essential-guide-to] 共同支持按可解释的变化拆分。[Chris Beams][how-to-write-a-git-commit] 说明如何把目的写进提交说明。若更改契约时必须同步迁移调用方与测试，就一起交付。一个文件也可能包含两个可独立回退的目的。
-
-[Git 对象模型][git-git-objects]、[git diff][git-git-diff-documentation] 和 [git add][git-git-add] 解释工作区、索引与提交树的差别。用部分暂存后，工作区测试可能借用了下一次提交的修复。按 [git bisect][git-git-bisect-documentation] 的回归定位需求检查中间提交，必要时独立检验索引快照。历史重写的授权范围由项目决定。
-
-**检验场景**　工作区有尚未暂存的修复时，如何确认提交本身也能通过测试？
-
-### [`gemini-decisions`](skills/gemini-decisions/SKILL.md) · 区分输出语义与决策阈值
-
-先按 [Google 的模型说明][google-gemini-decision-2]、[Decisions API][google-decisions-api] 和 [请求与响应定义][creating-a-decision-gemini-api] 区分题型、返回字段与请求失败。等级期望、最可能的等级、模型置信度和行动阈值回答不同问题。安全拦截或传输失败应单独处理，不能当作否定回答。
-
-[ISL][an-introduction-to-statistical-learning]、[Guo 等人的校准研究][on-calibration-of-modern-neural-networks] 和 [scikit-learn 校准示例][probability-calibration-curves-scikit-learn-1] 提供概率解释与校准方法，[Ovadia 等人][can-you-trust-your-model-s] 说明分布变化可能损害可靠性。对有真实标签的事件分桶比较预测概率和实际频率，再按 [Google 分类阈值指南][thresholds-and-the-confusion-matrix]、[成本敏感分类示例][post-tuning-the-decision-threshold-for] 用误判成本选择阈值。等级分布的集中程度不能直接当作事件正确率。
-
-**检验场景**　等级 0、1、2 的概率为 0.55、0、0.45 时，期望为 0.9。四舍五入选到概率为零的等级。另测被拦截的请求能否与否定判断区分。
-
-## 人类交互与记忆沉淀
-
-### [`agents-md-authoring`](skills/agents-md-authoring/SKILL.md) · 检验仓库指令的净效果
-
-[Google 的文档实践][software-engineering-at-google-documentation]、[Anthropic 的上下文工程][effective-context-engineering-for-ai-agents] 和 [Agent Skills][equipping-agents-with-agent-skills-anthropic] 提供常驻说明与按需加载的取舍。先查 [Codex][codex-custom-instructions-with-agents-md]、[Copilot][adding-repository-custom-instructions-for-github]、[Claude Code][how-claude-remembers-your-project-claude] 支持的文件名与作用范围，再核实目标工具实际加载了什么。[Agent READMEs][agent-readmes-an-empirical-study-of] 是仓库文件使用情况的观察研究，常见写法未必提高任务成功率。
-
-[Lulla 等人][on-the-impact-of-agents-md] 在 10 个仓库的 124 个 PR 上报告运行时间中位数下降 28.64%，输出 token 数中位数下降 16.58%。[Gloaguen 等人][evaluating-agents-md] 在另一组基准中观察到推理成本增加超过 20%，成功率倾向下降。[Khatri 的小样本消融研究][do-context-files-help-coding-agents] 提醒区分缺少仓库信息和执行能力不足。输出 token、总成本和任务成功率不能互相替代。在本项目比较指令效果时，可同时记录指令加载、目标错误、任务通过率与成本。
-
-**检验场景**　固定任务、模型、起始版本与检查，比较有无某条指令时的错误率、成本和其他任务回退。只看到代理复述规则还不够。
+这个域的对象是交给别人的产物。
 
 ### [`technical-writing`](skills/technical-writing/SKILL.md) · 按读者任务组织内容
 
@@ -190,6 +168,22 @@
 按 [Datawrapper 的色觉建议][what-to-consider-when-visualizing-data] 和 [W3C 复杂图像指南][complex-images]，不要让颜色独自承担含义，给复杂图保留可读的文字或数据。针对代码解释，实测路径与推断分支应可区分。最终在实际终端宽度或文档渲染器里检查，确保缩小后仍能回答原问题。
 
 **检验场景**　读者要找延迟差异还是调用方向？前者可用同尺度的点图，后者可用标出调用关系的组件图。
+
+### [`git-commit`](skills/git-commit/SKILL.md) · 保持提交可单独核查
+
+[Pro Git][pro-git-contributing-to-a-project]、[Herzig 与 Zeller][the-impact-of-tangled-code-changes] 与 [Linux 补丁指南][submitting-patches-the-essential-guide-to] 共同支持按可解释的变化拆分。[Chris Beams][how-to-write-a-git-commit] 说明如何把目的写进提交说明。若更改契约时必须同步迁移调用方与测试，就一起交付。一个文件也可能包含两个可独立回退的目的。
+
+[Git 对象模型][git-git-objects]、[git diff][git-git-diff-documentation] 和 [git add][git-git-add] 解释工作区、索引与提交树的差别。用部分暂存后，工作区测试可能借用了下一次提交的修复。按 [git bisect][git-git-bisect-documentation] 的回归定位需求检查中间提交，必要时独立检验索引快照。历史重写的授权范围由项目决定。
+
+**检验场景**　工作区有尚未暂存的修复时，如何确认提交本身也能通过测试？
+
+### [`agents-md-authoring`](skills/agents-md-authoring/SKILL.md) · 检验仓库指令的净效果
+
+[Google 的文档实践][software-engineering-at-google-documentation]、[Anthropic 的上下文工程][effective-context-engineering-for-ai-agents] 和 [Agent Skills][equipping-agents-with-agent-skills-anthropic] 提供常驻说明与按需加载的取舍。先查 [Codex][codex-custom-instructions-with-agents-md]、[Copilot][adding-repository-custom-instructions-for-github]、[Claude Code][how-claude-remembers-your-project-claude] 支持的文件名与作用范围，再核实目标工具实际加载了什么。[Agent READMEs][agent-readmes-an-empirical-study-of] 是仓库文件使用情况的观察研究，常见写法未必提高任务成功率。
+
+[Lulla 等人][on-the-impact-of-agents-md] 在 10 个仓库的 124 个 PR 上报告运行时间中位数下降 28.64%，输出 token 数中位数下降 16.58%。[Gloaguen 等人][evaluating-agents-md] 在另一组基准中观察到推理成本增加超过 20%，成功率倾向下降。[Khatri 的小样本消融研究][do-context-files-help-coding-agents] 提醒区分缺少仓库信息和执行能力不足。输出 token、总成本和任务成功率不能互相替代。在本项目比较指令效果时，可同时记录指令加载、目标错误、任务通过率与成本。
+
+**检验场景**　固定任务、模型、起始版本与检查，比较有无某条指令时的错误率、成本和其他任务回退。只看到代理复述规则还不够。
 
 [questions-programmers-ask-during-software-evolution]: <https://dl.acm.org/doi/10.1145/1181775.1181779> "Questions Programmers Ask During Software Evolution Tasks"
 [the-programmer-s-brain]: <https://www.manning.com/books/the-programmers-brain> "The Programmer’s Brain"
@@ -253,21 +247,6 @@
 [end-to-end-arguments-in-system]: <https://dl.acm.org/doi/10.1145/357401.357402> "End-to-end arguments in system design"
 [the-law-of-leaky-abstractions]: <https://www.joelonsoftware.com/2002/11/11/the-law-of-leaky-abstractions/> "The Law of Leaky Abstractions"
 [nasa-6-8-decision-analysis]: <https://www.nasa.gov/reference/6-8-decision-analysis/> "NASA §6.8 · Decision Analysis"
-[api-design-patterns-jj-geewax]: <https://www.manning.com/books/api-design-patterns> "API Design Patterns - JJ Geewax"
-[aip-180-backwards-compatibility]: <https://google.aip.dev/180> "AIP-180: Backwards compatibility"
-[consumer-driven-contracts]: <https://martinfowler.com/articles/consumerDrivenContracts.html> "Consumer-Driven Contracts"
-[contract-test]: <https://martinfowler.com/bliki/ContractTest.html> "Contract Test"
-[rfc-8174]: <https://www.rfc-editor.org/info/rfc8174/> "RFC 8174"
-[analyzing-software-requirements-errors-in-safety]: <https://ntrs.nasa.gov/citations/20060038948> "Analyzing Software Requirements Errors in Safety-Critical, Embedded Systems"
-[specifying-systems]: <https://lamport.azurewebsites.net/tla/book.html> "Specifying Systems"
-[how-amazon-web-services-uses-formal]: <https://www.amazon.science/publications/how-amazon-web-services-uses-formal-methods> "How Amazon Web Services uses formal methods - Amazon Science"
-[fundamentals-of-software-architecture-architecture-decisions]: <https://www.oreilly.com/library/view/fundamentals-of-software/9781492043447/ch19.html> "Fundamentals of Software Architecture · Architecture Decisions"
-[the-decision-view-s-role-in]: <https://doi.org/10.1109/ms.2009.52> "The Decision View’s Role in Software Architecture Practice"
-[documenting-architecture-decisions]: <https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions> "Documenting Architecture Decisions"
-[how-to-create-architectural-decision-records]: <https://ozimmer.ch/practices/2023/04/03/ADRCreation.html> "How to create Architectural Decision Records (ADRs) — and how not to"
-[adr-template]: <https://adr.github.io/madr/decisions/adr-template.html> "ADR Template"
-[using-architecture-decision-records-in-open]: <https://doi.org/10.1109/access.2023.3287654> "Using Architecture Decision Records in Open Source Projects—An MSR Study on GitHub"
-[aws-adr-process]: <https://docs.aws.amazon.com/prescriptive-guidance/latest/architectural-decision-records/adr-process.html> "AWS · ADR Process"
 [on-the-criteria-to-be-used]: <https://doi.org/10.1145/361598.361623> "On the Criteria To Be Used in Decomposing Systems into Modules"
 [a-philosophy-of-software-design]: <https://web.stanford.edu/~ouster/cgi-bin/book.php> "A Philosophy of Software Design"
 [refactoring-extract-function]: <https://refactoring.com/catalog/extractFunction.html> "Refactoring · Extract Function"
@@ -316,15 +295,6 @@
 [git-git-objects]: <https://git-scm.com/book/en/v2/Git-Internals-Git-Objects> "Git - Git Objects"
 [git-git-diff-documentation]: <https://git-scm.com/docs/git-diff> "Git - git-diff Documentation"
 [git-git-add]: <https://git-scm.com/docs/git-add> "Git · git add"
-[google-gemini-decision-2]: <https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-decision-2/> "Google · Gemini Decision 2"
-[google-decisions-api]: <https://aistudio.google.com/docs/decisions-api> "Google · Decisions API"
-[creating-a-decision-gemini-api]: <https://aistudio.google.com/api-reference/decisions/create-decision> "Creating a decision - Gemini API"
-[an-introduction-to-statistical-learning]: <https://www.statlearning.com/> "An Introduction to Statistical Learning"
-[on-calibration-of-modern-neural-networks]: <https://proceedings.mlr.press/v70/guo17a/guo17a.pdf> "On Calibration of Modern Neural Networks"
-[probability-calibration-curves-scikit-learn-1]: <https://scikit-learn.org/stable/auto_examples/calibration/plot_calibration_curve.html> "Probability Calibration curves — scikit-learn 1.10.0 documentation"
-[can-you-trust-your-model-s]: <https://proceedings.neurips.cc/paper_files/paper/2019/file/8558cb408c1d76621371888657d2eb1d-Paper.pdf> "Can you trust your model's uncertainty? Evaluating predictive uncertainty under dataset shift"
-[thresholds-and-the-confusion-matrix]: <https://developers.google.com/machine-learning/crash-course/classification/thresholding> "Thresholds and the confusion matrix"
-[post-tuning-the-decision-threshold-for]: <https://scikit-learn.org/stable/auto_examples/model_selection/plot_cost_sensitive_learning.html> "Post-tuning the decision threshold for cost-sensitive learning — scikit-learn 1.10.0 documentation"
 [software-engineering-at-google-documentation]: <https://abseil.io/resources/swe-book/html/ch10.html> "Software Engineering at Google · Documentation"
 [effective-context-engineering-for-ai-agents]: <https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents> "Effective Context Engineering for AI Agents"
 [equipping-agents-with-agent-skills-anthropic]: <https://www.anthropic.com/research/equipping-agents-for-the-real-world-with-agent-skills> "Equipping agents with Agent Skills Anthropic"

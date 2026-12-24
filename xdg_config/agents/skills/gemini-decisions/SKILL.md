@@ -1,6 +1,6 @@
 ---
 name: gemini-decisions
-description: Use the Gemini Decisions API for closed-ended judgments. Use when building Gemini Decision 2 requests, choosing question types, interpreting probabilities, calibrating thresholds or diagnosing API errors and safety blocks.
+description: Integrate the Gemini Decisions API for closed-ended judgments. Use when building Gemini Decision 2 requests, choosing question types, interpreting probabilities, calibrating thresholds or diagnosing API errors and safety blocks. Skip engineering option selection, and skip Jev, TypeSafe, or generic harness classifier calls unless targeting the Google Gemini Decisions API.
 compatibility: Live requests require network access to the Gemini Decisions API and a GEMINI_API_KEY.
 metadata:
   kind: tactic

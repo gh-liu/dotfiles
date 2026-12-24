@@ -1,6 +1,6 @@
 ---
 name: acceptance-criteria
-description: Define implementation-independent acceptance criteria and concrete scenarios for a known requirement. Use when specifying observable outcomes, measurable thresholds or safety and progress guarantees. Skip implementation of test suites and graders.
+description: Define the pass conditions for a known requirement. Use when specifying observable outcomes, measurable thresholds, or safety and progress guarantees. Skip clarifying the problem itself, and skip implementing test suites or graders.
 metadata:
   kind: strategy
 ---

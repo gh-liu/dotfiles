@@ -1,6 +1,6 @@
 ---
 name: solution-exploration
-description: Compare viable engineering solutions to a defined problem. Use when establishing design constraints, generating distinct alternatives, or evaluating a minimal baseline and other options for trade-offs, operational risks and unverified assumptions.
+description: Compare candidate solutions for a defined problem. Use when establishing design constraints, generating distinct alternatives, or evaluating a minimal baseline and other options for trade-offs, operational risks and unverified assumptions. Skip clarifying the problem or implementing the chosen change.
 metadata:
   kind: strategy
 ---

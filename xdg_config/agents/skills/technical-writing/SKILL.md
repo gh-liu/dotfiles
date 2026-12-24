@@ -1,6 +1,6 @@
 ---
 name: technical-writing
-description: Write and revise clear technical prose for a specific audience. Use when organizing decision summaries, procedures, handoffs, PR descriptions or component contracts around the reader’s task and verifying claims against evidence.
+description: Write a technical explanation for a specific reader. Use when organizing decision summaries, procedures, handoffs, PR descriptions or code-anchored reference notes around the reader’s task and verifying claims against evidence. Skip normative specifications and evolving external API or protocol contracts.
 metadata:
   kind: tactic
 ---
@@ -17,7 +17,7 @@ Identify who will read the text and what they need to do afterward. When revisin
 - **Following a procedure.** Order steps for execution, put prerequisites first and keep commands copyable. For each state change, describe the success signal and when to stop, investigate or recover. If retries could duplicate an effect, explain how to check whether the operation succeeded.
 - **Reviewing a pull request.** Lead the PR description with the change in observable behavior, affected callers, and verification results. Highlight the trade-off or remaining risk that needs the reviewer’s attention.
 - **Taking over work.** Lead with current status and impact scope, then completed work, verification results (flagging any results made stale by later edits), remaining tasks, blockers, and durable on-disk artifacts with their persistence state separately from session-only findings.
-- **Documenting a component contract.** Record external interfaces, invariants, side effects, error boundaries, and verification commands anchored to exact `file:symbol` references; omit internal loops, variable names, and private helpers. When checking docs against live code, report only concrete divergences rather than summarizing what still matches.
+- **Documenting existing module behavior.** Record the current external interfaces, invariants, side effects, error boundaries, and verification commands anchored to exact `file:symbol` references. Omit internal loops, variable names, and private helpers. Do not invent missing defaults or new normative clauses. When checking docs against live code, report only concrete divergences rather than summarizing what still matches.
 
 ## Keep claims clear and verifiable
 

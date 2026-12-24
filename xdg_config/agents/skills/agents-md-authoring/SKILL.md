@@ -1,6 +1,6 @@
 ---
 name: agents-md-authoring
-description: Write, review, and maintain project AGENTS.md files. Use when deciding which repository instructions to keep, scoping rules across directories, resolving stale or conflicting guidance, or checking whether an instruction changes agent behavior.
+description: Write the repository instructions in a project AGENTS.md. Use when deciding which instructions to keep, scoping rules across directories, resolving stale or conflicting guidance, or checking whether an instruction changes agent behavior. Skip ordinary coding tasks that only need to read those instructions.
 metadata:
   kind: tactic
 ---

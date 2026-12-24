@@ -25,7 +25,7 @@ metadata:
 ---
 ```
 
-- `name`: Match the parent directory name (1–64 lowercase ASCII letters, digits, and single internal hyphens). Use a natural noun phrase with the domain or object first. Prefer two words, but keep a longer name when it distinguishes the scope (`code-and-design-review`). Use established terms (`failure-diagnosis`, `ablation-study`) rather than forcing an `-ing` ending. Preserve conventional plurals and product names (`acceptance-criteria`, `gemini-decisions`).
+- `name`: Match the parent directory name (1–64 lowercase ASCII letters, digits, and single internal hyphens). Use a natural noun phrase with the domain or object first. Prefer two words, but keep a longer name when it distinguishes the scope (`code-review`). Use established terms (`failure-diagnosis`, `ablation-study`) rather than forcing an `-ing` ending. Preserve conventional plurals and product names (`acceptance-criteria`, `gemini-decisions`).
 - `description`: Use a single line (at most 1024 characters). Quote YAML-sensitive text such as `: ` or `# `. Avoid multiline block scalars.
 - `metadata.kind`: Spec-compliant `string -> string` authoring label for human review. No script reads or checks it, and it is not injected into model routing lists. Classify each self-maintained skill as `strategy`, `tactic`, or `practice` under the boundaries below.
 - **Routing**: Start with the task, then give concrete triggers in a `Use when ...` sentence. Add an exclusion only to distinguish a likely competing task. Do not name sibling skills or summarize the procedure here.
@@ -44,10 +44,12 @@ metadata:
 ## Boundaries and layering
 
 - **Strategy vs. tactics (`metadata.kind`)**: Keep judgment frameworks orthogonal to carrier/tool execution so skills compose cleanly without drift:
-  - `strategy`: Tool- and carrier-independent judgment or framing principles (e.g., `problem-clarification`, `solution-exploration`, `failure-diagnosis`, `code-structuring`, `code-and-design-review`). Do not bind specific document templates, layout rules, or CLI commands.
-  - `tactic`: Tool/CLI workflows, document/record governance, or communication craft (e.g., `technical-writing`, `visual-explanation`, `adr-management`, `git-commit`). Do not duplicate general reasoning principles owned by a `strategy` skill.
+  - `strategy`: Tool- and carrier-independent judgment or framing principles (e.g., `problem-clarification`, `solution-exploration`, `failure-diagnosis`, `code-structuring`, `code-review`). Do not bind specific document templates, layout rules, or CLI commands.
+  - `tactic`: Tool/CLI workflows, document/record governance, or communication craft (e.g., `technical-writing`, `visual-explanation`, `git-commit`). Do not duplicate general reasoning principles owned by a `strategy` skill.
   - `practice`: Tightly coupled strategy and execution hygiene for a single closed-loop task (e.g., `behavior-testing`, `ablation-study`, `code-reading`). Allow this only when the tactical hygiene has no standalone reuse outside that strategy and splitting them would risk partial loading; still separate judgment criteria from execution hygiene inside the file.
 - **Cross-skill boundaries**: Keep each skill self-contained and composable without conflicting defaults for the same decision. When a self-maintained skill overlaps with a third-party skill, narrow its scope in `description` via negative triggers rather than editing the third-party skill.
+- **Neighbor skills**: Skills that compete for similar requests must give shared words distinct meanings. A clarification scenario is not an acceptance scenario. A domain consistency boundary is not a code module. An acceptance criterion is not a test or a reusable grader. A reader-facing note does not invent missing contract defaults.
+- **Inventory vs. kind**: Keep the human inventory in [../README.md](../README.md). `metadata.kind` stays an authoring label and does not define that inventory.
 - **L0 overlap**: Treat [AGENTS.md](../AGENTS.md) as the source of global collaboration and engineering rules. Keep only skill-specific decisions, mechanics, and counterexamples. Mention internal process labels only where a workflow risks exposing them in the answer.
 
 ## Semantic lint

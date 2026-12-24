@@ -1,6 +1,6 @@
 ---
 name: verifier-building
-description: Build and calibrate a reusable verifier for candidate outputs. Use when designing feedback for automated search, implementing scoring and verdict logic, guarding against overfitting, or checking a grader against known outcomes.
+description: Judge a reusable verifier for candidate outputs. Use when designing feedback for automated search, implementing scoring and verdict logic, guarding against overfitting, or checking a grader against known outcomes. Skip one-off checks of a single candidate.
 metadata:
   kind: practice
 ---

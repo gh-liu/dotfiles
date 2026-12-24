@@ -1,6 +1,6 @@
 ---
 name: visual-explanation
-description: Choose and simplify diagrams, tables, charts, diffs, and screenshots for technical explanations. Use when matching a visual to a reader’s question, grounding it in evidence, or adapting it to the output medium.
+description: Make a visual explanation of a technical question. Use when choosing and simplifying a diagram, table, chart, diff, or screenshot to match the reader’s question, ground it in evidence, or adapt it to the output medium. Skip prose that is already clearer than a visual.
 metadata:
   kind: tactic
 ---

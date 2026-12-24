@@ -1,6 +1,6 @@
 ---
 name: code-reading
-description: Trace execution paths and explain code behavior to a reader. Use when walking through concrete inputs and outputs, following direct or indirect calls, or comparing effects on callers before and after a diff. Skip requests for a file location or line number alone.
+description: Explain the current state of existing code. Use when walking through concrete inputs and outputs, following direct or indirect calls, or comparing effects on callers before and after a diff. Skip requests for a file location or line number alone, and skip judging whether a change is acceptable.
 metadata:
   kind: practice
 ---

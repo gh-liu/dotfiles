@@ -1,6 +1,6 @@
 ---
 name: code-structuring
-description: Structure non-trivial code changes and refactors. Use when improving readability at call sites or in complex control flow, decomposing modules around likely changes, modeling states in types, migrating shared interfaces, or separating behavior-preserving changes from new functionality.
+description: Shape the code structure of a change. Use when improving readability at call sites or in complex control flow, decomposing modules around likely changes, modeling states in types, migrating shared interfaces, or separating behavior-preserving changes from new functionality. Skip choosing among product or architecture options.
 metadata:
   kind: strategy
 ---

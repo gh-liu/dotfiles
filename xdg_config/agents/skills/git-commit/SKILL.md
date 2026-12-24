@@ -1,6 +1,6 @@
 ---
 name: git-commit
-description: Plan, stage, verify and review atomic Git commits. Use when deciding commit boundaries, checking a series, drafting commit messages or incorporating follow-up edits into unpushed commits.
+description: Prepare an atomic commit as the deliverable. Use when deciding commit boundaries, checking a series, drafting commit messages or incorporating follow-up edits into unpushed commits. Skip reviewing whether the code change itself is correct.
 metadata:
   kind: tactic
 ---

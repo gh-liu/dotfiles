@@ -1,6 +1,6 @@
 ---
 name: problem-clarification
-description: Clarify ambiguous software requirements and state the problem before choosing a solution. Use when identifying the underlying need, resolving scope and priorities with the user, confirming constraints and expected outcomes through concrete scenarios, or drafting a problem statement that contrasts the observed symptom with expected behavior independent of a diagnosis or fix.
+description: Clarify the problem itself before choosing a solution. Use when the request is ambiguous and you need the underlying need, scope, priorities, constraints, or a problem statement that contrasts observed symptoms with expected behavior. Skip writing pass conditions or comparing solutions.
 metadata:
   kind: strategy
 ---

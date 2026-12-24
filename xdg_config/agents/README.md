@@ -165,16 +165,36 @@ xdg_config/bin/agyprompts --dry-run
 
 ## 6. 自建 Skills 清单
 
-前四组按工程任务分类，工具使用和沟通表达贯穿各阶段。分类只用于盘点，执行时按需组合。
+按软件工程的六个域盘点：问题、方案、决策、执行、验证、交付。每个域先看对象。一个方法 skill 只归一个域，并且只处理一个对象。使用手册不进入这六个域。这只是给人看的目录。真正加载仍看各 skill 的名称和描述。不同域的 skill 可以在一次任务里一起用，没有固定先后。
 
-- **理解与诊断（逆向/存量）**：`code-reading`（追踪并按合适层级讲清代码行为与 diff）、`failure-diagnosis`（定位未知故障与回归根因）、`performance-profiling`（基于可复现测量定位瓶颈与验证优化收益）
-- **问题澄清与方案设计（正向定义）**：`problem-clarification`（澄清模糊需求与边界，并独立于实现陈述问题）、`acceptance-criteria`（独立于实现定义可证伪的验收标准与不变量）、`domain-driven-design`（从业务场景提炼统一语言、限界上下文和聚合不变量）、`solution-exploration`（根据约束提出并比较可行方案）、`spec-authoring`（起草与修订面向评审或实现交接的软件规格与外部契约）、`adr-management`（ADR 查阅、生命周期治理与记录规程）
-- **编码**：`code-structuring`（模块分解、结构重构与接口边界设计）
-- **审查与验证**：`code-and-design-review`（审阅代码、配置、设计与计划的正确性、必要性与测试缺口）、`behavior-testing`（通过测试和真实入口验证软件行为）、`verifier-building`（构建并校准用于评估候选结果的判定器）、`ablation-study`（单因素对照实验）
-- **工具使用**：`git-commit`（原子提交与本地历史整理）、`gemini-decisions`（Gemini Decision 2 请求设计与概率解读）；第三方工具见上方 `skillsu` 清单
-- **人类交互与记忆沉淀**：`agents-md-authoring`（编写与评审项目级 `AGENTS.md`，确定规则归属、清理冲突并验证行为影响）、`technical-writing`（面向决策、操作、交接与组件契约的技术写作）、`visual-explanation`（基于证据的最小图表、表格与 diff 展示）
+- **问题**
+  - 对象是问题本身：`problem-clarification`（弄清真正要解决的问题，并写成不绑定修法的问题陈述）
+  - 对象是通过条件：`acceptance-criteria`（写清怎样才算做成，不绑定具体实现）
+- **方案**
+  - 对象是代码现状：`code-reading`（顺着一次调用讲清代码实际做了什么）
+  - 对象是故障：`failure-diagnosis`（找出故障第一次偏离约定的原因）
+  - 对象是性能现状：`performance-profiling`（用可复现的测量找出当前慢在哪里，不负责开优化方案或判定收益）
+  - 对象是业务模型：`domain-driven-design`（划清业务含义，并守住必须一起成立的规则）
+  - 对象是候选方案：`solution-exploration`（在约束下比较可行方案）
+- **决策**
+  - 对象是要拍板的决定。目前没有自建 skill。长期架构决定只在 `AGENTS.md` 里提醒是否留下记录
+- **执行**
+  - 对象是正在改的代码结构：`code-structuring`（整理模块、接口、状态和重构步骤）
+- **验证**
+  - 对象是设计产物：`design-review`（审查提案、规格或计划是否站得住）
+  - 对象是代码改动：`code-review`（审查代码改动有没有缺陷、多余复杂度和漏测）
+  - 对象是软件行为：`behavior-testing`（用测试和真实入口检查软件行为）
+  - 对象是判定器：`verifier-building`（做并校准可重复使用的判定器）
+  - 对象是因果结论：`ablation-study`（用对照实验看某个改动是否真的起作用）
+- **交付**
+  - 对象是技术说明：`technical-writing`（按读者要做的事写清楚技术说明）
+  - 对象是图示：`visual-explanation`（用最少的图、表或 diff 回答问题）
+  - 对象是提交：`git-commit`（把改动整理成可单独核查的提交）
+  - 对象是仓库指令：`agents-md-authoring`（编写和检查项目 `AGENTS.md`）
 
-分类只在本节维护。`metadata.kind` 用于标注判断方法（`strategy`）、具体操作（`tactic`）或需要一起使用的判断与操作（`practice`）。详见 [Skill 编写规范](skills/README.md)和[各 Skill 的判断依据](skills.md)。
+使用手册不列入上面的分域：`gemini-decisions` 只说明 Gemini Decisions API 怎么用。
+
+分类只在本节维护。`metadata.kind` 仍只标注写法：判断方法（`strategy`）、具体操作（`tactic`），或需要一起使用的判断与操作（`practice`）。它不参与上面的分域。详见 [Skill 编写规范](skills/README.md)和[各 Skill 的判断依据](skills.md)。
 
 ## 附录
 
