@@ -50,7 +50,7 @@ function! s:ParseStashLines(lines, dir) abort
     endif
     let has_untracked = len(split(parts[3], ' \+')) >= 3
     call add(items, {
-          \ 'filename': printf('fugitive://%s//%s', a:dir, sha),
+          \ 'filename': FugitiveFind(sha, a:dir),
           \ 'module': sha,
           \ 'text': printf('%s %-10s %s%s', date, ref, has_untracked ? '[+u] ' : '', subject),
           \ 'valid': 1,
