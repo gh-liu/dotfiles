@@ -736,6 +736,12 @@ local function read_preview_file(path, limit)
 	return lines
 end
 
+local function replace_buffer_lines(buf, lines)
+	vim.bo[buf].modifiable = true
+	api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+	vim.bo[buf].modifiable = false
+end
+
 local function render_preview(buf, ctx, lines, path, ft, lnum, col, pos_end)
 	vim.bo[buf].modifiable = true
 	api.nvim_buf_set_lines(buf, 0, -1, false, lines)
@@ -747,9 +753,7 @@ local function render_preview(buf, ctx, lines, path, ft, lnum, col, pos_end)
 end
 
 function Preview.message(buf, message)
-	vim.bo[buf].modifiable = true
-	api.nvim_buf_set_lines(buf, 0, -1, false, { sanitize_line(message) })
-	vim.bo[buf].modifiable = false
+	replace_buffer_lines(buf, { sanitize_line(message) })
 end
 
 function Preview.location(buf, item, ctx, find_line)
@@ -893,36 +897,25 @@ function View.configure_win(win, opts)
 	end
 end
 
+local function create_scratch(filetype, hidden, modifiable)
+	local buf = api.nvim_create_buf(false, true)
+	vim.bo[buf].buftype = "nofile"
+	vim.bo[buf].bufhidden = hidden
+	vim.bo[buf].swapfile = false
+	vim.bo[buf].buflisted = false
+	vim.bo[buf].filetype = filetype
+	vim.bo[buf].modifiable = modifiable
+	return buf
+end
+
 function View.create(title, has_preview, has_preview_fn)
-	local input_buf = api.nvim_create_buf(false, true)
-	vim.bo[input_buf].buftype = "nofile"
-	vim.bo[input_buf].bufhidden = "wipe"
-	vim.bo[input_buf].swapfile = false
-	vim.bo[input_buf].buflisted = false
-	vim.bo[input_buf].filetype = "picker_input"
+	local input_buf = create_scratch("picker_input", "wipe", true)
 	vim.b[input_buf].minipairs_disable = true
 	vim.b[input_buf].minikeymap_disable = true
 	vim.b[input_buf].completion = false
 
-	local results_buf = api.nvim_create_buf(false, true)
-	vim.bo[results_buf].buftype = "nofile"
-	vim.bo[results_buf].bufhidden = "wipe"
-	vim.bo[results_buf].swapfile = false
-	vim.bo[results_buf].buflisted = false
-	vim.bo[results_buf].filetype = "picker_results"
-	vim.bo[results_buf].modifiable = false
-
-	local preview_buf = nil
-	if has_preview_fn then
-		preview_buf = api.nvim_create_buf(false, true)
-		vim.bo[preview_buf].buftype = "nofile"
-		-- Keep preview buffer hidden when toggled off so <M-p> can reopen it.
-		vim.bo[preview_buf].bufhidden = "hide"
-		vim.bo[preview_buf].swapfile = false
-		vim.bo[preview_buf].buflisted = false
-		vim.bo[preview_buf].filetype = "picker_preview"
-		vim.bo[preview_buf].modifiable = false
-	end
+	local results_buf = create_scratch("picker_results", "wipe", false)
+	local preview_buf = has_preview_fn and create_scratch("picker_preview", "hide", false) or nil
 
 	local input_cfg, results_cfg, preview_cfg = View.compute_layout(has_preview)
 	input_cfg.title = " " .. title .. " "
@@ -1042,7 +1035,6 @@ function View.render_results(session)
 		render_start = math.max(1, math.min(session.index - math.floor(limit / 2), #items - limit + 1))
 	end
 	local render_end = math.min(#items, render_start + limit - 1)
-	session.render_start, session.render_end = render_start, render_end
 	local lines, chunks_by_row = {}, {}
 	local result_width = api.nvim_win_is_valid(session.view.results_win)
 		and math.max(1, api.nvim_win_get_width(session.view.results_win) - 2)
@@ -1058,9 +1050,7 @@ function View.render_results(session)
 		lines[row] = table.concat(parts)
 	end
 
-	vim.bo[buf].modifiable = true
-	api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-	vim.bo[buf].modifiable = false
+	replace_buffer_lines(buf, lines)
 
 	api.nvim_buf_clear_namespace(buf, ns_results, 0, -1)
 
@@ -1070,15 +1060,10 @@ function View.render_results(session)
 
 	for i = render_start, render_end do
 		local row = i - render_start
-		if session.marked[i] == true then
+		if has_marks then
+			local marked = session.marked[i] == true
 			api.nvim_buf_set_extmark(buf, ns_results, row, 0, {
-				virt_text = { { "* ", "PickerMark" } },
-				virt_text_pos = "inline",
-				priority = 160,
-			})
-		elseif has_marks then
-			api.nvim_buf_set_extmark(buf, ns_results, row, 0, {
-				virt_text = { { "  ", "NormalFloat" } },
+				virt_text = { { marked and "* " or "  ", marked and "PickerMark" or "NormalFloat" } },
 				virt_text_pos = "inline",
 				priority = 160,
 			})
@@ -1302,7 +1287,6 @@ function Session.new(opts, view, augroup)
 	local is_static = type(source.search) ~= "function"
 	session_seq = session_seq + 1
 	return setmetatable({
-		id = session_seq,
 		source = source,
 		search_fn = is_static and Matcher.make_static_search(source) or source.search,
 		highlight_matches = source.highlight_matches == nil and is_static or source.highlight_matches,
@@ -1396,7 +1380,7 @@ function Session:request_search(force)
 	View.update_chrome(self)
 
 	local filter = { query = query, cwd = self.cwd }
-	local task = { generation = gen, completed = false, abort = nil }
+	local task = { completed = false, abort = nil }
 	self.task = task
 
 	local function apply(items)
@@ -1410,9 +1394,7 @@ function Session:request_search(force)
 		self.marked = {}
 		self.items = type(items) == "table" and items or {}
 		self.index = #self.items > 0 and 1 or 0
-		View.render_results(self)
-		View.update_preview(self)
-		View.update_chrome(self)
+		View.refresh_selection(self)
 	end
 
 	local function done(items)
@@ -1451,18 +1433,24 @@ function Session:request_search(force)
 	end
 end
 
-function Session:set_query(query)
+function Session:write_input(query, cursor_col)
 	if self.finished or not api.nvim_buf_is_valid(self.view.input_buf) then
-		return
+		return false
 	end
-	query = tostring(query or ""):gsub("[\r\n]+", " ")
 	self.suppress_change = true
 	api.nvim_buf_set_lines(self.view.input_buf, 0, -1, false, { query })
 	if api.nvim_win_is_valid(self.view.input_win) then
-		pcall(api.nvim_win_set_cursor, self.view.input_win, { 1, #query })
+		pcall(api.nvim_win_set_cursor, self.view.input_win, { 1, cursor_col or #query })
 	end
 	self.suppress_change = false
-	self:request_search(false)
+	return true
+end
+
+function Session:set_query(query)
+	query = tostring(query or ""):gsub("[\r\n]+", " ")
+	if self:write_input(query) then
+		self:request_search(false)
+	end
 end
 
 function Session:step_history(step)
@@ -1492,6 +1480,12 @@ function Session:step_history(step)
 	self:set_query(queries[next_cursor])
 end
 
+function View.refresh_selection(session)
+	View.render_results(session)
+	View.update_preview(session)
+	View.update_chrome(session)
+end
+
 function Session:move_selection(delta)
 	if self.finished then
 		return
@@ -1501,9 +1495,7 @@ function Session:move_selection(delta)
 		return
 	end
 	self.index = ((self.index - 1 + delta) % count) + 1
-	View.render_results(self)
-	View.update_preview(self)
-	View.update_chrome(self)
+	View.refresh_selection(self)
 end
 
 function Session:toggle_mark()
@@ -1522,9 +1514,7 @@ function Session:toggle_mark()
 	if #self.items > 1 then
 		self.index = (self.index % #self.items) + 1
 	end
-	View.render_results(self)
-	View.update_preview(self)
-	View.update_chrome(self)
+	View.refresh_selection(self)
 end
 
 function Session:toggle_mark_all()
@@ -1564,16 +1554,19 @@ function Session:toggle_preview()
 	View.relayout(self)
 end
 
-function Session:confirm(action)
+function Session:ensure_ready_to_confirm()
 	if self.finished then
-		return
+		return false
 	end
-	local current_query = View.read_input(self.view, self.query)
-	if current_query ~= self.query then
+	if View.read_input(self.view, self.query) ~= self.query then
 		self:request_search(true)
-		return
+		return false
 	end
-	if self.loading then
+	return not self.loading
+end
+
+function Session:confirm(action)
+	if not self:ensure_ready_to_confirm() then
 		return
 	end
 	local item = self.items[self.index]
@@ -1585,19 +1578,11 @@ function Session:confirm(action)
 end
 
 function Session:confirm_marked()
-	if self.finished then
-		return
-	end
 	if self.source.allow_marked ~= true then
 		self:confirm(nil)
 		return
 	end
-	local current_query = View.read_input(self.view, self.query)
-	if current_query ~= self.query then
-		self:request_search(true)
-		return
-	end
-	if self.loading then
+	if not self:ensure_ready_to_confirm() then
 		return
 	end
 	local marked = self:collect_marked()
@@ -1723,58 +1708,34 @@ local function bind_input(session, opts)
 		vim.keymap.set(modes, lhs, rhs, { buf = input_buf, nowait = true, silent = true })
 	end
 
+	local function bind(lhs, method, arg)
+		map({ "i", "n" }, lhs, function()
+			method(session, arg)
+		end)
+	end
+
 	-- Navigation
-	map({ "i", "n" }, "<Down>", function()
-		session:move_selection(1)
-	end)
-	map({ "i", "n" }, "<C-n>", function()
-		session:move_selection(1)
-	end)
-	map({ "i", "n" }, "<Up>", function()
-		session:move_selection(-1)
-	end)
-	map({ "i", "n" }, "<C-p>", function()
-		session:move_selection(-1)
-	end)
+	bind("<Down>", Session.move_selection, 1)
+	bind("<C-n>", Session.move_selection, 1)
+	bind("<Up>", Session.move_selection, -1)
+	bind("<C-p>", Session.move_selection, -1)
 
 	-- Confirm / cancel
-	map({ "i", "n" }, "<CR>", function()
-		session:confirm(nil)
-	end)
-	map({ "i", "n" }, "<C-s>", function()
-		session:confirm("split")
-	end)
-	map({ "i", "n" }, "<C-v>", function()
-		session:confirm("vsplit")
-	end)
-	map({ "i", "n" }, "<C-t>", function()
-		session:confirm("tab")
-	end)
-	map({ "i", "n" }, "<Esc>", function()
-		session:finish({ kind = "cancel" })
-	end)
-	map({ "i", "n" }, "<C-c>", function()
-		session:finish({ kind = "cancel" })
-	end)
+	bind("<CR>", Session.confirm)
+	bind("<C-s>", Session.confirm, "split")
+	bind("<C-v>", Session.confirm, "vsplit")
+	bind("<C-t>", Session.confirm, "tab")
+	map({ "i", "n" }, "<Esc>", handle.close)
+	map({ "i", "n" }, "<C-c>", handle.close)
 
 	-- Marking and quickfix
-	map({ "i", "n" }, "<Tab>", function()
-		session:toggle_mark()
-	end)
-	map({ "i", "n" }, "<M-a>", function()
-		session:toggle_mark_all()
-	end)
-	map({ "i", "n" }, "<M-CR>", function()
-		session:confirm_marked()
-	end)
+	bind("<Tab>", Session.toggle_mark)
+	bind("<M-a>", Session.toggle_mark_all)
+	bind("<M-CR>", Session.confirm_marked)
 
 	-- Query history
-	map({ "i", "n" }, "<C-k>", function()
-		session:step_history(-1)
-	end)
-	map({ "i", "n" }, "<C-j>", function()
-		session:step_history(1)
-	end)
+	bind("<C-k>", Session.step_history, -1)
+	bind("<C-j>", Session.step_history, 1)
 
 	-- Readline input editing
 	map("i", "<C-a>", "<Home>")
@@ -1787,24 +1748,17 @@ local function bind_input(session, opts)
 		end
 		local line = api.nvim_buf_get_lines(input_buf, 0, 1, false)[1] or ""
 		local col = api.nvim_win_get_cursor(input_win)[2]
-		local rest = line:sub(col + 1)
 		session.suppress_change = true
-		api.nvim_buf_set_lines(input_buf, 0, 1, false, { rest })
+		api.nvim_buf_set_lines(input_buf, 0, 1, false, { line:sub(col + 1) })
 		pcall(api.nvim_win_set_cursor, input_win, { 1, 0 })
 		session.suppress_change = false
 		session:request_search(false)
 	end)
 
 	-- Preview controls
-	map({ "i", "n" }, "<PageDown>", function()
-		View.scroll_preview(session, 1)
-	end)
-	map({ "i", "n" }, "<PageUp>", function()
-		View.scroll_preview(session, -1)
-	end)
-	map({ "i", "n" }, "<M-p>", function()
-		session:toggle_preview()
-	end)
+	bind("<PageDown>", View.scroll_preview, 1)
+	bind("<PageUp>", View.scroll_preview, -1)
+	bind("<M-p>", Session.toggle_preview)
 
 	-- Source-specific mappings (use pairs so a nil first table never skips the second)
 	for _, tbl in pairs({ session.source.mappings, opts.mappings }) do
@@ -1908,10 +1862,7 @@ local function open(opts)
 	bind_input(session, opts)
 
 	if opts.initial_query and opts.initial_query ~= "" then
-		session.suppress_change = true
-		api.nvim_buf_set_lines(view.input_buf, 0, -1, false, { opts.initial_query })
-		pcall(api.nvim_win_set_cursor, view.input_win, { 1, #opts.initial_query })
-		session.suppress_change = false
+		session:write_input(opts.initial_query)
 	end
 
 	vim.cmd.startinsert({ bang = true })
@@ -2136,41 +2087,33 @@ local function append_path_chunks(chunks, path, width)
 	end
 end
 
-function ItemPresenters.file(item, width)
-	local path = sanitize_line(type(item) == "table" and (item.path or item.filename) or item)
-	local chunks = {}
+local function append_file_path(chunks, path, width, reserved)
+	path = sanitize_line(path)
 	local icon, icon_hl = file_icon(path)
 	if icon then
 		chunks[#chunks + 1] = { icon .. " ", icon_hl }
 	end
-	local used = chunks_width(chunks)
+	local used = chunks_width(chunks) + (reserved or 0)
 	append_path_chunks(chunks, path, width and math.max(1, width - used) or nil)
+end
+
+function ItemPresenters.file(item, width)
+	local path = type(item) == "table" and (item.path or item.filename) or item
+	local chunks = {}
+	append_file_path(chunks, path, width)
 	return chunks
 end
 
 function ItemPresenters.buffer(item, width)
-	local path = sanitize_line(item.text or "[No Name]")
 	local chunks = { { ("%3d "):format(item.bufnr or 0), "PickerLine" } }
-	local icon, icon_hl = file_icon(path)
-	if icon then
-		chunks[#chunks + 1] = { icon .. " ", icon_hl }
-	end
-	local used = chunks_width(chunks)
-	append_path_chunks(chunks, path, width and math.max(1, width - used) or nil)
+	append_file_path(chunks, item.text or "[No Name]", width)
 	return chunks
 end
 
 function ItemPresenters.grep(item, width)
-	local path = sanitize_line(item.path or "")
 	local loc = (":%s:%s │ "):format(item.lnum or "", item.col or "")
 	local chunks = {}
-	local icon, icon_hl = file_icon(path)
-	if icon then
-		chunks[#chunks + 1] = { icon .. " ", icon_hl }
-	end
-	local reserved = chunks_width(chunks) + display_width(loc)
-	local path_width = width and math.max(1, width - reserved) or nil
-	append_path_chunks(chunks, path, path_width)
+	append_file_path(chunks, item.path or "", width, display_width(loc))
 	chunks[#chunks + 1] = { loc, "PickerLine" }
 	local used = chunks_width(chunks)
 	local text = sanitize_line(item.line or item.text or "")
