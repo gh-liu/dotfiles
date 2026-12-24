@@ -1180,6 +1180,357 @@ local function run()
 			},
 		})
 	end
+
+	-- 16. Unified fzf-like static query syntax, native scoring, highlighting, and safe file :line jumps.
+	do
+		local long_tail = string.rep("x", 1100) .. "tailneedle"
+		local items = {
+			"alpha item",
+			"item alpha",
+			"beta item",
+			"Beta-X",
+			"gamma",
+			"foobar",
+			"barfoo",
+			"foo-bar",
+			"bar_foo_baz",
+			"foobar foo_bar",
+			"src/main.go",
+			"src/main_test.go",
+			"test/main.go",
+			"README.md",
+			"foo|bar",
+			"foo\\ bar",
+			"中文_Foo_Bar",
+			long_tail,
+		}
+		local function match_spans_for(row_idx)
+			local _, buf = find_win_by_ft("picker_results")
+			local ns = api.nvim_get_namespaces()["picker/results"]
+			local line = api.nvim_buf_get_lines(buf, row_idx, row_idx + 1, false)[1] or ""
+			local spans = {}
+			for _, mark in ipairs(api.nvim_buf_get_extmarks(buf, ns, { row_idx, 0 }, { row_idx, -1 }, { details = true })) do
+				if mark[4].hl_group == "PickerMatch" then
+					spans[#spans + 1] = { mark[3], mark[4].end_col, line:sub(mark[3] + 1, mark[4].end_col) }
+				end
+			end
+			table.sort(spans, function(a, b) return a[1] < b[1] end)
+			for i = 2, #spans do
+				assert(spans[i - 1][2] < spans[i][1], "Overlapping or adjacent PickerMatch extmarks: " .. vim.inspect(spans))
+			end
+			return spans, line
+		end
+
+		local function has_exact_lines(expected)
+			local got = results_lines()
+			if #got ~= #expected then
+				return false, ("expected %d lines (%s), got %d (%s)"):format(
+					#expected, table.concat(expected, ", "), #got, table.concat(got, ", ")
+				)
+			end
+			for i = 1, #expected do
+				if got[i] ~= expected[i] then
+					return false, ("line %d: expected %q, got %q"):format(i, expected[i], got[i])
+				end
+			end
+			return true
+		end
+
+		local function check_query(q, fn)
+			return {
+				function()
+					if not query_is(q)() then
+						return false
+					end
+					fn()
+					return true
+				end,
+				"<C-u>",
+			}
+		end
+
+		-- Plain fuzzy ordering must match native vim.fn.matchfuzzy() exactly.
+		local native_item_order = vim.fn.matchfuzzy(items, "item")
+		local steps = {
+			{ ready, "item" },
+			check_query("item", function()
+				local ok, msg = has_exact_lines(native_item_order)
+				assert(ok, "plain fuzzy order mismatch: " .. tostring(msg))
+			end),
+		}
+		local function add_case(q, fn)
+			steps[#steps + 1] = { query_is(""), q }
+			steps[#steps + 1] = check_query(q, fn)
+		end
+
+		-- Whitespace-only & standalone/compound empty operators keep all items.
+		for _, op_q in ipairs({ "   ", "!", "^", "$", "'", "|", "||", "!^", "!'", "''", "!''", "^$", "!$", "!^$" }) do
+			add_case(op_q, function()
+				assert(#results_lines() == #items, ("query %q unexpectedly dropped items"):format(op_q))
+			end)
+		end
+
+		-- Exact, prefix, suffix, full match (ASCII smart-case: uppercase => case-sensitive).
+		add_case("'Beta", function()
+			local ok, msg = has_exact_lines({ "Beta-X" })
+			assert(ok, "'Beta failed: " .. tostring(msg))
+		end)
+		add_case("^Beta", function()
+			local ok, msg = has_exact_lines({ "Beta-X" })
+			assert(ok, "^Beta failed: " .. tostring(msg))
+		end)
+		add_case("item$", function()
+			local lines = results_lines()
+			assert(#lines == 2, "item$ count mismatch: " .. vim.inspect(lines))
+			assert(vim.tbl_contains(lines, "alpha item") and vim.tbl_contains(lines, "beta item"))
+		end)
+		add_case("^alpha item$", function()
+			local ok, msg = has_exact_lines({ "alpha item" })
+			assert(ok, "^alpha item$ failed: " .. tostring(msg))
+		end)
+		add_case("'alpha\\ item", function()
+			local ok, msg = has_exact_lines({ "alpha item" })
+			assert(ok, "'alpha\\ item failed: " .. tostring(msg))
+		end)
+		add_case("'foo\\\\ bar", function()
+			local ok, msg = has_exact_lines({ "foo\\ bar" })
+			assert(ok, "'foo\\\\ bar failed: " .. tostring(msg))
+		end)
+
+		-- Word boundary exact ('foo') including underscore boundary and multiple occurrences.
+		add_case("'foo'", function()
+			local lines = results_lines()
+			assert(not vim.tbl_contains(lines, "foobar"), "'foo' must not match foobar")
+			assert(not vim.tbl_contains(lines, "barfoo"), "'foo' must not match barfoo")
+			assert(vim.tbl_contains(lines, "foo-bar"), "'foo' must match foo-bar")
+			assert(vim.tbl_contains(lines, "bar_foo_baz"), "'foo' must match bar_foo_baz")
+			assert(vim.tbl_contains(lines, "foobar foo_bar"), "'foo' must match foobar foo_bar")
+			assert(vim.tbl_contains(lines, "中文_Foo_Bar"), "'foo' must match UTF-8 中文_Foo_Bar")
+			-- Verify highlight hits ONLY the second "foo" in "foobar foo_bar" and exact bytes for "Foo" in "中文_Foo_Bar".
+			local checked_multi, checked_utf8 = false, false
+			for i, l in ipairs(lines) do
+				if l == "foobar foo_bar" then
+					local spans = match_spans_for(i - 1)
+					assert(#spans == 1 and spans[1][1] == 7 and spans[1][2] == 10 and spans[1][3] == "foo",
+						"Unexpected word-boundary spans on 'foobar foo_bar': " .. vim.inspect(spans))
+					checked_multi = true
+				elseif l == "中文_Foo_Bar" then
+					local spans = match_spans_for(i - 1)
+					local start_b = assert(l:find("Foo", 1, true)) - 1
+					assert(#spans == 1 and spans[1][1] == start_b and spans[1][2] == start_b + 3 and spans[1][3] == "Foo",
+						"Unexpected UTF-8 smart-case spans: " .. vim.inspect(spans))
+					checked_utf8 = true
+				end
+			end
+			assert(checked_multi and checked_utf8, "Missing expected rows for highlight checks")
+		end)
+
+		-- Inverse exact, smart-case inverse, prefix, suffix, full, word-boundary, !'foo.
+		add_case("!Beta", function()
+			local lines = results_lines()
+			assert(not vim.tbl_contains(lines, "Beta-X"), "!Beta must exclude Beta-X")
+			assert(vim.tbl_contains(lines, "beta item"), "!Beta must keep beta item (smart-case)")
+		end)
+		add_case("!beta", function()
+			local lines = results_lines()
+			assert(not vim.tbl_contains(lines, "beta item") and not vim.tbl_contains(lines, "Beta-X"),
+				"!beta must exclude both beta item and Beta-X")
+			assert(lines[1] == "alpha item", "all-NOT query must preserve original order")
+		end)
+		add_case("!^Beta", function()
+			local lines = results_lines()
+			assert(not vim.tbl_contains(lines, "Beta-X"), "!^Beta must exclude Beta-X")
+			assert(vim.tbl_contains(lines, "beta item"), "!^Beta must keep beta item (smart-case)")
+		end)
+		add_case("!'foo'", function()
+			local lines = results_lines()
+			assert(vim.tbl_contains(lines, "foobar"), "!'foo' must keep foobar")
+			assert(not vim.tbl_contains(lines, "foo-bar"), "!'foo' must exclude foo-bar")
+			assert(not vim.tbl_contains(lines, "bar_foo_baz"), "!'foo' must exclude bar_foo_baz")
+		end)
+		add_case("!'foobar", function()
+			local lines = results_lines()
+			assert(not vim.tbl_contains(lines, "foobar") and not vim.tbl_contains(lines, "foobar foo_bar"))
+		end)
+
+		-- AND & OR (including || as OR and foo|bar as single token).
+		add_case("^src go$ | README", function()
+			local lines = results_lines()
+			assert(#lines == 3, "OR count mismatch: " .. vim.inspect(lines))
+			assert(vim.tbl_contains(lines, "src/main.go"))
+			assert(vim.tbl_contains(lines, "src/main_test.go"))
+			assert(vim.tbl_contains(lines, "README.md"))
+		end)
+		add_case("alpha || gamma", function()
+			local lines = results_lines()
+			assert(#lines == 3 and vim.tbl_contains(lines, "alpha item") and vim.tbl_contains(lines, "item alpha") and vim.tbl_contains(lines, "gamma"),
+				"alpha || gamma failed: " .. vim.inspect(lines))
+		end)
+		add_case("foo|bar", function()
+			local lines = results_lines()
+			assert(lines[1] == "foo|bar", "foo|bar must remain a single token, got: " .. vim.inspect(lines))
+		end)
+
+		-- OR dead branch must NOT highlight.
+		add_case("foo nope | bar", function()
+			local lines = results_lines()
+			local checked = false
+			for i, l in ipairs(lines) do
+				if l == "foo-bar" then
+					local spans = match_spans_for(i - 1)
+					assert(#spans == 1 and spans[1][3] == "bar",
+						"Dead OR branch leaked highlight on foo-bar: " .. vim.inspect(spans))
+					checked = true
+				end
+			end
+			assert(checked, "foo-bar missing from OR query")
+		end)
+
+		-- >1024-char candidate matched by exact/suffix must NOT be dropped (display line is fit_text truncated).
+		add_case("tailneedle$", function()
+			local lines = results_lines()
+			assert(#lines == 1 and lines[1]:match("^x+"), ">1024-char suffix match was dropped: " .. vim.inspect(lines))
+		end)
+
+		-- Mixed fuzzy + >1024-char exact term must NOT drop candidates that match fuzzy_query + Lua predicate.
+		add_case("xxx tailneedle$", function()
+			local lines = results_lines()
+			assert(#lines == 1 and lines[1]:match("^x+"), "mixed fuzzy + >1024-char suffix match was dropped: " .. vim.inspect(lines))
+		end)
+
+		-- OR combining a scored branch with an all-NOT branch ranks scored hits first.
+		add_case("!beta | gamma", function()
+			local lines = results_lines()
+			assert(lines[1] == "gamma", "scored OR branch must rank before unscored all-NOT branch, got: " .. tostring(lines[1]))
+			assert(vim.tbl_contains(lines, "alpha item"), "all-NOT branch must still keep non-beta items")
+		end)
+
+		-- Replace last <C-u> with <Esc> to close session.
+		steps[#steps][2] = "<Esc>"
+		interact(function()
+			picker.open({
+				source = { name = "Syntax", items = items },
+			})
+		end, steps)
+
+		-- preserve_order = true ignores OR score sorting.
+		interact(function()
+			picker.open({
+				source = {
+					name = "PreserveOrder",
+					preserve_order = true,
+					items = { "zzz beta", "alpha", "gamma alpha" },
+				},
+			})
+		end, {
+			{ ready, "alpha | beta" },
+			{
+				function()
+					if not query_is("alpha | beta")() then
+						return false
+					end
+					local ok, msg = has_exact_lines({ "zzz beta", "alpha", "gamma alpha" })
+					assert(ok, "preserve_order violated on OR query: " .. tostring(msg))
+					return true
+				end,
+				"<Esc>",
+			},
+		})
+
+		-- Truncated long path + prefix/AND keeps visible basename highlighted.
+		local long_rel = "very/long/directory/prefix/that/should/not/hide/channel.go"
+		interact(" sf", {
+			{ has_results, "^very channel.go" },
+			{
+				function()
+					local line = current_result_line()
+					local win, buf = find_win_by_ft("picker_results")
+					if not (query_is("^very channel.go")() and line and win) then
+						return false
+					end
+					local start = assert(line:find("channel.go", 1, true), "Truncated path lost basename")
+					local ns = api.nvim_get_namespaces()["picker/results"]
+					local matched = {}
+					for _, mark in ipairs(api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })) do
+						if mark[4].hl_group == "PickerMatch" then
+							assert(mark[3] >= start - 1, "Highlight left visible basename")
+							matched[#matched + 1] = line:sub(mark[3] + 1, mark[4].end_col)
+						end
+					end
+					assert(table.concat(matched) == "channel.go",
+						"Truncated ^very channel.go lost visible highlight, got: " .. table.concat(matched))
+					assert(vim.fn.strdisplaywidth(line) <= api.nvim_win_get_width(win) or line:find(long_rel, 1, true))
+					return true
+				end,
+				"<Esc>",
+			},
+		})
+
+		-- Files :line safety: target.txt$:2 jumps to line 2; OR / ! with :2 does NOT jump to line 2.
+		vim.cmd.edit(source_file)
+		api.nvim_win_set_cursor(0, { 1, 0 })
+		interact(" sf", {
+			{ has_results, "target.txt$:2" },
+			{ function() return query_is("target.txt$:2")() and cur_has("target.txt")() end, "<CR>" },
+		})
+		assert(vim.wait(200, function()
+			return api.nvim_buf_get_name(0) == target_file and api.nvim_win_get_cursor(0)[1] == 2
+		end), "target.txt$:2 must jump to line 2")
+
+		-- source.txt | target.txt:2 must NOT split :2 off and jump source.txt to line 2.
+		vim.cmd.edit(outside_file)
+		interact(" sf", {
+			{ has_results, "source.txt | target.txt:2" },
+			{
+				function()
+					return query_is("source.txt | target.txt:2")() and cur_has("source.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert(vim.wait(200, function()
+			return api.nvim_buf_get_name(0) == source_file and api.nvim_win_get_cursor(0)[1] == 1
+		end), "source.txt | target.txt:2 must not jump source.txt to line 2")
+
+		-- !target.txt:2 source.txt must NOT split :2 off and jump source.txt to line 2.
+		vim.cmd.edit(outside_file)
+		interact(" sf", {
+			{ has_results, "source.txt !target.txt:2" },
+			{
+				function()
+					return query_is("source.txt !target.txt:2")() and cur_has("source.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert(vim.wait(200, function()
+			return api.nvim_buf_get_name(0) == source_file and api.nvim_win_get_cursor(0)[1] == 1
+		end), "source.txt !target.txt:2 must not jump source.txt to line 2")
+
+		-- Static matching is independent of editor case/word options.
+		local old_ignorecase, old_smartcase, old_iskeyword = vim.o.ignorecase, vim.o.smartcase, vim.bo.iskeyword
+		vim.o.ignorecase, vim.o.smartcase = false, false
+		vim.bo.iskeyword = "@,48-57,_,192-255"
+		interact(function()
+			picker.open({ source = { name = "Option Contract", items = { "foo", "FOO", "foo-bar", "bar_foo_baz", "foobar" } } })
+		end, {
+			{ ready, "'foo" },
+			{ function()
+				local lines = results_lines()
+				assert(#lines == 5 and vim.tbl_contains(lines, "foo") and vim.tbl_contains(lines, "FOO"),
+					"Static exact case must not follow ignorecase=false: " .. vim.inspect(lines))
+				return true
+			end, "<C-u>'foo'" },
+			{ function()
+				local lines = results_lines()
+				assert(vim.tbl_contains(lines, "foo-bar") and vim.tbl_contains(lines, "bar_foo_baz") and not vim.tbl_contains(lines, "foobar"),
+					"Static word boundary must not follow iskeyword: " .. vim.inspect(lines))
+				return true
+			end, "<Esc>" },
+		})
+		vim.o.ignorecase, vim.o.smartcase = old_ignorecase, old_smartcase
+		vim.bo.iskeyword = old_iskeyword
+	end
 end
 
 vim.defer_fn(function()

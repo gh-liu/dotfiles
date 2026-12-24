@@ -159,10 +159,185 @@ local function fit_text(text, width)
 end
 
 -- ----------------------------------------------------------------------------
--- Matcher (filtering and match spans)
+-- Matcher (query parsing, filtering, native ranking, and match spans)
+--
+-- Supported query syntax (static sources and Files; custom search sources like Live Grep/grI are unchanged):
+--   foo          fuzzy match (native matchfuzzy per-char case rules)
+--   'foo         exact substring (Vim regex; query uppercase controls case)
+--   'foo'        exact word-boundary match (fixed ASCII; '_' and '-' are boundaries)
+--   ^foo         exact prefix
+--   foo$         exact suffix
+--   ^foo$        exact full match
+--   !foo         inverse exact (also !^foo, !foo$, !^foo$, !'foo, !'foo'; !'foo = !foo)
+--   foo bar      AND (all terms must match)
+--   foo | bar    OR (standalone |, ||, ... (^|+$); foo|bar stays a single token)
+--   \ / \\       escaped space / literal backslash inside a token (other \x keep literal \)
+--
+-- Static matching is intentionally independent of 'ignorecase', 'smartcase', and
+-- 'iskeyword': fuzzy terms use native matchfuzzy() semantics; exact and inverse
+-- terms are case-insensitive unless the term contains an ASCII uppercase letter;
+-- word boundaries stay fixed ASCII fzf-style. Live Grep alone follows
+-- 'ignorecase'/'smartcase' when selecting rg's case flags.
+--
+-- Ranking: plain fuzzy queries use matchfuzzy() directly. Exact/inverse terms
+-- filter with Vim regex; positive terms are ranked via native
+-- matchfuzzy()/matchfuzzypos(). OR takes max native score (unscored all-NOT or
+-- >1024-char fallback hits rank after scored hits, tie-break by index).
+-- preserve_order = true skips scoring. Empty/operator-only tokens are ignored.
 -- ----------------------------------------------------------------------------
 
 local Matcher = {}
+local last_query, last_parsed
+
+local tokenize_query, parse_term_raw
+do
+	local lpeg = vim.lpeg
+	local P, S, C, Cc, Cs, Ct, Cg = lpeg.P, lpeg.S, lpeg.C, lpeg.Cc, lpeg.Cs, lpeg.Ct, lpeg.Cg
+	local ws = S(" \t\r\n")
+	local tok_char = (P("\\") * (S(" \t") + P("\\"))) / function(c)
+		return c:sub(2)
+	end + (1 - ws)
+	local tok_pat = Ct((ws ^ 0 * Cs(tok_char ^ 1)) ^ 0 * ws ^ 0)
+	local inv = Cg((P("!") * Cc(true)) + Cc(false), "inverse")
+	local rest_or_suffix = (Cg(C((P(1) - (P("$") * -1)) ^ 0) * P("$") * -1, "value") * Cg(Cc(true), "suffix"))
+		+ Cg(C(P(1) ^ 0), "value")
+	local word_or_rest = (Cg(C((P(1) - (P("'") * -1)) ^ 0) * P("'") * -1, "value") * Cg(Cc(true), "word"))
+		+ rest_or_suffix
+	local term_pat = Ct(inv * (
+		P("'") * Cg(Cc("exact"), "kind") * word_or_rest
+		+ P("^") * Cg(Cc("exact"), "kind") * Cg(Cc(true), "prefix") * rest_or_suffix
+		+ rest_or_suffix
+	))
+	tokenize_query = function(query)
+		return tok_pat:match(query) or {}
+	end
+	parse_term_raw = function(token)
+		return term_pat:match(token)
+	end
+end
+
+local function merge_spans(spans)
+	table.sort(spans, function(a, b)
+		return a[1] ~= b[1] and a[1] < b[1] or a[2] < b[2]
+	end)
+	local out = { spans[1] }
+	for i = 2, #spans do
+		local cur, nxt = out[#out], spans[i]
+		if nxt[1] <= cur[2] then
+			cur[2] = math.max(cur[2], nxt[2])
+		else
+			out[#out + 1] = nxt
+		end
+	end
+	return out
+end
+
+local function native_idxs(stritems, indices, query, want_scores)
+	local indexed = vim.tbl_map(function(i)
+		return { text = stritems[i], idx = i }
+	end, indices)
+	local opts = { key = "text", limit = #indices }
+	local matched, raw_scores
+	if want_scores then
+		local res = vim.fn.matchfuzzypos(indexed, query, opts)
+		matched, raw_scores = res[1] or {}, res[3] or {}
+	else
+		matched, raw_scores = vim.fn.matchfuzzy(indexed, query, opts), {}
+	end
+	local out, scores = {}, {}
+	for i, m in ipairs(matched) do
+		out[i] = m.idx
+		if want_scores then
+			scores[m.idx] = raw_scores[i]
+		end
+	end
+	return out, scores
+end
+
+local function lua_terms_match(branch, raw)
+	return vim.iter(branch.lua_terms):all(function(t)
+		local ok = t.re:match_str(raw) ~= nil
+		if t.inverse then
+			return not ok
+		end
+		return ok
+	end)
+end
+
+--- Parse a single whitespace-delimited token into a matcher term, or nil if no-op.
+function Matcher.parse_term(token)
+	local t = token and token ~= "" and parse_term_raw(token) or nil
+	if not t or t.value == "" then
+		return nil
+	end
+	-- Leading quote forces exact match (for inverse, !'foo is treated as inverse exact).
+	t.kind = t.kind or ((t.inverse or t.suffix) and "exact" or "fuzzy")
+	if t.kind == "exact" then
+		local esc = [[\V]] .. vim.fn.escape(t.value, [[\]]) .. [[\m]]
+		local body = t.word and ([[\m\%(^\|[^0-9A-Za-z]\)\zs]] .. esc .. [[\ze\%([^0-9A-Za-z]\|$\)]])
+			or ((t.prefix and "^" or "") .. esc .. (t.suffix and "$" or ""))
+		t.pattern = (t.value:find("[A-Z]") and [[\C]] or [[\c]]) .. body
+		t.re = vim.regex(t.pattern)
+	end
+	return t
+end
+
+--- Parse an fzf-like query into OR branches of AND terms (cached for last query).
+function Matcher.parse_query(query)
+	query = query or ""
+	if last_query == query and last_parsed then
+		return last_parsed
+	end
+	local branches, cur = {}, {}
+	local function flush()
+		if #cur == 0 then
+			return
+		end
+		local positives, pos_parts, fuzzy_parts, lua_terms = {}, {}, {}, {}
+		local has_fuzzy, has_exact_or_inv = false, false
+		for _, t in ipairs(cur) do
+			if t.inverse or t.kind == "exact" then
+				has_exact_or_inv = true
+				lua_terms[#lua_terms + 1] = t
+			end
+			if not t.inverse then
+				positives[#positives + 1] = t
+				pos_parts[#pos_parts + 1] = t.value
+				if t.kind == "fuzzy" then
+					has_fuzzy = true
+					fuzzy_parts[#fuzzy_parts + 1] = t.value
+				end
+			end
+		end
+		branches[#branches + 1] = {
+			positives = positives,
+			lua_terms = lua_terms,
+			has_fuzzy = has_fuzzy,
+			has_exact_or_inv = has_exact_or_inv,
+			pos_query = table.concat(pos_parts, " "),
+			fuzzy_query = table.concat(fuzzy_parts, " "),
+		}
+		cur = {}
+	end
+	for _, tok in ipairs(tokenize_query(query)) do
+		if tok:match("^|+$") then
+			flush()
+		else
+			local t = Matcher.parse_term(tok)
+			if t then
+				cur[#cur + 1] = t
+			end
+		end
+	end
+	flush()
+	last_query = query
+	last_parsed = {
+		branches = branches,
+		has_terms = #branches > 0,
+		plain_fuzzy = #branches == 1 and not branches[1].has_exact_or_inv and branches[1].has_fuzzy,
+	}
+	return last_parsed
+end
 
 --- Plain text used for fuzzy matching (never polluted by decorative icons).
 function Matcher.ordinal(source, item)
@@ -178,54 +353,147 @@ function Matcher.ordinal(source, item)
 	return sanitize_line(item)
 end
 
---- Return 1-based matched indices into `stritems` using Neovim native matchfuzzy.
+--- Return 1-based matched indices into `stritems` using fzf-like query syntax and native matchfuzzy ranking.
 function Matcher.match_indices(stritems, query, opts)
 	local count = #stritems
 	if count == 0 then
 		return {}
 	end
-	if not query or query == "" then
-		local all = {}
-		for i = 1, count do
-			all[i] = i
-		end
-		return all
+	local preserve_order = opts and opts.preserve_order or false
+	local parsed = (query and not query:match("^%s*$")) and Matcher.parse_query(query) or nil
+	if not parsed or not parsed.has_terms then
+		return vim.fn.range(1, count)
 	end
 
-	local preserve_order = opts and opts.preserve_order or false
-	local indexed = {}
-	for i = 1, count do
-		indexed[i] = { text = stritems[i], idx = i }
+	local all = vim.fn.range(1, count)
+	if parsed.plain_fuzzy then
+		local q = query:find("\\", 1, true) and parsed.branches[1].pos_query or query
+		local out = native_idxs(stritems, all, q, false)
+		if preserve_order then
+			table.sort(out)
+		end
+		return out
 	end
-	local matched = vim.fn.matchfuzzy(indexed, query, { key = "text", limit = count })
-	local out = {}
-	for i = 1, #matched do
-		out[i] = matched[i].idx
+
+	local function eval_branch(branch, want_scores)
+		local filtered = #branch.lua_terms == 0 and all or vim.tbl_filter(function(idx)
+			return lua_terms_match(branch, stritems[idx])
+		end, all)
+		if #filtered == 0 then
+			return {}, {}
+		end
+		if preserve_order or #branch.positives == 0 then
+			return branch.has_fuzzy and native_idxs(stritems, filtered, branch.fuzzy_query, false) or filtered, {}
+		end
+
+		local has_exact_pos = branch.pos_query ~= branch.fuzzy_query
+		local candidates = filtered
+		if has_exact_pos and branch.has_fuzzy then
+			candidates = native_idxs(stritems, filtered, branch.fuzzy_query, false)
+			if #candidates == 0 then
+				return {}, {}
+			end
+			table.sort(candidates)
+		end
+
+		local out, scores = native_idxs(stritems, candidates, branch.pos_query, want_scores)
+		-- Preserve candidates passing Lua predicates (and fuzzy_query) beyond matchfuzzy's 1024-char scan limit.
+		if has_exact_pos then
+			local seen = {}
+			for _, idx in ipairs(out) do
+				seen[idx] = true
+			end
+			for _, idx in ipairs(candidates) do
+				if not seen[idx] then
+					out[#out + 1] = idx
+				end
+			end
+		end
+		return out, scores
 	end
-	if preserve_order then
-		table.sort(out)
+
+	if #parsed.branches == 1 then
+		local out = eval_branch(parsed.branches[1], false)
+		if preserve_order then
+			table.sort(out)
+		end
+		return out
 	end
+
+	local hit, best = {}, {}
+	for _, branch in ipairs(parsed.branches) do
+		local bout, bscores = eval_branch(branch, not preserve_order)
+		for _, idx in ipairs(bout) do
+			hit[idx] = true
+			local s = bscores[idx]
+			if s ~= nil and (best[idx] == nil or s > best[idx]) then
+				best[idx] = s
+			end
+		end
+	end
+
+	local out = vim.tbl_keys(hit)
+	table.sort(out, preserve_order and nil or function(a, b)
+		local sa, sb = best[a], best[b]
+		if sa ~= sb and sa ~= nil and sb ~= nil then
+			return sa > sb
+		end
+		if (sa ~= nil) ~= (sb ~= nil) then
+			return sa ~= nil
+		end
+		return a < b
+	end)
 	return out
 end
 
---- Compute UTF-8 byte ranges `{ start_col, end_col }` for match highlighting.
-function Matcher.highlight_spans(line, query)
+local function branch_matches(branch, raw)
+	if not lua_terms_match(branch, raw) then
+		return false
+	end
+	if branch.has_fuzzy then
+		local ok, res = pcall(vim.fn.matchfuzzy, { raw }, branch.fuzzy_query)
+		return ok and type(res) == "table" and #res > 0
+	end
+	return true
+end
+
+--- Compute UTF-8 byte ranges `{ start_col, end_col }` on visible `line` for match highlighting.
+--- Optional `ordinal` is used to determine which OR branches matched before highlighting visible `line`.
+function Matcher.highlight_spans(line, query, ordinal)
 	if not query or query == "" or line == "" then
 		return nil
 	end
-	local ok, res = pcall(vim.fn.matchfuzzypos, { line }, query)
-	if not ok or type(res) ~= "table" or type(res[2]) ~= "table" or type(res[2][1]) ~= "table" then
+	local parsed = Matcher.parse_query(query)
+	if not parsed.has_terms then
 		return nil
 	end
+	local target = ordinal or line
 	local spans = {}
-	for _, char_col in ipairs(res[2][1]) do
-		local start_col = vim.fn.byteidx(line, char_col)
-		local end_col = vim.fn.byteidx(line, char_col + 1)
-		if start_col >= 0 then
-			spans[#spans + 1] = { start_col, end_col >= 0 and end_col or #line }
+	for _, branch in ipairs(parsed.branches) do
+		if branch_matches(branch, target) then
+			for _, t in ipairs(branch.positives) do
+				if t.kind == "fuzzy" then
+					local ok, res = pcall(vim.fn.matchfuzzypos, { line }, t.value)
+					for _, c in ipairs(ok and vim.tbl_get(res, 2, 1) or {}) do
+						local s = vim.fn.byteidx(line, c)
+						if s >= 0 then
+							local e = vim.fn.byteidx(line, c + 1)
+							spans[#spans + 1] = { s, e >= 0 and e or #line }
+						end
+					end
+				else
+					for n = 1, math.huge do
+						local m = vim.fn.matchstrpos(line, t.pattern, 0, n)
+						if m[2] < 0 then
+							break
+						end
+						spans[#spans + 1] = { m[2], m[3] }
+					end
+				end
+			end
 		end
 	end
-	return spans
+	return #spans > 0 and merge_spans(spans) or nil
 end
 
 --- Build a static search function that caches source items and ordinals per session.
@@ -849,7 +1117,7 @@ function View.render_results(session)
 			elseif offset then
 				text, base = ordinal, offset - 1
 			end
-			local spans = text and Matcher.highlight_spans(text, hl_query)
+			local spans = text and Matcher.highlight_spans(text, hl_query, ordinal)
 			for _, range in ipairs(spans or {}) do
 				api.nvim_buf_set_extmark(buf, ns_results, row, base + range[1], {
 					end_col = base + range[2],
@@ -1940,7 +2208,24 @@ do
 		if not query then
 			return nil, nil
 		end
-		return query:match("^(.+):([0-9]*)$")
+		local path_query, line = query:match("^(.+):([0-9]*)$")
+		if not path_query then
+			return nil, nil
+		end
+		local last_tok
+		for _, tok in ipairs(tokenize_query(path_query)) do
+			if tok:match("^|+$") then
+				return nil, nil
+			end
+			last_tok = tok
+		end
+		if not last_tok or last_tok:sub(1, 1) == "!" then
+			return nil, nil
+		end
+		if not Matcher.parse_term(last_tok) then
+			return nil, nil
+		end
+		return path_query, line
 	end
 
 	local function files_command()
@@ -2072,7 +2357,7 @@ function Sources.grep(opts)
 
 	local mode = opts.mode or "regex"
 	local function title_for(m)
-		return ("Grep (rg %s)"):format(m)
+		return ("Grep (live, rg %s)"):format(m)
 	end
 
 	_G._my_picker.open({
