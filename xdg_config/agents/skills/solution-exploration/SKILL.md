@@ -17,6 +17,7 @@ Compare viable engineering solutions for a defined problem. Start with a minimal
 ## Generate distinct options
 
 - Include the smallest change that satisfies every constraint. Separate independent choices from alternatives that compete for the same decision. Compare combinations when their interaction affects feasibility or cost, as with cache placement and invalidation across replicas.
+- Include keeping the current behavior or deferring the change when either is feasible.
 - For each additional layer, such as a proxy, queue, or cache, name a requirement or risk the baseline cannot address and a check that would demonstrate the benefit. Guard against the second-system effect when redesigning a v2 system—reject speculative features, configs, or generic platforms that lack a current requirement.
 - Weigh power against analyzable properties when designing abstractions: every added capability (such as Turing-complete configs or unrestricted plugins) sacrifices guarantees and future refactorability. Pre-register where each abstraction can leak under scale, congestion, or partial failure.
 - Keep end-to-end guarantees at the endpoints with the information to enforce them. A lower-layer check can improve performance without replacing the final correctness check.
