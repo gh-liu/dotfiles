@@ -448,7 +448,7 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
   expect(collapsed).toContain("✓ codemode Score options 1m 0s");
   expect(collapsed).not.toContain("Read-only");
   expect(collapsed.trimEnd().split("\n").at(-1)?.trim()).toBe("Took 2m 22s · 6 tools · $0.04");
-  expect(collapsed).not.toContain("Child session:");
+  expect(collapsed).not.toContain("Session:");
 
   // Expanded view shows indented nested calls, script body, Markdown output, and reveals Child session when entries are truncated
   const expanded = stripTerminalSequences(renderResult(
@@ -467,7 +467,7 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
   expect(expanded).toContain("All checks passed");
   expect(expanded).toContain("xhigh · ↑1.5k ↓320 · 2.4k cached");
   expect(expanded).not.toContain("**All checks passed**");
-  expect(expanded).toContain("Child session: /tmp/oracle-session.jsonl");
+  expect(expanded).toContain("Session: /tmp/oracle-session.jsonl");
 
   // Child session appears on error or omitted > 0; tiny cost avoids scientific notation
   const errorDetails: Details = {
@@ -483,7 +483,7 @@ test("renders semantic tool args, codemode grouping, cached usage, edge cases, a
   ).render(120).join("\n"));
   expect(errored).toContain("**Error text**");
   expect(errored).toContain("<$0.0001");
-  expect(errored).toContain("Child session: /tmp/oracle-session.jsonl");
+  expect(errored).toContain("Session: /tmp/oracle-session.jsonl");
 });
 
 test("streams details.usage during tool execution and preserves valid JSON for multiline >2 KiB args", async () => {

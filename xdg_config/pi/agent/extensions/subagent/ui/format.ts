@@ -118,11 +118,11 @@ export function shortenPath(raw: string, cwd?: string): string {
   return raw;
 }
 
-/** Keep child-session links recognizable without exposing the whole agent directory. */
+/** Show only `<id>.jsonl` for timestamped child-session files to keep the footer compact. */
 export function shortenSessionPath(raw: string): string {
   const normalized = raw.replaceAll("\\", "/");
-  const match = normalized.match(/(?:^|\/)(sessions\/(?:subagents|scout|oracle)\/[^/]+)$/);
-  return match ? `…/${match[1]}` : shortenPath(raw);
+  const match = normalized.match(/(?:^|\/)sessions\/(?:subagents|scout|oracle)\/\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z_([^/]+)$/);
+  return match ? match[1] : shortenPath(raw);
 }
 
 export function linkPath(styledText: string, rawPath: string, cwd?: string): string {

@@ -79,19 +79,19 @@ test("renderResult shows Child session path when expanded and entries are trunca
     { kind: "thinking", id: "t1", text: "Short", status: "ok", startedAt: 1_000, durationMs: 100 },
     { kind: "tool", id: "c1", name: "read", argsJson: '{"path":"a.ts"}', status: "ok", startedAt: 1_100, durationMs: 50 },
   ]);
-  expect(clean).not.toContain("Child session:");
+  expect(clean).not.toContain("Session:");
 
   const thinkingEntries: TimelineEntry[] = [
     { kind: "thinking", id: "t1", text: "Long", truncated: true, status: "ok", startedAt: 1_000, durationMs: 100 },
   ];
-  expect(render(thinkingEntries, false)).not.toContain("Child session:");
-  expect(render(thinkingEntries, true)).toContain(`Child session: ${sessionFile}`);
+  expect(render(thinkingEntries, false)).not.toContain("Session:");
+  expect(render(thinkingEntries, true)).toContain(`Session: ${sessionFile}`);
 
   const argsEntries: TimelineEntry[] = [
     { kind: "tool", id: "c1", name: "codemode", argsJson: '{"code":"x"}', argsTruncated: true, status: "ok", startedAt: 1_100, durationMs: 50 },
   ];
-  expect(render(argsEntries, false)).not.toContain("Child session:");
-  expect(render(argsEntries, true)).toContain(`Child session: ${sessionFile}`);
+  expect(render(argsEntries, false)).not.toContain("Session:");
+  expect(render(argsEntries, true)).toContain(`Session: ${sessionFile}`);
 });
 
 test("collapsed preview truncates its expand hint to narrow widths and caches by width", () => {
@@ -218,6 +218,27 @@ test("OSC 8 hyperlinks are emitted in renderer when supported, and omitted by de
 
   expect(rendered).toContain(`${hyperlink("src/app.ts", "file:///repo/src/app.ts")}:2-4`);
   expect(rendered).toContain(hyperlink("/tmp/session.jsonl", "file:///tmp/session.jsonl"));
+
+  const oracleSessionFile = "/Users/me/.pi/agent/sessions/oracle/2026-12-24T02-06-11-531Z_01a2a5cc-7c4a-7601-a507-3821ca42405f.jsonl";
+  const oracleRendered = renderResult(
+    {
+      content: [{ type: "text", text: "ok" }],
+      details: makeDetails({
+        entries: [{ ...readEntry, argsTruncated: true }],
+        effectiveCwd: "/repo",
+        sessionFile: oracleSessionFile,
+      }),
+    },
+    { expanded: true, isPartial: false },
+    theme,
+    {} as any,
+  )
+    .render(160)
+    .join("\n");
+
+  expect(oracleRendered).toContain(
+    `Session: ${hyperlink("01a2a5cc-7c4a-7601-a507-3821ca42405f.jsonl", `file://${oracleSessionFile}`)}`,
+  );
 });
 
 test("ThinkingEntry renders reasoning tokens in collapsed and expanded views and omits absent/zero values", () => {

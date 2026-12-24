@@ -564,7 +564,7 @@ function renderFooter(
       details.sessionFile,
       details.effectiveCwd ?? ctx?.cwd,
     );
-    parts.push(`${theme.fg("dim", "Child session: ")}${linked}`);
+    parts.push(`${theme.fg("dim", "Session: ")}${linked}`);
   }
 
   // Keep the session locator on the same footer row as the elapsed summary.
