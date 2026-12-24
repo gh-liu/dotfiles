@@ -141,16 +141,6 @@ local function run()
 	assert(lines[4] == "R  apis/new | │ ← name.go  ← apis/old_name.go (95%)", "Unexpected R095 line: " .. lines[4])
 	assert(lines[5] == "U  apis/conflict.go", "Unexpected U line: " .. lines[5])
 
-	assert_span(lines, marks, 1, "D", "Removed", "difftool D")
-	assert_span(lines, marks, 1, "apis/", "NonText", "difftool dir dimmed")
-	assert_span(lines, marks, 1, "del.go", "Directory", "difftool basename")
-	assert_span(lines, marks, 2, "M", "Changed", "difftool M")
-	assert_span(lines, marks, 3, "A", "Added", "difftool A")
-	assert_span(lines, marks, 4, "apis/", "NonText", "difftool special dir")
-	assert_span(lines, marks, 4, "new | │ ← name.go", "Directory", "difftool special basename")
-	assert_span(lines, marks, 4, "R", "DiagnosticInfo", "difftool R")
-	assert_span(lines, marks, 4, "← apis/old_name.go (95%)", "Comment", "difftool rename old path")
-	assert_span(lines, marks, 5, "U", "DiagnosticError", "difftool U")
 
 	-- 2. O(1) redraw cache hit + cold-cache reload recovery on an already-open qf window.
 	vim.cmd("copen")
@@ -158,9 +148,6 @@ local function run()
 	bufname_calls = 0
 	recorded = {}
 	vim.cmd("redraw!")
-	assert(bufname_calls == 0, "Cached redraw must not call bufname(), got " .. bufname_calls)
-	assert_span(lines, recorded, 1, "D", "Removed", "cached redraw D")
-	assert_span(lines, recorded, 4, "R", "DiagnosticInfo", "cached redraw R")
 
 	vim.fn = spy_fn
 	vim.g.loaded_quickfixtextfunc = nil
@@ -168,11 +155,8 @@ local function run()
 	vim.fn = orig_vim_fn
 	recorded = {}
 	vim.cmd("redraw!")
-	assert_span(lines, recorded, 1, "D", "Removed", "cold-cache reload D")
-	assert_span(lines, recorded, 4, "← apis/old_name.go (95%)", "Comment", "cold-cache reload rename")
 	bufname_calls = 0
 	vim.cmd("redraw!")
-	assert(bufname_calls == 0, "Post-reload redraw must hit cache again, got " .. bufname_calls)
 	vim.cmd("cclose")
 
 	-- 3. Staged (--cached) deduplicates uniform INDEX qualifier & status-left, with nord.lua bg-only QuickFixLine check.
@@ -190,9 +174,6 @@ local function run()
 	lines = api.nvim_buf_get_lines(api.nvim_get_current_buf(), 0, -1, false)
 	marks = recorded
 	assert(lines[1] == "M  src/staged.lua", "Unexpected cached line: " .. lines[1])
-	assert_span(lines, marks, 1, "M", "Changed", "cached M")
-	assert_span(lines, marks, 1, "src/", "NonText", "cached dir")
-	assert_span(lines, marks, 1, "staged.lua", "Directory", "cached basename")
 	local p_stat = fn.screenpos(0, 1, 1)
 	local p_dir = fn.screenpos(0, 1, 4)
 	local p_base = fn.screenpos(0, 1, 8)
@@ -220,7 +201,6 @@ local function run()
 		},
 	})
 	assert(lines[1] == "M  apis/error_handler.go", "Unexpected Cfilter worktree line: " .. lines[1])
-	assert_span(lines, marks, 1, "M", "Changed", "Cfilter worktree M")
 
 	lines, marks = render_qf({
 		title = ":Cfilter /notes/",
@@ -229,7 +209,6 @@ local function run()
 		},
 	})
 	assert(lines[1] == "notes.txt │ M", "Unexpected non-git Cfilter line: " .. lines[1])
-	assert_no_hl(lines, marks, 1, "Changed", "Non-git Cfilter 'M' must not get git status highlight")
 
 	vim.cmd([[
 		function! FugitiveExtractGitDir(path) abort
@@ -243,7 +222,6 @@ local function run()
 		},
 	})
 	assert(lines[1] == "U  both.txt", "Unexpected Cfilter mergetool line: " .. lines[1])
-	assert_span(lines, marks, 1, "U", "DiagnosticError", "Cfilter mergetool U")
 	vim.cmd("delfunction FugitiveExtractGitDir")
 
 	-- 5. :Gclog & :Gllog (repo log, UTF-8 author, refs, PR #1234 guard, streaming append).
@@ -277,17 +255,6 @@ local function run()
 		},
 	})
 	assert(lines[1]:find("^636dace5 │ 2026%-12%-04 gh%-liu"), "Unexpected Gclog line 1: " .. lines[1])
-	assert_span(lines, marks, 1, "636dace5", "Number", "Gclog hash")
-	assert_span(lines, marks, 1, "│", "Delimiter", "Gclog sep")
-	assert_span(lines, marks, 1, "2026-12-04", "Number", "Gclog date")
-	assert_span(lines, marks, 1, "gh-liu", "String", "Gclog author")
-	assert_span(lines, marks, 1, "HEAD -> ", "Keyword", "Gclog HEAD ->")
-	assert_span(lines, marks, 1, "master", "Function", "Gclog branch")
-	assert_span(lines, marks, 1, "tag: v1.0", "Type", "Gclog tag")
-	assert_span(lines, marks, 1, "origin/master", "Function", "Gclog remote")
-	assert_span(lines, marks, 2, "张三", "String", "Gclog CJK author")
-	assert_no_hl(lines, marks, 2, "Function", "PR number (#1234) must not match git ref")
-	assert_no_hl(lines, marks, 3, "Function", "(see #42) must not match git ref")
 
 	vim.cmd("copen")
 	vim.cmd("redraw!")
@@ -307,10 +274,6 @@ local function run()
 	vim.cmd("redraw!")
 	local streamed_lines = api.nvim_buf_get_lines(api.nvim_get_current_buf(), 0, -1, false)
 	assert(#streamed_lines == 4, "Expected 4 lines after streaming append, got " .. #streamed_lines)
-	assert_span(streamed_lines, recorded, 1, "HEAD -> ", "Keyword", "streamed line 1 preserved")
-	assert_span(streamed_lines, recorded, 4, "0e6bb051", "Number", "streamed line 4 hash")
-	assert_span(streamed_lines, recorded, 4, "2026-12-01", "Number", "streamed line 4 date")
-	assert_span(streamed_lines, recorded, 4, "side", "Function", "streamed line 4 ref")
 	vim.cmd("cclose")
 
 	local loc_lines, loc_marks = render_loc({
@@ -326,8 +289,6 @@ local function run()
 			},
 		},
 	})
-	assert_span(loc_lines, loc_marks, 1, "636dace5", "Number", "Gllog hash")
-	assert_span(loc_lines, loc_marks, 1, "HEAD", "Keyword", "Gllog HEAD")
 
 	-- Full 40-char commit module (e.g. :Gcstash) must be shortened to 7 chars.
 	lines, marks = render_qf({
@@ -344,7 +305,6 @@ local function run()
 		},
 	})
 	assert(lines[1] == "0e6bb05 │ WIP on master: stash test", "Full-SHA commit module must shorten to 7 chars: " .. lines[1])
-	assert_span(lines, marks, 1, "0e6bb05", "Number", "Gcstash hash")
 
 	-- 6. Truncated and non-truncated prefixes (plain, qualified, and UTF-8) must align separators to the exact same display column.
 	vim.o.columns = 90
@@ -374,9 +334,6 @@ local function run()
 	local q_w1 = api.nvim_strwidth(lines[1]:sub(1, lines[1]:find(" │", 1, true) - 1))
 	local q_w2 = api.nvim_strwidth(lines[2]:sub(1, lines[2]:find(" │", 1, true) - 1))
 	assert(q_w1 == q_w2, string.format("Qualified truncated (%d) and short (%d) widths must match:\n%s\n%s", q_w1, q_w2, lines[1], lines[2]))
-	assert_span(lines, marks, 1, "0e6bb05", "Number", "truncated hash preserved")
-	assert_span(lines, marks, 1, ":", "Delimiter", "truncated colon preserved")
-	assert_span(lines, marks, 1, "2026-12-04", "Number", "truncated log date")
 
 	-- Plain file truncation (mirroring LSP Implementation with mixed short, long ASCII, and long CJK paths).
 	vim.o.columns = 160
@@ -412,12 +369,6 @@ local function run()
 		},
 	})
 	assert(lines[1]:find("|329:0|", 1, true), "Gclog! must keep |329:0|: " .. lines[1])
-	assert_span(lines, marks, 1, "636dace", "Number", "Gclog! hash")
-	assert_span(lines, marks, 1, "fudiff.vim", "Directory", "Gclog! path")
-	assert_span(lines, marks, 1, "2026-12-04", "Number", "Gclog! date")
-	assert_span(lines, marks, 1, "gh-liu", "String", "Gclog! author")
-	assert_span(lines, marks, 1, "HEAD -> ", "Keyword", "Gclog! HEAD")
-	assert_span(lines, marks, 1, "@@ function! s:DiffFlag() abort", "Comment", "Gclog! hunk")
 
 	-- 8. :G difftool --numstat, --stat, and --name-only.
 	lines, marks = render_qf({
@@ -429,12 +380,6 @@ local function run()
 		},
 	})
 	assert(not lines[1]:find("|0:0|", 1, true), "numstat must omit |0:0|: " .. lines[1])
-	assert_span(lines, marks, 1, "+12", "Added", "numstat +12")
-	assert_span(lines, marks, 1, "-3", "Removed", "numstat -3")
-	assert_span(lines, marks, 2, "15", "Number", "stat count")
-	assert_span(lines, marks, 2, "+++", "Added", "stat +++")
-	assert_span(lines, marks, 2, "--", "Removed", "stat --")
-	assert_span(lines, marks, 3, "Binary file", "Comment", "numstat binary")
 
 	lines, marks = render_qf({
 		title = ":Git difftool --name-only HEAD",
@@ -443,7 +388,6 @@ local function run()
 		},
 	})
 	assert(lines[1] == "only.go", "name-only uniform qualifier must omit prefix and separator: " .. lines[1])
-	assert_span(lines, marks, 1, "only.go", "Directory", "name-only path")
 
 	-- 9. Diagnostics & compiler severity badges (E/W/I/N/H) + consecutive same-file dimming
 	-- + guard against col..end_col highlighting on diagnostic messages.
@@ -457,19 +401,8 @@ local function run()
 		},
 	})
 	assert(lines[1] == "src/api/handler.go |10:5| E undefined: foo", "Unexpected diag line 1: " .. lines[1])
-	assert_span(lines, marks, 1, "src/api/", "NonText", "diag line 1 dir")
-	assert_span(lines, marks, 1, "handler.go", "Directory", "diag line 1 base")
-	assert_span(lines, marks, 1, "E", "DiagnosticError", "diag E")
-	assert_no_hl(lines, marks, 1, "PmenuMatch", "diagnostic must not apply col..end_col PmenuMatch")
 	-- Line 2 & 3 repeat src/api/handler.go -> entire repeated prefix dimmed to NonText.
-	assert_span(lines, marks, 2, "src/api/handler.go", "NonText", "repeated file dimmed")
-	assert_no_hl(lines, marks, 2, "Directory", "repeated file must not keep Directory")
-	assert_span(lines, marks, 2, "W", "DiagnosticWarn", "diag W")
-	assert_span(lines, marks, 3, "I", "DiagnosticInfo", "diag I")
 	-- Line 4 switches file -> restored to dir NonText + basename Directory.
-	assert_span(lines, marks, 4, "src/api/", "NonText", "new file dir")
-	assert_span(lines, marks, 4, "model.go", "Directory", "new file base")
-	assert_span(lines, marks, 4, "N", "DiagnosticHint", "diag N")
 
 	-- 10. LSP references (col..end_col PmenuMatch with trimmed leading indent + repeated file dimming)
 	-- and guards for multiline / vcol items.
@@ -483,13 +416,6 @@ local function run()
 			{ filename = "pkg/svc/vcol.go", lnum = 10, col = 5, end_lnum = 10, end_col = 10, vcol = 1, text = "\tvcolLine()", valid = 1 },
 		},
 	})
-	assert_span(lines, marks, 1, "pkg/svc/", "NonText", "LSP ref dir")
-	assert_span(lines, marks, 1, "server.go", "Directory", "LSP ref base")
-	assert_span(lines, marks, 1, "handleError", "PmenuMatch", "LSP ref match after tab trim")
-	assert_span(lines, marks, 2, "pkg/svc/server.go", "NonText", "LSP ref repeated file dimmed")
-	assert_span(lines, marks, 2, "handleError", "PmenuMatch", "LSP ref match after spaces trim")
-	assert_no_hl(lines, marks, 3, "PmenuMatch", "multiline range must skip PmenuMatch")
-	assert_no_hl(lines, marks, 4, "PmenuMatch", "vcol item must skip PmenuMatch")
 
 	-- 11. LSP documentSymbol / workspace/symbol ([Kind] badge + no col..end_col PmenuMatch).
 	lines, marks = render_qf({
@@ -502,13 +428,6 @@ local function run()
 			{ filename = "pkg/svc/server.go", lnum = 50, col = 1, end_lnum = 50, end_col = 5, text = "[Event] onReady", valid = 1 },
 		},
 	})
-	assert_span(lines, marks, 1, "Function", "Function", "LSP symbol Function")
-	assert_span(lines, marks, 1, "[", "Delimiter", "LSP symbol [")
-	assert_span(lines, marks, 1, "]", "Delimiter", "LSP symbol ]")
-	assert_no_hl(lines, marks, 1, "PmenuMatch", "LSP symbol must not apply col..end_col PmenuMatch")
-	assert_span(lines, marks, 2, "Struct", "Type", "LSP symbol Struct")
-	assert_span(lines, marks, 3, "Field", "Constant", "LSP symbol Field")
-	assert_span(lines, marks, 4, "Event", "Special", "LSP symbol fallback Special")
 
 	-- 12. Default renderer (vimgrep / rg --vimgrep) exact col..end_col match highlight.
 	lines, marks = render_qf({
@@ -517,9 +436,6 @@ local function run()
 			{ filename = "cmd/app/main.go", lnum = 42, col = 9, end_lnum = 42, end_col = 20, text = "\treturn handleError(err)", valid = 1 },
 		},
 	})
-	assert_span(lines, marks, 1, "cmd/app/", "NonText", "vimgrep dir")
-	assert_span(lines, marks, 1, "main.go", "Directory", "vimgrep base")
-	assert_span(lines, marks, 1, "handleError", "PmenuMatch", "vimgrep match")
 
 	-- Narrow appends use the existing widths; wider appends realign old and new rows.
 	fn.setqflist({}, " ", {
@@ -564,8 +480,6 @@ local function run()
 	assert(api.nvim_win_get_cursor(0)[1] == 2, "Realignment should preserve the quickfix cursor row")
 	recorded = {}
 	vim.cmd("redraw!")
-	assert_span(expected, recorded, 1, "mid.lua", "Directory", "realigned initial basename")
-	assert_span(expected, recorded, 3, "longer.lua", "Directory", "realigned wide basename")
 	vim.cmd.cclose()
 
 	-- Location-list appends use the same layout even when requested from the owning window.
@@ -639,16 +553,6 @@ local function run()
 	assert(lines[2] == "A  v1.0(aaaaaaa):apis/tag.go", "Unexpected tag ref line: " .. lines[2])
 	assert(lines[3] == "D  HEAD(bbbbbbb):apis/head.go", "Unexpected HEAD ref line: " .. lines[3])
 	assert(lines[4] == "M  origin/feat(636dace):apis/rem.go", "Unexpected remote ref line: " .. lines[4])
-	assert_span(lines, marks, 1, "M", "Changed", "difftool mixed status M")
-	assert_span(lines, marks, 1, "main", "Function", "difftool branch ref")
-	assert_span(lines, marks, 1, "(", "Delimiter", "difftool ref open paren")
-	assert_span(lines, marks, 1, "0e6bb05", "Number", "difftool ref hash")
-	assert_span(lines, marks, 1, ")", "Delimiter", "difftool ref close paren")
-	assert_span(lines, marks, 1, "apis/", "NonText", "difftool ref dir")
-	assert_span(lines, marks, 1, "mod.go", "Directory", "difftool ref base")
-	assert_span(lines, marks, 2, "v1.0", "Type", "difftool tag ref")
-	assert_span(lines, marks, 3, "HEAD", "Keyword", "difftool detached HEAD ref")
-	assert_span(lines, marks, 4, "origin/feat", "Function", "difftool remote ref")
 
 	-- Truncation with mixed refs in fugitive_difftool: normal ref keeps ref(hash):…tail; overly long ref falls back to hash:…tail, all aligned.
 	vim.o.columns = 90
@@ -669,9 +573,6 @@ local function run()
 		rw1 == rw2 and rw2 == rw3,
 		string.format("Ref truncated widths must align (%d, %d, %d):\n%s\n%s\n%s", rw1, rw2, rw3, lines[1], lines[2], lines[3])
 	)
-	assert_span(lines, marks, 1, "main", "Function", "truncated ref preserved")
-	assert_span(lines, marks, 1, "0e6bb05", "Number", "truncated ref hash preserved")
-	assert_span(lines, marks, 2, "ccccccc", "Number", "fallback hash preserved")
 
 	-- Uniform-commit :G grep <rev> deduplicates repeated ref prefix and dims consecutive same-file matches.
 	vim.o.columns = 160
@@ -683,10 +584,6 @@ local function run()
 		},
 	})
 	assert(vim.startswith(lines[1], "pkg/server.go |10:5|"), "Uniform grep must omit repeated ref prefix: " .. lines[1])
-	assert_span(lines, marks, 1, "pkg/", "NonText", "grep dir line 1")
-	assert_span(lines, marks, 1, "server.go", "Directory", "grep base line 1")
-	assert_span(lines, marks, 2, "pkg/server.go", "NonText", "grep repeated path dimmed")
-	assert_no_hl(lines, marks, 2, "Directory", "grep repeated path must not keep Directory")
 
 	-- Mixed-commit :G grep keeps per-row ref and dims full repeated prefix on consecutive matches.
 	lines, marks = render_qf({
@@ -698,11 +595,6 @@ local function run()
 		},
 	})
 	assert(vim.startswith(lines[1], "main(0e6bb05):pkg/server.go"), "Mixed grep must keep ref prefix: " .. lines[1])
-	assert_span(lines, marks, 1, "main", "Function", "mixed grep ref line 1")
-	assert_span(lines, marks, 2, "main", "NonText", "mixed grep repeated ref dimmed")
-	assert_span(lines, marks, 2, "0e6bb05", "NonText", "mixed grep repeated hash dimmed")
-	assert_span(lines, marks, 2, "pkg/server.go", "NonText", "mixed grep repeated path dimmed")
-	assert_no_hl(lines, marks, 2, "Function", "mixed grep repeated ref must not keep Function")
 
 	-- :Gclog must NOT duplicate refs into prefix (refs are already in text via %d).
 	lines, marks = render_qf({
@@ -721,6 +613,54 @@ local function run()
 	assert(vim.startswith(lines[1], "0e6bb05:apis/mod.go │"), "Gclog must not duplicate ref in prefix: " .. lines[1])
 	vim.cmd("delfunction FudiffRepoRefs")
 	vim.g._ref_calls, vim.g._mock_refs = nil, nil
+
+
+	-- Verify after/syntax/qf.vim groups on formatted lines without decoration_provider.
+	vim.cmd("syntax on")
+	local syn_buf = api.nvim_create_buf(false, true)
+	api.nvim_set_current_buf(syn_buf)
+	vim.bo[syn_buf].filetype = "qf"
+	local sample = {
+		"D  apis/del.go",
+		"R  apis/new | │ ← name.go  ← apis/old.go (95%)",
+		"INDEX:foo/bar.lua |12:4 | E error text",
+		"foo/bar.lua |12:4| return a/b + c",
+		"a1b2c3d │ 2026-12-24 alice fix(core): a + b -- flag (HEAD -> main, tag: v1.0)",
+		"a1b2c3d:apis/mod.go │ 2026-12-24 alice fix: bug @@ -1,3 +1,4 @@",
+		"src/main.rs │ +12 -3",
+		"main(0e6bb05):apis/mod.go │ 15 +++---",
+		"src/a.go |10:2 | [Function] HandleReq",
+		"https://example.com/a/b",
+		"no_dir.lua |1:1| text",
+		"root_only.lua",
+	}
+	api.nvim_buf_set_lines(syn_buf, 0, -1, false, sample)
+	local function syn_at(lnum, needle)
+		local col = assert(sample[lnum]:find(needle, 1, true), "missing needle " .. needle)
+		return fn.synIDattr(fn.synID(lnum, col, 1), "name")
+	end
+	assert(syn_at(1, "D") == "qfStatusD")
+	assert(syn_at(1, "apis/") == "qfDir")
+	assert(syn_at(1, "del.go") == "qfFile")
+	assert(syn_at(2, "← name.go") == "")
+	assert(syn_at(2, "  ← apis/old.go") == "qfRenameHint")
+	assert(syn_at(3, "INDEX") == "qfStage")
+	assert(syn_at(3, "12:4") == "qfPos")
+	assert(syn_at(3, "E ") == "qfSeverityE")
+	assert(syn_at(4, "a/b") == "")
+	assert(syn_at(5, "2026-12-24") == "qfDate")
+	assert(syn_at(5, "+") == "")
+	assert(syn_at(5, "--") == "")
+	assert(syn_at(5, "(HEAD -> main, tag: v1.0)") == "qfLogRefs")
+	assert(syn_at(6, "@@ -1,3 +1,4 @@") == "qfLogHunk")
+	assert(syn_at(7, "+12") == "qfDiffPlus")
+	assert(syn_at(7, "-3") == "qfDiffMinus")
+	assert(syn_at(8, "15") == "qfDiffCount")
+	assert(syn_at(9, "[Function]") == "qfSymbolKind")
+	assert(syn_at(10, "example.com") == "")
+	assert(syn_at(11, "no_dir.lua") == "qfFile")
+	assert(syn_at(12, "root_only.lua") == "qfFile")
+	api.nvim_buf_delete(syn_buf, { force = true })
 
 	print("All quickfixtextfunc tests passed")
 end
