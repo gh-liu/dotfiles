@@ -130,7 +130,7 @@ xdg_config/
 ~/.agents/skills/                  # L2 全局加载目录（Pi、Amp、Antigravity CLI 共用）
 ```
 
-`AGENTS.md` 的跨 harness symlink（`pi`、`amp`、`codex`、`gemini` 等）通过 `make agents` 创建（[zsh/.zshrc](../zsh/.zshrc) 中的 `mdagent` 转调该目标，链接清单只维护在 [Makefile](../../Makefile)），使用绝对路径，仓库位置变化后重新执行即可。
+`AGENTS.md` 的跨 harness symlink 通过 `make agents` 创建（[zsh/.zshrc](../zsh/.zshrc) 中的 `mdagent` 转调该目标，链接清单只维护在 [Makefile](../../Makefile)），使用绝对路径，仓库位置变化后重新执行即可。仓库内链接为 `xdg_config/amp/AGENTS.md` 与 `xdg_config/pi/agent/AGENTS.md`；home 下另有 `~/.config/AGENT.md`、`~/.codex/AGENTS.md`、`~/.gemini/config/AGENTS.md`。文件名按各 harness 的约定取 `AGENTS.md` 或 `AGENT.md`。
 
 各层编写规范单一入口：**L0** 见本文档第 2 节、**L1（Extensions）** 见 [pi/README.md](../pi/README.md#extensions)、**L2（Skills）** 见 [skills/README.md](skills/README.md)、**L3（Prompts）** 见 [pi/README.md](../pi/README.md#prompts)。
 

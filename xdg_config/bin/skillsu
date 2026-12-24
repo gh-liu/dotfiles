@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
 _skills_install() {
-        # REMOVE ALL SKILLS
-        # skills remove --all -g -y
-        # skills_tmp_config="$(mktemp -d)" && XDG_CONFIG_HOME="$skills_tmp_config" skills remove --all -g -y
         local agent=$1
         local -a target=(-g -y -a "$agent")
 
