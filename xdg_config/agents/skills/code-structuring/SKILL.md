@@ -17,6 +17,7 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 - Decompose modules around design decisions likely to change (data representations, wire or storage formats, external policies) rather than sequential execution steps, favoring deep modules with narrow interfaces over shallow pass-through wrappers.
 - For stateful protocols or time-driven workflows, keep the core state machine pure with injected inputs and timestamps (Sans-I/O), and push sockets, timers, and concurrency into a thin outer adapter.
 - Extract a helper or module only when it reduces caller cognitive load, shares non-trivial logic, or owns a distinct invariant; inline single-use forwarding wrappers and split large files only when they mix unrelated change axes, not to hit a line limit.
+- Keep the main flow at one level of abstraction: call whole actions such as `save(order)` and let each action own its internal steps. Do not spell those steps out in the caller as `validate(order)`, `normalize(order)`, and `persist(order)` unless the caller owns that sequence and must react to each step.
 
 ## Make states and interfaces self-enforcing
 
@@ -45,6 +46,8 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 **Expose effects at the call site.** If `save(invoice, true)` also emails the customer, `save(invoice, emailCustomer: true)` makes that effect visible. `save(invoice, enabled: true)` still requires a lookup.
 
 **Deep module over pass-through wrappers.** Instead of splitting one flow into `OrderValidator`, `OrderNormalizer`, and `OrderPersister` classes that forward payloads step by step, hide those details behind one `OrderStore.save(rawOrder)` boundary with a narrow interface.
+
+**One abstraction level in the main flow.** Instead of writing `validate(order); normalize(order); persist(order)` in the checkout flow, call `save(order)` and keep those steps inside that action. List the steps in the caller only when checkout itself must stop, retry, or branch on each step.
 
 **Place invariants in the owning layer.** Instead of checking duplicate account merges in an HTTP handler where a 500 occurred, trace the write path to the domain or store boundary that owns account uniqueness so CLI, queue, and API callers share the same guarantee.
 
