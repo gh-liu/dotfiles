@@ -5,7 +5,6 @@
 # ==============================================================================
 
 # 1. Coreutils & Navigation (cd, ll, cdf, extr, modern CLI: e/find/ls/cat) {{{
-alias .='cd .'
 alias ..='cd ..'
 alias ...='cd ../..'
 alias ....='cd ../../..'
@@ -107,15 +106,7 @@ fro() { # [f]uzzy [r]emote check[o]ut
 }
 # }}}
 
-# 3. GitHub CLI / gh (fzf: fpo, frc) {{{
-fpo() { # [f]uzzy [p]ull request check[o]ut
-	local pr
-	pr=$(gh pr list --limit 1000 |
-		fzf --header 'checkout PR' --preview 'gh pr view {1}' |
-		awk '{print $1}')
-	[[ -n "$pr" ]] && gh pr checkout "$pr"
-}
-
+# 3. GitHub CLI / gh (fzf: frc) {{{
 frc() { # [f]uzzy gh [r]epo [c]lone
 	local repo
 	repo=$(gh repo list --limit 1000 ${1:+"$1"} |
@@ -125,7 +116,7 @@ frc() { # [f]uzzy gh [r]epo [c]lone
 }
 # }}}
 
-# 4. Tmux & tmuxp (f/ftmux, fp/ftmuxp) {{{
+# 4. Tmux (f/ftmux) {{{
 alias f='ftmux'
 ftmux() {
 	[[ -n "${TMUX:-}" ]] && return 0
@@ -144,35 +135,9 @@ ftmux() {
 		[[ -z "$session" ]] && session=$(basename "$PWD")
 		tmux new-session -s "$session"
 	elif [[ -n "$session" ]]; then
-		printf '\033]777;tabbedx;set_tab_name;%s\007' "$session"
 		tmux attach-session -t "$session"
 	fi
 }
-
-alias fp='ftmuxp'
-ftmuxp() {
-	local session
-	session=$(tmuxp ls | fzf --header 'tmuxp sessions')
-	[[ -z "$session" ]] && return 0
-	tmuxp load --yes "$session" >/dev/null
-}
-# }}}
-
-# 5. Docker & Ops (kafka) {{{
-kafka() {
-	local script="$1"
-	shift
-	case "$script" in *.sh) ;; *) script="kafka-${script}.sh" ;; esac
-	[[ -n "${KAFKA_BOOTSTRAP_SERVER:-}" ]] && set -- --bootstrap-server "$KAFKA_BOOTSTRAP_SERVER" "$@"
-	docker run --rm -it --network host apache/kafka:4.2.0 "/opt/kafka/bin/${script}" "$@"
-}
-# }}}
-
-# 6. Dotfiles & Agent Skills (mdagent, skillsra/skillsua) {{{
-alias skillsra='skills remove --all -g -y'
-alias skillsua='skills update --all -g -y'
-
-mdagent() { make -C "$XDG_CONFIG_HOME/.." agents; }
 # }}}
 
 ## vim: foldmethod=marker foldlevel=0

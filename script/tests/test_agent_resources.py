@@ -17,8 +17,6 @@ PROMPTS_DOC = ROOT / "xdg_config/pi/agent/prompts.md"
 PROMPTS_DIR = ROOT / "xdg_config/pi/agent/prompts"
 EXTENSIONS_DIR = ROOT / "xdg_config/pi/agent/extensions"
 AGYPROMPTS = ROOT / "xdg_config/bin/agyprompts"
-ZSHRC = ROOT / "xdg_config/zsh/.zshrc"
-ZSH_ALIASES = ROOT / "xdg_config/zsh/aliases.zsh"
 
 VALID_KINDS = {"strategy", "tactic", "practice"}
 VALID_EXPOSURES = {"direct", "deferred", "model-only"}
@@ -81,10 +79,6 @@ class AgentsLayoutTests(unittest.TestCase):
     def test_root_agents_content_and_wiring(self) -> None:
         self.assertTrue(AGENTS_MD.is_file(), "xdg_config/agents/AGENTS.md must exist")
         self.assertTrue(AGENTS_MD.read_text(encoding="utf-8").strip(), "AGENTS.md must not be empty")
-        zshrc = ZSHRC.read_text(encoding="utf-8")
-        aliases = ZSH_ALIASES.read_text(encoding="utf-8")
-        self.assertIn('source "$ZDOTDIR/aliases.zsh"', zshrc)
-        self.assertRegex(aliases, r'mdagent\(\)\s*\{\s*make -C "\$XDG_CONFIG_HOME/\.\." agents;?\s*\}')
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp).resolve()
             config = home / "xdg_config"
