@@ -22,7 +22,7 @@ Read existing code to map its boundaries and ownership, assess caller impact bef
 
 ## Compare behavior before and after a diff
 
-- Trace both the dependencies a change uses and the callers it affects, including callers outside the diff.
+- Trace the dependencies a change uses, the callers it affects, and other readers of any shared or persisted state it mutates, including outside the diff.
 - Compare the same input before and after the change. Distinguish a change in the implementation from a change visible to a caller. For new behavior, do not invent a previous path.
 
 ## Explain the result to the reader

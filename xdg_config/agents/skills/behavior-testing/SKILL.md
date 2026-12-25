@@ -24,7 +24,8 @@ Behavior tests protect observable contracts while allowing internal refactoring.
 - For a reproducible defect, run the same regression case against the original and corrected behavior. Confirm the failure exposes the defect. For new behavior, prefer a test that fails for the expected reason before implementation. Include the passing test with the change.
 - Use coverage to find unexercised paths, but do not treat high or complete coverage as proof that boundary cases and outcomes are correct.
 - For new critical invariants, verify that the test fails for the expected reason against an unpatched baseline or an isolated copy with the guard inverted. Report unverified sensitivity when neither check is in scope.
-- Before editing poorly tested legacy code, trace its callers and data flow (an effect sketch) to bound the test net. Find or introduce a narrow seam (such as a parameter or interface) and add a characterization test pinning down current behavior before changing it.
+- Before editing poorly tested legacy code, trace its callers and data flow (an effect sketch) to pick a narrow pinch-point entry that covers the affected paths. Introduce a seam only to isolate slow, non-deterministic, or external dependencies or to observe unreturned external effects, preferring plain data inputs or signature-preserving parameter/interface seams over import monkey-patching, global test setters, or subclass overrides of internal methods.
+- Pin untouched legacy paths with characterization tests that assert actual observed behavior—including quirks callers may rely on—rather than assumed behavior; if characterization exposes a suspected defect outside task scope, preserve it during refactoring and flag the ambiguity.
 - For persistence or protocol changes, test both writing new formats and reading legacy fixtures. Use table-driven or property-based checks for round-trip, idempotence, and ordering invariants.
 
 ## Keep tests readable and deterministic
