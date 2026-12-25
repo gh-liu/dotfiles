@@ -13,7 +13,6 @@ vim.o.winborder = "single"
 vim.o.pumborder = "single"
 vim.o.pumheight = 12
 vim.o.guicursor = "n-v:block,o:hor50,i-ci-c:ver25,r-cr:hor20,t:ver25,a:blinkwait700-blinkoff400-blinkon250-Cursor"
-vim.o.previewpopup = "height:20,width:100"
 vim.o.cursorline = true
 
 local ui_group = vim.api.nvim_create_augroup("liu/options_ui", { clear = true })

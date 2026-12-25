@@ -975,7 +975,7 @@ local function run()
 			assert(not api.nvim_buf_is_valid(b), "No-preview picker leaked buffer " .. tostring(b))
 		end
 
-		-- <M-p> reopens the preview with its range. An item without a preview clears it.
+		-- <C-g><C-p> reopens the preview with its range. An item without a preview clears it.
 		local ext_preview_buf = api.nvim_create_buf(false, true)
 		api.nvim_buf_set_lines(ext_preview_buf, 0, -1, false, { "line1", "line2 target", "line3" })
 		local preview_ns = api.nvim_get_namespaces()["picker/preview"]
@@ -994,13 +994,13 @@ local function run()
 					local _, pbuf = find_win_by_ft("picker_preview")
 					return pbuf ~= nil and api.nvim_buf_get_lines(pbuf, 1, 2, false)[1] == "line2 target"
 				end,
-				"<M-p>",
+				"<C-g><C-p>",
 			},
 			{
 				function()
 					return find_win_by_ft("picker_preview") == nil
 				end,
-				"<M-p>",
+				"<C-g><C-p>",
 			},
 			{
 				function()
@@ -1098,8 +1098,8 @@ local function run()
 		end
 		interact(" sf", {
 			{ has_results, basename },
-			{ fits_and_highlights, "<M-p>" },
-			{ function() return find_win_by_ft("picker_preview") == nil and cur_has(rel)() end, "<M-p>" },
+			{ fits_and_highlights, "<C-g><C-p>" },
+			{ function() return find_win_by_ft("picker_preview") == nil and cur_has(rel)() end, "<C-g><C-p>" },
 			{ function() return find_win_by_ft("picker_preview") ~= nil and fits_and_highlights() end, "<Esc>" },
 		})
 	end

@@ -1,6 +1,6 @@
 -- Open and preview quickfix/loclist entries (disable via vim.g.qf_mapping_open = 0 or false):
 --   o / O                open entry (keep list open / close list)
---   p / P                 open / close the preview window
+--   p                    preview the entry, or close the preview at the same file and line
 --   <C-w><C-s>/<C-w><C-v> open entry in horizontal / vertical split
 --   <C-w><C-t>           open entry in new tab
 local enabled = vim.g.qf_mapping_open
@@ -57,9 +57,8 @@ local function jump_native(win, qf_win, entry, split_cmd)
 	return ok
 end
 
-local function open_preview(win, item)
+local function open_preview(win, item, lnum)
 	local fname = vim.fn.bufname(item.bufnr)
-	local lnum = (item.lnum and item.lnum > 0) and item.lnum or 1
 	api.nvim_win_call(win, function()
 		vim.cmd(("pedit +%d %s"):format(lnum, vim.fn.fnameescape(fname)))
 	end)
@@ -82,13 +81,27 @@ local function open_entry(split_cmd, close_qf)
 	if not entry then
 		return
 	end
+	local preview_line
+	if split_cmd == "pedit" then
+		preview_line = math.max(1, entry.item.lnum or 0)
+		for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+			if
+				vim.wo[win].previewwindow
+				and api.nvim_win_get_buf(win) == entry.item.bufnr
+				and api.nvim_win_get_cursor(win)[1] == preview_line
+			then
+				vim.cmd.pclose()
+				return
+			end
+		end
+	end
 	vim.schedule(function()
 		local win = resolve_target_win(qf_win)
 		if not win then
 			return
 		end
-		if split_cmd == "pedit" then
-			return open_preview(win, entry.item)
+		if preview_line then
+			return open_preview(win, entry.item, preview_line)
 		end
 		if not jump_native(win, qf_win, entry, split_cmd) then
 			return
@@ -137,8 +150,7 @@ end, "open entry and close the location/quickfix window")
 
 map("p", function()
 	open_entry("pedit", false)
-end, "open entry in a preview window")
-map("P", "<Cmd>pclose<CR>", "close the preview window")
+end, "preview entry or close preview at the same file and line")
 
 map("<C-w><C-s>", function()
 	open_entry("split", false)

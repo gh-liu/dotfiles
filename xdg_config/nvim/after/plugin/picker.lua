@@ -1714,30 +1714,34 @@ local function bind_input(session, opts)
 		end)
 	end
 
-	-- Navigation
+	-- Built-in picker controls work in Insert and Normal mode unless noted.
+	-- Select the next result with <Down>/<C-n>, or the previous one with <Up>/<C-p>.
 	bind("<Down>", Session.move_selection, 1)
 	bind("<C-n>", Session.move_selection, 1)
 	bind("<Up>", Session.move_selection, -1)
 	bind("<C-p>", Session.move_selection, -1)
 
-	-- Confirm / cancel
+	-- Confirm: default action, horizontal split, vertical split, or new tab.
 	bind("<CR>", Session.confirm)
 	bind("<C-s>", Session.confirm, "split")
 	bind("<C-v>", Session.confirm, "vsplit")
 	bind("<C-t>", Session.confirm, "tab")
+	-- Cancel without choosing a result.
 	map({ "i", "n" }, "<Esc>", handle.close)
 	map({ "i", "n" }, "<C-c>", handle.close)
 
-	-- Marking and quickfix
+	-- For sources that support marks: toggle and advance, toggle all, or confirm
+	-- marked results (the current result if none are marked).
 	bind("<Tab>", Session.toggle_mark)
 	bind("<M-a>", Session.toggle_mark_all)
 	bind("<M-CR>", Session.confirm_marked)
 
-	-- Query history
+	-- Query history: <C-k> goes to the previous query, <C-j> to the next.
 	bind("<C-k>", Session.step_history, -1)
 	bind("<C-j>", Session.step_history, 1)
 
-	-- Readline input editing
+	-- Insert-only Readline controls: move to either end, move one character,
+	-- or delete back to the start of the query.
 	map("i", "<C-a>", "<Home>")
 	map("i", "<C-e>", "<End>")
 	map("i", "<C-b>", "<Left>")
@@ -1755,12 +1759,15 @@ local function bind_input(session, opts)
 		session:request_search(false)
 	end)
 
-	-- Preview controls
+	-- Scroll the preview by half a window with Page Down/Up.
 	bind("<PageDown>", View.scroll_preview, 1)
 	bind("<PageUp>", View.scroll_preview, -1)
-	bind("<M-p>", Session.toggle_preview)
 
-	-- Source-specific mappings (use pairs so a nil first table never skips the second)
+	-- <C-g> prefix for picker controls: <C-p> toggles the preview.
+	bind("<C-g><C-p>", Session.toggle_preview)
+
+	-- Extra mappings from the source or this invocation. Use pairs so a missing
+	-- source table does not skip the invocation's mappings.
 	for _, tbl in pairs({ session.source.mappings, opts.mappings }) do
 		if type(tbl) == "table" then
 			for lhs, fn in pairs(tbl) do
