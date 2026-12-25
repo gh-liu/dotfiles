@@ -1,9 +1,24 @@
 {
+  "xdg_config/zsh/.zshenv": {
+    "type": "zshenv"
+  },
   "xdg_config/zsh/.zshrc": {
     "type": "zshrc"
   },
   "xdg_config/zsh/completion.zsh": {
     "type": "zshcompletion"
+  },
+  "xdg_config/zsh/gh-completion.zsh": {
+    "type": "zshghcompletion"
+  },
+  "xdg_config/zsh/vi-mode.zsh": {
+    "type": "zshvimode"
+  },
+  "xdg_config/zsh/fzf.zsh": {
+    "type": "zshfzf"
+  },
+  "xdg_config/zsh/aliases.zsh": {
+    "type": "zshaliases"
   },
   "xdg_config/zsh/zsh-conf/custom.zsh": {
     "type": "zshcustom"
