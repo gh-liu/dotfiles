@@ -65,6 +65,24 @@ local ok, err = xpcall(function()
 	vim.cmd("execute \"normal! \\<C-o>\"")
 	assert(fn.expand("%:p") == source, "jumplist must return to the source")
 
+	-- 1b. Single-result jump into a closed fold opens the fold (zv).
+	local folded = tmp .. "/folded.txt"
+	fn.writefile({ "top", "  inner1", "  inner2", "  inner3" }, folded)
+	vim.cmd.edit(folded)
+	vim.bo.shiftwidth = 2
+	vim.wo.foldmethod = "indent"
+	vim.wo.foldenable = true
+	vim.wo.foldlevel = 0
+	assert(fn.foldclosed(3) ~= -1, "line 3 must start folded")
+	vim.lsp.buf.implementation()
+	captured.implementation.on_list({
+		items = { { filename = folded, lnum = 3, col = 3 } },
+		context = { bufnr = api.nvim_get_current_buf(), method = "textDocument/implementation" },
+	})
+	assert(vim.deep_equal(api.nvim_win_get_cursor(0), { 3, 2 }), "jump must land on target line inside fold")
+	assert(fn.foldclosed(3) == -1, "single-result LSP jump must open closed folds with zv")
+	vim.cmd.edit(source)
+
 	-- 2. Multi-result without count goes to loclist (preserving quickfix) for references and type_definition.
 	local multi = vim.lsp.util.locations_to_items({
 		{ uri = vim.uri_from_fname(target), range = { start = { line = 0, character = 0 }, ["end"] = { line = 0, character = 1 } } },

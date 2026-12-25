@@ -53,6 +53,7 @@ local function jump_to_item(item, target_win)
 	local lnum = math.max(1, math.min(item.lnum or 1, line_count))
 	local col = math.max(0, (item.col or 1) - 1)
 	api.nvim_win_set_cursor(win, { lnum, col })
+	vim.cmd("normal! zv")
 	if ok and tagname ~= "" then
 		vim.fn.settagstack(win, { items = { { tagname = tagname, from = from } } }, "t")
 	end
