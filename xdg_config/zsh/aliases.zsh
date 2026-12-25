@@ -158,41 +158,7 @@ ftmuxp() {
 }
 # }}}
 
-# 5. Language: Go (gopprof, gotrace, gocover) {{{
-_host_ip() {
-	if [[ -n "${HOSTIP:-}" ]]; then
-		print -r -- "$HOSTIP"
-	elif [[ "$OS" == darwin ]]; then
-		ipconfig getifaddr en0 2>/dev/null || echo 127.0.0.1
-	else
-		hostname -I 2>/dev/null | awk '{print $1}'
-	fi
-}
-
-gopprof() { go tool pprof -http="$(_host_ip):7788" -no_browser "$@"; }
-gotrace() { go tool trace -http="$(_host_ip):7799" "$@"; }
-
-gocover() {
-	local t
-	t=$(mktemp "${TMPDIR:-/tmp}/gocover.XXXXXXXX") || return 1
-	go test "${(@z)COVERFLAGS}" -coverprofile="$t" "$@" && go tool cover -func="$t" && unlink "$t"
-}
-# }}}
-
-# 6. Language: Python (va/_venv) {{{
-alias va='_venv'
-_venv() {
-	local venv_path="${1:-.venv}"
-	if [[ -d "$venv_path" ]]; then
-		source "$venv_path/bin/activate"
-	else
-		echo "Virtual environment not found: $venv_path" >&2
-		return 1
-	fi
-}
-# }}}
-
-# 7. Docker & Ops (kafka) {{{
+# 5. Docker & Ops (kafka) {{{
 kafka() {
 	local script="$1"
 	shift
@@ -202,26 +168,11 @@ kafka() {
 }
 # }}}
 
-# 8. Dotfiles & Maintenance (mdagent, skillsra/skillsua, update_zsh_plugins) {{{
+# 6. Dotfiles & Agent Skills (mdagent, skillsra/skillsua) {{{
 alias skillsra='skills remove --all -g -y'
 alias skillsua='skills update --all -g -y'
 
 mdagent() { make -C "$XDG_CONFIG_HOME/.." agents; }
-
-update_zsh_plugins() {
-	mkdir -p "$USERPLUGINSHOME"
-	local plugin name pluginpath
-	for plugin in "${USERPLUGINS[@]}"; do
-		print -- "$plugin"
-		name="${plugin##*/}"
-		pluginpath="$USERPLUGINSHOME/$name"
-		if [[ -d "$pluginpath/.git" ]]; then
-			git -C "$pluginpath" pull --ff-only
-		else
-			git clone --depth=1 "$plugin" "$pluginpath"
-		fi
-	done
-}
 # }}}
 
 ## vim: foldmethod=marker foldlevel=0

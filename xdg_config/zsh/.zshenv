@@ -3,7 +3,6 @@
 # ==============================================================================
 # Keep minimal: platform detection, XDG/base paths, locale, and Linux's
 # skip_global_compinit (which must be set before /etc/zsh/zshrc runs).
-# Toolchains, tool configs, and PATH live together in .zshrc.
 # ==============================================================================
 
 # Platform detection (zero-fork via zsh builtins)

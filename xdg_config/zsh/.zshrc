@@ -1,5 +1,5 @@
 # ==============================================================================
-# Zsh Setup (.zshrc) — collapse all folds (`zM`) for a full overview
+# Zsh Setup (.zshrc)
 # ==============================================================================
 # Benchmark: time zsh -i -c exit   |   Profile: uncomment zprof lines
 # zmodload zsh/zprof
@@ -7,43 +7,13 @@
 typeset -U path fpath
 autoload -Uz add-zsh-hook
 
-# 1. PATH & Language Toolchains (Go, Python, Rust, Zig, Node/Bun) {{{
+# 1. PATH, Languages -> langs.zsh, Homebrew & Editor {{{
 export SHELL="${commands[zsh]:-${SHELL:-/bin/zsh}}"
 
-typeset -a _prepend_path=()
-typeset -a _append_path=("$HOME/bin" "$HOME/.local/bin" "$XDG_CONFIG_HOME/bin")
+path+=("$HOME/bin" "$HOME/.local/bin" "$XDG_CONFIG_HOME/bin")
 
-# Go
-export GO111MODULE=on
-export GOROOT="$LIU_ENV/golang/go"
-export GOPATH="$LIU_ENV/golang/gopath"
-export GOBIN="$GOPATH/bin"
-_append_path+=("$GOBIN" "$GOROOT/bin")
-
-# Python (uv)
-export UV_INSTALL_DIR="$LIU_ENV/python/uv"
-export UV_TOOL_BIN_DIR="$LIU_ENV/python/bin"
-export UV_PYTHON_INSTALL_DIR="$LIU_ENV/python"
-_append_path+=("$UV_INSTALL_DIR" "$UV_TOOL_BIN_DIR")
-
-# Rust
-export RUSTUP_HOME="$LIU_ENV/rust/rustup"
-export CARGO_HOME="$LIU_ENV/rust/cargo"
-export CARGO_BIN="$CARGO_HOME/bin"
-_append_path+=("$CARGO_BIN")
-
-# Zig
-_append_path+=("$LIU_ENV/ziglang/zig")
-
-# Node.js & Bun (prepended so self-managed runtimes beat system/Homebrew)
-_prepend_path+=("$LIU_ENV/nodejs/node/bin")
-export BUN_INSTALL="$LIU_ENV/nodejs/bun"
-_prepend_path+=("$BUN_INSTALL/bin")
-
-# Keep toolchain directories even if they do not exist yet, so a tool installed
-# later in this shell is found without restarting. Only probe Homebrew's location.
-path=($_prepend_path $path $_append_path)
-unset _prepend_path _append_path
+# Language toolchains & helpers (loaded before Homebrew so toolchain bins take priority)
+source "$ZDOTDIR/langs.zsh"
 
 # System package manager: Homebrew (macOS, appended after language toolchains)
 if [[ "$OS" == darwin ]]; then
@@ -85,8 +55,8 @@ setopt HIST_SAVE_NO_DUPS      # Never write duplicate lines to HISTFILE
 setopt HIST_IGNORE_SPACE      # Prefix a command with space to keep it out of history
 unsetopt HIST_VERIFY          # Run history expansions (e.g. `!!`) immediately
 
-WORDCHARS=${WORDCHARS//./}    # Let Ctrl-W stop at dots
-WORDCHARS=${WORDCHARS//\//}   # Let Ctrl-W stop at path slashes
+WORDCHARS=${WORDCHARS//./}  # Let Ctrl-W stop at dots
+WORDCHARS=${WORDCHARS//\//} # Let Ctrl-W stop at path slashes
 autoload -Uz zmv
 # }}}
 
@@ -104,13 +74,28 @@ source "$ZDOTDIR/vi-mode.zsh"
 source "$ZDOTDIR/fzf.zsh"
 # }}}
 
-# 6. Editing Plugins (autosuggestions -> lazy syntax-highlighting) {{{
+# 6. Editing Plugins (autosuggestions -> lazy syntax-highlighting, update_zsh_plugins) {{{
 typeset -ga USERPLUGINS=(
 	https://github.com/zsh-users/zsh-completions
 	https://github.com/Aloxaf/fzf-tab
 	https://github.com/zsh-users/zsh-autosuggestions
 	https://github.com/zsh-users/zsh-syntax-highlighting
 )
+
+update_zsh_plugins() {
+	mkdir -p "$USERPLUGINSHOME"
+	local plugin name pluginpath
+	for plugin in "${USERPLUGINS[@]}"; do
+		print -- "$plugin"
+		name="${plugin##*/}"
+		pluginpath="$USERPLUGINSHOME/$name"
+		if [[ -d "$pluginpath/.git" ]]; then
+			git -C "$pluginpath" pull --ff-only
+		else
+			git clone --depth=1 "$plugin" "$pluginpath"
+		fi
+	done
+}
 
 ## 6.1 zsh-autosuggestions
 if [[ -f "$USERPLUGINSHOME/zsh-autosuggestions/zsh-autosuggestions.zsh" ]]; then
@@ -137,8 +122,8 @@ if (($+commands[starship])); then
 	[[ -f "$ZDOTDIR/starship/starship.toml" ]] && export STARSHIP_CONFIG="$ZDOTDIR/starship/starship.toml"
 	# Re-sourcing must not let Starship wrap its own keymap widget.
 	case "${widgets[zle-keymap-select]:-}" in
-	user:starship_zle-keymap-select|user:starship_zle-keymap-select-wrapped)
-		if [[ -z "${NVIM:-}" ]] && (( $+functions[_vi_zle_keymap_select] )); then
+	user:starship_zle-keymap-select | user:starship_zle-keymap-select-wrapped)
+		if [[ -z "${NVIM:-}" ]] && (($+functions[_vi_zle_keymap_select])); then
 			zle -N zle-keymap-select _vi_zle_keymap_select
 		else
 			zle -D zle-keymap-select
@@ -154,7 +139,7 @@ if [[ "$PROMPT" != *$'\033]133;A'* ]]; then
 fi
 (($+commands[direnv])) && eval "$(direnv hook zsh)"
 (($+commands[zoxide])) && eval "$(zoxide init zsh)"
-(($+commands[wt]))     && eval "$(wt config shell init zsh)"
+(($+commands[wt])) && eval "$(wt config shell init zsh)"
 [[ -d "$XDG_CONFIG_HOME/pi/agent" ]] && export PI_CODING_AGENT_DIR="$XDG_CONFIG_HOME/pi/agent"
 # }}}
 
@@ -171,15 +156,15 @@ _set_title() {
 	print -Pn '\e]2;%n@%m:%~'
 	if [[ -n "${1:-}" ]]; then
 		local cmd=$1
-		(( $#cmd > 24 )) && cmd="..${cmd[-22,-1]}"
+		(($#cmd > 24)) && cmd="..${cmd[-22,-1]}"
 		print -rn -- " ($cmd)" | tr '\0-\037' '?'
 	fi
 	print -Pn " [%l]\a"
 }
 _set_title_preexec() { _set_title "$1"; }
-_set_title_precmd()  { _set_title; }
+_set_title_precmd() { _set_title; }
 add-zsh-hook preexec _set_title_preexec
-add-zsh-hook precmd  _set_title_precmd
+add-zsh-hook precmd _set_title_precmd
 
 _print_osc7() {
 	printf '\033]7;file://%s%s\033\\' "${HOST:-$HOSTNAME}" "$PWD"

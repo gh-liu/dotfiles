@@ -5,6 +5,9 @@
   "xdg_config/zsh/.zshrc": {
     "type": "zshrc"
   },
+  "xdg_config/zsh/langs.zsh": {
+    "type": "zshlangs"
+  },
   "xdg_config/zsh/completion.zsh": {
     "type": "zshcompletion"
   },
