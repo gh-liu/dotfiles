@@ -144,10 +144,10 @@ xdg_config/
 
 ### 安装与同步
 
-Skills 通过 [`skillsu`](../bin/skillsu) 安装，用法为 `skillsu [agent]`（默认 `pi`）：
+Skills 通过 [`skillsu`](../bin/skillsu) 安装，用法为 `skillsu <agent>`（必须显式指定 `agent`）：
 
 - **Pi、Amp、Antigravity CLI**：自动读取 `~/.agents/skills/`。首次安装或修改自建 Skills 后，运行 `make skills` 同步到共享目录（即 `skillsu antigravity-cli`，`make agy` 也会执行这一步）；未同步时各 harness 加载的仍是旧副本。Pi 不再单独引用仓库源码，以免重复加载。
-- **其他 harness**：运行 `skillsu <agent>`，由 `skills add` 安装自建 Skills 到目标 harness 可见的位置。`skillsu pi` 不同步自建 Skills；它仍会在设置了 `PI_CODING_AGENT_DIR` 时将 `~/.pi/agent/skills` 链接到 `$PI_CODING_AGENT_DIR/skills`。
+- **其他 harness**：运行 `skillsu <agent>`，由 `skills add` 安装自建 Skills 到目标 harness 可见的位置。`skillsu pi` 同样同步自建 Skills 到 `~/.agents/skills/`，并在设置了 `PI_CODING_AGENT_DIR` 时将 `~/.pi/agent/skills` 链接到 `$PI_CODING_AGENT_DIR/skills`。
 - **第三方 Skills**：所有 harness 都由脚本通过 `skills add -g` 安装（当前为 agent-browser、typesafe-ai、worktrunk、tui）；业务项目专属 Skill 可在 `~/.agents/skills/` 下手动软链（如 `devops-cli`）。
 
 ### 在仓库根目录验证
