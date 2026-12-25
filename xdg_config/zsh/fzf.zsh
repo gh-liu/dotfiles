@@ -124,6 +124,8 @@ _fzf_comprun() {
 ## 4. fzf-tab (replace default <Tab> completion menu with fzf)
 # Must load AFTER compinit and vi-mode, and BEFORE autosuggestions / syntax-highlighting.
 # Requires the fzf binary; otherwise keep the native completion menu from completion.zsh.
+USERPLUGINS+=(https://github.com/Aloxaf/fzf-tab)
+
 if [[ -f "$USERPLUGINSHOME/fzf-tab/fzf-tab.plugin.zsh" ]] && (( $+commands[fzf] )) && _fzf_version_at_least 0.48; then
 	unsetopt MENU_COMPLETE
 	zstyle ':completion:*' menu no

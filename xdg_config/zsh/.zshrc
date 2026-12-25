@@ -5,6 +5,7 @@
 # zmodload zsh/zprof
 
 typeset -U path fpath
+typeset -gaU USERPLUGINS=()
 autoload -Uz add-zsh-hook
 
 # 1. PATH, Languages -> langs.zsh, Homebrew & Editor {{{
@@ -75,9 +76,7 @@ source "$ZDOTDIR/fzf.zsh"
 # }}}
 
 # 6. Editing Plugins (autosuggestions -> lazy syntax-highlighting, update_zsh_plugins) {{{
-typeset -ga USERPLUGINS=(
-	https://github.com/zsh-users/zsh-completions
-	https://github.com/Aloxaf/fzf-tab
+USERPLUGINS+=(
 	https://github.com/zsh-users/zsh-autosuggestions
 	https://github.com/zsh-users/zsh-syntax-highlighting
 )

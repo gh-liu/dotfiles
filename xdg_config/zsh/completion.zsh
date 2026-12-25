@@ -7,6 +7,8 @@
 # ==============================================================================
 
 ## 1. Completion search paths (fpath)
+USERPLUGINS+=(https://github.com/zsh-users/zsh-completions)
+
 typeset -a _completion_fpath=(
 	"$ZDOTDIR/zsh-completions"
 	"$USERPLUGINSHOME/zsh-completions/src"
