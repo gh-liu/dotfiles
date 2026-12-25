@@ -1,11 +1,11 @@
 ---
-name: code-structuring
-description: Shape the code structure of a change. Use when improving readability at call sites or in complex control flow, decomposing modules around likely changes, modeling states in types, migrating shared interfaces, or separating behavior-preserving changes from new functionality. Skip choosing among product or architecture options.
+name: code-implementation
+description: Structure non-trivial code changes and refactors. Use when improving readability at call sites or in complex control flow, decomposing modules around likely changes, modeling states in types, enforcing write-boundary and security invariants, migrating shared interfaces in stages, or separating behavior-preserving changes from new functionality.
 metadata:
   kind: strategy
 ---
 
-# Code structuring
+# Code implementation
 
 Structure non-trivial code changes around stable module boundaries, behavior-preserving refactor steps, and self-enforcing interfaces. For a readability refactor, start where the reader loses the thread. Skip routine edits that already fit the surrounding structure.
 
@@ -21,9 +21,10 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 
 ## Make states and interfaces self-enforcing
 
-- Replace void or boolean `validate()` checks that discard proof with a parse step that returns the constrained type. Perform cheap auth or size guards before expensive parsing when DoS matters.
+- Perform cheap auth or size guards before expensive parsing when DoS matters. Separate syntax parsing from object-level authorization and tenant scoping, canonicalize file paths before containment checks, and keep credentials or tokens out of error payloads and logs.
 - Replace scattered boolean flags and mutually dependent optional fields with explicit tagged states or sum types so illegal state combinations cannot be constructed.
-- Distinguish facts that remain true for a value from facts that can change between checking and writing. A typed account ID can guarantee valid syntax. Enforce uniqueness at the shared write boundary where concurrent requests compete.
+- Distinguish facts that remain true for a value from facts that can change across an `await`, I/O call, or concurrent write. A typed account ID guarantees syntax; enforce uniqueness and state transitions at the shared write boundary.
+- Bound concurrent fan-out over caller-supplied inputs, never hold database transactions open across outbound network calls, and propagate cancellation signals with cleanup on early error returns.
 - For finite control lifecycles, centralize `State × Event -> State` transitions in one table or match expression and handle undefined transitions explicitly instead of swallowing them in a catch-all branch.
 - For non-trivial loops, cursors, or index intervals, state the boundary invariant explicitly and make each branch preserve it rather than patching off-by-one errors with trial-and-error `+1`/`-1` tweaks.
 - Derive or reuse types directly from libraries and source schemas instead of mirroring parallel definitions that drift out of sync.
@@ -39,7 +40,7 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 ## Separate refactoring from behavior changes
 
 - Complete preparatory structural tidying as strictly behavior-preserving steps before changing behavior so regressions stay easy to isolate.
-- Migrate interfaces in stages when old and new versions must coexist across consumers, stored data, or rollback windows. Retire the old form once those obligations end. When all callers can change atomically and no compatibility constraint remains, update both sides together.
+- Migrate shared interfaces, schemas, or persisted formats in expand–migrate–contract stages when old and new versions coexist across consumers, stored data, or rollback windows: add the new form compatibly, backfill or dual-read/write idempotently, cut over, and remove the old form only after rollback no longer depends on it. When all callers can change atomically and no compatibility constraint remains, update both sides together.
 
 ## Examples
 

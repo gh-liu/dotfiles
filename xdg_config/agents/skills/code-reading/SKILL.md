@@ -1,20 +1,24 @@
 ---
 name: code-reading
-description: Explain the current state of existing code. Use when walking through concrete inputs and outputs, following direct or indirect calls, or comparing effects on callers before and after a diff. Skip requests for a file location or line number alone, and skip judging whether a change is acceptable.
+description: Trace execution paths and explain code behavior to a reader. Use when mapping a module's boundaries and ownership, walking through concrete inputs and outputs, following direct or indirect calls, or comparing effects on callers before and after a diff. Skip requests for a file location or line number alone.
 metadata:
-  kind: practice
+  kind: strategy
 ---
 
 # Code reading
 
-Read code to explain how a specific input produces an observable result. For a walkthrough, trace the execution path. For a diff, explain the observable change for callers. A request for a symbol's location alone needs neither.
+Read existing code to map its boundaries and ownership, trace how a concrete input produces an observable result, and explain the behavior or diff impact to a reader. For a walkthrough, trace the execution path; for a diff, explain the observable change for callers. Skip this work for symbol-location lookups alone.
+
+## Map boundaries and ownership
+
+- Reconstruct the module's underlying theory—its core abstraction, governing invariants, state ownership, existing seams and conventions, and where it breaks—rather than listing files in the order you opened them.
+- Locate callers, entry points, and hidden side effects before assuming a change is local.
 
 ## Follow the execution path
 
 - Pick a concrete call site or test. Map the entry point, the component boundaries it crosses, and the final output or side effect. For a small change, inspect only the relevant path.
-- Reconstruct the module's underlying theory—its core abstraction, governing invariants, ownership boundary, and where it breaks—rather than listing files in the order you opened them.
-- Verify each significant step against the implementation. Check helper preconditions, return values, side effects, and error branches rather than guessing from names.
-- Follow indirect calls through interface implementations, callbacks, event handlers, and configuration. If static evidence leaves dispatch ambiguous, use an available call stack or correlated trace to identify the path for that input. Flag unresolved choices and avoid generalizing one trace to every configuration.
+- Verify each significant step against the implementation. Check helper preconditions, return values, side effects, and error branches rather than guessing from names or comments.
+- Follow indirect calls through interface implementations, callbacks, event handlers, and configuration. If static evidence leaves dispatch ambiguous, use an available call stack or correlated trace to identify the path for that input. Distinguish statically possible paths from runtime-observed paths, flag unresolved choices, and avoid generalizing one trace to every configuration.
 
 ## Compare behavior before and after a diff
 

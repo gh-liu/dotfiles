@@ -21,109 +21,61 @@
 
 书籍与论文提供判断方法，工具文档说明特定实现的行为。各节将这些依据用于工程场景，具体操作按项目契约和授权范围执行。部分资料只核对了书目、摘要或节选。文中场景供复核判断使用，论文中的数据仅适用于其报告的实验条件。
 
-## 问题
+## 理解现状与排障
 
-这个域的对象是要解决的问题和通过条件。
+这组的对象是现有代码和已发生的故障（涵盖代码、日志、监控、链路与运行环境）。
 
-### [`problem-clarification`](skills/problem-clarification/SKILL.md) · 发现真实需求并陈述问题
+### [`code-reading`](skills/code-reading/SKILL.md) · 摸清模块边界并沿调用解释行为
 
-[Problem Frames][problem-frames-analysing-and-structuring-software] 和 [Zave 与 Jackson][four-dark-corners-of-requirements-engineering] 把环境事实、希望取得的结果和系统能控制的行为分开，[IREB 术语表][cpre-online-glossary-cpre] 可用于核对需求术语。用户提出缓存时，先确认当前发生了什么、谁受影响，以及外部系统能提供什么保证。若“必须使用现有缓存”已经是硬约束，就保留它。
-
-按 [英国 Home Office][what-makes-a-good-interview]、[GOV.UK 深度访谈指南][using-in-depth-interviews-service-manual] 和 [GOV.UK 服务标准][gov-uk-understand-users-and-their] 的访谈方法，从一次真实经历找证据。结合 [Shape Up][shape-up-set-boundaries] 的投入边界和 [Conversational Stories][conversational-stories] 的对话方式，仅追问能改变范围、优先级或验收结论的分歧。用户不确定时，用两个会导致不同选择的场景说明差别。
-
-**检验场景**　用户要求“加缓存”时，能否区分想减少上游费用、降低延迟和离线可用这三种目标？
-
-陈述问题时，[Lamport][state-the-problem-before-describing-the] 要求问题脱离具体修法也能成立，[Shape Up 的提案写法][shape-up-write-the-pitch] 则强调用具体故事说明为什么值得做。结合 [Bettenburg 等人][what-makes-a-good-bug-report] 对缺陷报告的调查与 [Joel Spolsky][painless-bug-tracking]、[Mozilla][mozilla-bug-writing-guidelines] 的复现指南，优先留下能让别人重现差异的信息，包括触发条件、可见结果和预期行为的依据。
-
-[Google SRE 事故复盘样例][google-sre-incident-postmortem-example-for] 展示了事故中影响、触发和成因可以分别记录。借用 [GitHub Issues][syntax-for-issue-forms-github-docs] 的表单约束时，把条件性字段留给相关场景。若问题是用户首次提出的新能力，就写目前无法完成的任务和期望结果，避免虚构一场回归。
-
-**检验场景**　删除“加锁”后，读者还能否复现两次提交导致重复扣款的现象？
-
-### [`acceptance-criteria`](skills/acceptance-criteria/SKILL.md) · 界定成功与失败
-
-将 [Robertson 夫妇][writing-the-requirements] 的可度量验收条件与 [Specification by Example][specification-by-example]、[Given–When–Then][given-when-then]、[Example Mapping][cucumber-example-mapping] 的具体例子配对。先写一条对所有合法输入成立的规则，再找一个看似合理却违反规则的执行过程。若例子与规则冲突，先确认哪条约束生效。
-
-[Defining Liveness][defining-liveness] 和 [Recognizing Safety and Liveness][recognizing-safety-and-liveness] 区分安全性与活性。一次重复扣款就能推翻“至多扣一次”。若没有约定时限，观察结束时仍在等待，单凭这一点无法判定请求永远不会完成。要把“最终完成”转成有界检查，先明确依赖恢复、重试、公平性和时限假设。[Google SRE 的 SLO 指南][google-sre-continuous-improvement-to-get] 可用于约定统计窗口和分母，不能代替业务方决定阈值。
-
-**检验场景**　“至多扣一次”允许永远不扣款。再问合法请求应在什么条件下完成，别凭空指定超时值。
-
-## 方案
-
-这个域的对象是现状和候选做法。
-
-### [`code-reading`](skills/code-reading/SKILL.md) · 沿一次调用解释行为
-
-读代码时，先用 [Sillito 等人的研究][questions-programmers-ask-during-software-evolution] 的问题分类确定要解释的是“谁调用它”“值从哪来”还是“改动会影响谁”。[Hermans][the-programmer-s-brain] 和 [Goedecke][how-to-read-code] 帮助缩小一次阅读需要记住的上下文，[Spinellis][code-reading-the-open-source-perspective] 和 [Naur][programming-as-theory-building] 则提醒读者重建实现背后的设计理由。把设计理由暂列为解释，直到契约、测试或历史记录能支持它。
+读代码时，先用 [Sillito 等人的研究][questions-programmers-ask-during-software-evolution] 的问题分类确定要解释的是“谁调用它”“值从哪来”还是“改动会影响谁”。[Hermans][the-programmer-s-brain] 和 [Goedecke][how-to-read-code] 帮助缩小一次阅读需要记住的上下文，[Spinellis][code-reading-the-open-source-perspective] 和 [Naur][programming-as-theory-building] 则提醒读者重建实现背后的设计理由与归属边界。把设计理由暂列为解释，直到契约、测试或历史记录能支持它。
 
 要确认动态分派选中了哪个实现，可参照 [VS Code 调试指南][vs-code-debugging] 检查实际调用栈。跨进程时，借助 [OpenTelemetry][context-propagation] 的上下文传播连接请求。一次轨迹能证明这次走了哪条路径，不能排除其他配置下的分支。分析变更时固定输入和配置，同时沿调用方和被调用方两个方向追踪。用 [Legacy Seam][legacy-seam] 描述替换点时，也要说明测试替换了哪些真实行为。
 
 **检验场景**　用两个同名实现和一次运行轨迹，检查解释能否指出实际调用的是哪一个。
 
-### [`failure-diagnosis`](skills/failure-diagnosis/SKILL.md) · 定位首次偏离
+### [`debugging`](skills/debugging/SKILL.md) · 跨代码与运行环境定位首次偏离
 
-[Zeller《Why Programs Fail》][why-programs-fail]、[Agans][about-the-book-debugging-rules] 和 [Google SRE 排障指南][google-sre-effective-troubleshooting] 都把排障建立在可观察差异上。先写出互相竞争的解释，以及能让它们产生不同预测的最小检查。[Fowler 的差异调试][diff-debugging] 与 [git bisect][git-git-bisect-documentation] 适合把回归缩到版本区间，前提是同一判据在候选版本上都有意义。构建不了的中间版本应记为无法判断。
+[Zeller《Why Programs Fail》][why-programs-fail]、[Agans][about-the-book-debugging-rules] 和 [Google SRE 排障指南][google-sre-effective-troubleshooting] 都把排障建立在可观察差异上。动手猜代码前，先查看日志、监控指标、链路追踪、告警时间线与近期发布或配置变更，并在本地与线上表现不同时比对环境变量、配置、依赖版本、数据状态与网络/TLS，先区分代码缺陷与配置、环境、数据或外部依赖故障。先写出互相竞争的解释，以及能让它们产生不同预测的最小检查。[Fowler 的差异调试][diff-debugging] 与 [git bisect][git-git-bisect-documentation] 适合把回归缩到版本区间，前提是同一判据在候选版本上都有意义。构建不了的中间版本应记为无法判断。
 
-[Delta Debugging][simplifying-and-isolating-failure-inducing-input] 通过删减输入找出仍能触发错误的组合，[Zeller 的因果链研究][isolating-cause-effect-chains-from-computer] 通过干预程序状态追踪因果链。前者缩小复现条件，后者检验机制。若只有某个调度顺序才失败，先保存运行轨迹和复现频率，别把一次重跑成功当成推翻假设的证据。
+[Delta Debugging][simplifying-and-isolating-failure-inducing-input] 通过删减输入找出仍能触发错误的组合，[Zeller 的因果链研究][isolating-cause-effect-chains-from-computer] 通过干预程序状态追踪因果链。前者缩小复现条件，后者检验机制。若回归由混合改动引入，需隔离最小触发改动集，并留意耦合改动的联合撤销。若只有某个调度顺序才失败，先保存运行轨迹和复现频率，别把一次重跑成功当成推翻假设的证据。
 
 **检验场景**　若坏版本同时换了依赖和配置，单独回退其中一项能否改变同一个失败结果？
 
-### [`performance-profiling`](skills/performance-profiling/SKILL.md) · 识别测量偏差
+## 定义问题与方案
 
-[SRE 黄金信号][google-sre-sre-responsibilities-and-management] 和 [The Tail at Scale][the-tail-at-scale] 从用户看到的延迟、流量与错误出发，[Gregg《Systems Performance》][systems-performance] 和 [USE 检查表][use-method-linux-checklist] 从资源使用、排队与错误查找原因。先定位端到端关键路径，再用 [Gregg 的 Off-CPU 分析][linux-perf-events-off-cpu-time] 检查等待与阻塞。仅看 CPU 火焰图会遗漏线程未运行时的耗时。
+这组的对象是要解决的问题、完成标准和候选方案。
 
-[Brooker 的负载模型分析][open-and-closed-omission-and-collapse] 与 [Grafana k6][open-and-closed-models] 解释客户端等待如何改变实际到达率。闭环适合模拟固定并发用户，独立到达的请求则需关注计划发出量、实际发出量与丢弃量。结合 [Mytkowicz 等人的测量研究][producing-wrong-data-without-doing-anything] 和 [主动基准分析][active-benchmarking]，测量时固定构建参数与运行环境，同时检查负载生成器是否先饱和。这个 skill 只负责定位当前瓶颈，不负责提出优化方案或判定改动后的收益。
+### [`problem-definition`](skills/problem-definition/SKILL.md) · 界定真实问题与可观察通过条件
 
-**检验场景**　服务停顿时记录计划到达量与实际发出量。两次压测负载不同，就不能只凭 p99 判断当前慢在哪里。
+[Problem Frames][problem-frames-analysing-and-structuring-software] 和 [Zave 与 Jackson][four-dark-corners-of-requirements-engineering] 把环境事实、希望取得的结果和系统能控制的行为分开，[IREB 术语表][cpre-online-glossary-cpre] 可用于核对需求术语。用户提出缓存时，先确认当前发生了什么、谁受影响，以及外部系统能提供什么保证。若“必须使用现有缓存”已经是硬约束，就保留它。
 
-### [`domain-driven-design`](skills/domain-driven-design/SKILL.md) · 围绕不变量划分一致性边界
+按 [英国 Home Office][what-makes-a-good-interview]、[GOV.UK 深度访谈指南][using-in-depth-interviews-service-manual] 和 [GOV.UK 服务标准][gov-uk-understand-users-and-their] 的访谈方法，从一次真实经历找证据。结合 [Shape Up][shape-up-set-boundaries] 的投入边界和 [Conversational Stories][conversational-stories] 的对话方式，仅追问能改变范围、优先级或验收结论的分歧。用户不确定时，用两个会导致不同选择的场景说明差别。
 
-[Evans][domain-driven-design-eric-evans]、[Ubiquitous Language][ubiquitous-language] 和 [Bounded Context][bounded-context] 先解决术语归属，[Vernon 的实现指南][implementing-domain-driven-design]、[Effective Aggregate Design][effective-aggregate-design-part-i-modeling] 和 [微软的战术 DDD 指南][microsoft-tactical-ddd] 再解决哪些变化必须共同提交。拿一个具体命令问领域专家，假如系统在两次写入之间停机，什么状态绝对不能对外出现？由答案决定一致性边界。
+陈述问题时，[Lamport][state-the-problem-before-describing-the] 要求问题脱离具体修法也能成立，[Shape Up 的提案写法][shape-up-write-the-pitch] 则强调用具体故事说明为什么值得做。结合 [Bettenburg 等人][what-makes-a-good-bug-report] 对缺陷报告的调查与 [Joel Spolsky][painless-bug-tracking]、[Mozilla][mozilla-bug-writing-guidelines] 的复现指南，优先留下能让别人重现差异的信息，包括触发条件、可见结果和预期行为的依据。[Google SRE 事故复盘样例][google-sre-incident-postmortem-example-for] 和 [GitHub Issues][syntax-for-issue-forms-github-docs] 提醒把影响、触发与成因分开记录；若问题是新能力，写清目前无法完成的任务和期望结果，不虚构回归。
 
-[Helland][life-beyond-distributed-transactions] 讨论跨实体事务不可依赖时的设计，[AWS 的幂等 API 实践][making-retries-safe-with-idempotent-apis] 补充重试时怎样辨认同一意图。两个请求载荷相同也可能是两次购买。定义请求身份、冲突参数的处理和去重期限，再决定跨边界采用同步协调、异步收敛还是补偿。
+界定完成标准时，将 [Robertson 夫妇][writing-the-requirements] 的可度量验收条件与 [Specification by Example][specification-by-example]、[Given–When–Then][given-when-then]、[Example Mapping][cucumber-example-mapping] 的具体例子配对。[Defining Liveness][defining-liveness] 和 [Recognizing Safety and Liveness][recognizing-safety-and-liveness] 区分安全性与活性：一次重复扣款就能推翻“至多扣一次”，而要把“最终完成”转成有界检查，必须明确依赖恢复、重试与时限假设。[Google SRE 的 SLO 指南][google-sre-continuous-improvement-to-get] 可用于约定统计窗口和分母，不能代替业务方决定阈值。
 
-**检验场景**　订单已提交但库存消息重复到达时，哪个边界拥有去重责任？何时允许短暂不一致？
+**检验场景**　删除“加锁”后，读者还能否复现两次提交导致重复扣款的现象？“至多扣一次”允许永远不扣款——合法请求应在什么条件下完成？
 
-### [`solution-exploration`](skills/solution-exploration/SKILL.md) · 识别可组合的选择
+### [`solution-design`](skills/solution-design/SKILL.md) · 在约束下设计并比较候选方案
 
 [QOC][questions-options-and-criteria] 把问题、选项和标准分开。用 [The Hard Parts 第七章][software-architecture-the-hard-parts-7] 和 [ATAM][the-architecture-tradeoff-analysis-method] 挑出能改变取舍的场景，再用 [YAGNI][yagni]、[Shape Up 的风险分析][risks-and-rabbit-holes] 检查额外复杂度解决的是当前需要还是未来猜测。保留能满足目标的最小方案作为比较基线。
 
-[端到端原则][end-to-end-arguments-in-system] 和 [抽象泄漏原则][the-law-of-leaky-abstractions] 帮助判断保证应由哪一层承担。例如传输层重试改善可达性，业务层仍需判定扣款是否生效。按 [NASA 决策分析][nasa-6-8-decision-analysis] 记录会改变选择的不确定性。能靠一次小实验排除的风险，优先给出该实验和判据。
+[端到端原则][end-to-end-arguments-in-system] 和 [抽象泄漏原则][the-law-of-leaky-abstractions] 帮助判断保证应由哪一层承担。例如传输层重试改善可达性，业务层仍需判定扣款是否生效。按 [NASA 决策分析][nasa-6-8-decision-analysis] 记录会改变选择的不确定性，同时对比权威写入一致性归属与跨版本兼容/回滚成本。能靠一次小实验排除的风险，优先给出该实验和判据。
 
 **检验场景**　缓存位置与失效策略通常可以组合。哪种部署条件会使其中某个组合不可行？
 
-## 决策
+## 实现与验证
 
-这个域的对象是要拍板的决定。目前没有自建 skill。
+这组的对象是代码实现结构和可观察软件行为。
 
-## 执行
-
-这个域的对象是正在落地的改动和接入。
-
-### [`code-structuring`](skills/code-structuring/SKILL.md) · 围绕变化组织模块
+### [`code-implementation`](skills/code-implementation/SKILL.md) · 围绕变化组织实现与安全边界
 
 [Parnas][on-the-criteria-to-be-used] 按需要隐藏的设计决定分解模块，[Ousterhout][a-philosophy-of-software-design] 强调接口替调用方承担多少复杂性。将两者合用，先问下一次变化会迫使哪些调用方一起改，再考虑 [Extract Function][refactoring-extract-function] 的函数提取。仅把一段长流程拆成多次跳转，可能增加阅读成本。
 
-[Parse, Don’t Validate][parse-don-t-validate]、[Minsky][ocaml-for-the-masses-why-the]、[matklad][what-is-an-invariant] 和 [Rust 类型状态][typestate-programming-the-embedded-rust-book] 从解析、类型与状态转移保护不变量。类型适合排除本地不合法状态，并发唯一性还需持久化层保证。按 [Fowler《Refactoring》][refactoring] 和 [预备性重构][an-example-of-preparatory-refactoring] 先做可验证的等价重构，再引入业务变化，便于判断回归来自哪一步。
+[Parse, Don’t Validate][parse-don-t-validate]、[Minsky][ocaml-for-the-masses-why-the]、[matklad][what-is-an-invariant] 和 [Rust 类型状态][typestate-programming-the-embedded-rust-book] 从解析、类型与状态转移保护不变量。类型适合排除本地不合法状态，并发唯一性与跨 `await`/I/O 的状态转移还需在共享写入边界保证；同时控制并发 fan-out 上界、避免事务内持锁调外网，并把语法解析与对象级鉴权/路径规范化分开。涉及跨版本或持久化格式变更时采用 expand–migrate–contract 分阶段演进。按 [Fowler《Refactoring》][refactoring] 和 [预备性重构][an-example-of-preparatory-refactoring] 先做可验证的等价重构，再引入业务变化，便于判断回归来自哪一步。
 
 **检验场景**　替换输入格式时，哪些业务调用点还要重复判断字段是否合法？提取函数后是否真的减少了这种依赖？
-
-## 验证
-
-这个域的对象是被检查的产物或结果。设计评审和代码评审分开，因为对象不同。
-
-### [`design-review`](skills/design-review/SKILL.md) · 审查设计产物
-
-设计评审的对象是提案、规格或计划。先看问题是否成立、假设是否站得住、通过条件能否拒绝近似反例。早期提案不能用代码路径或测试结果来证明。
-
-**检验场景**　一份还没有实现细节的提案，是否被误要求提供文件级证据？
-
-### [`code-review`](skills/code-review/SKILL.md) · 审查代码改动
-
-[Wiegers][peer-reviews-in-software-a-practical]、[Software Engineering at Google][software-engineering-at-google-code-review] 和 [Google 评审指南][google-what-to-look-for-in] 说明评审目标和检查范围，[微软的评审研究][expectations-outcomes-and-challenges-of-modern] 和 [Google 的评审研究][modern-code-review-a-case-study] 还强调理解变更和知识传递。代码评审的对象是 diff、提交或实现。先从调用方契约复述变化，检查基线，用可达触发条件证明具体后果。论文中的团队观察不能决定本项目的阻塞等级。
-
-[Google 的小变更指南][small-cls] 让评审对象便于理解，[Google 的反馈建议][better-feedback-makes-for-faster-reviews] 和 [尊重式评审实践][google-testing-blog-code-health-respectful] 让意见便于回应。较大的原子变更也可能合理。若拆分会让任一阶段破坏接口，应优先解释迁移顺序。报告里把确认缺陷、待核实风险和偏好分开。
-
-**检验场景**　基线也能触发的异常，是否被误报成当前 diff 引入的回归？可选建议是否被当作阻塞项？
 
 ### [`behavior-testing`](skills/behavior-testing/SKILL.md) · 设计能捕获错误的测试
 
@@ -133,41 +85,9 @@
 
 **检验场景**　模拟写入失败后，检查调用方收到的错误、持久化状态和重试效果。只断言 mock 调用次数会漏掉什么？
 
-### [`verifier-building`](skills/verifier-building/SKILL.md) · 校准可复用判定器
+## 交付提交
 
-[Test Oracle 综述][the-oracle-problem-in-software-testing] 和 [The Debugging Book][asserting-expectations-the-debugging-book] 要求解释正确答案如何得知。结合 [Jason Wei 的验证成本分析][asymmetry-of-verification-and-verifier-s]，先判断验证是否比生成更可靠、更便宜。只能检查部分性质时，在判定结果中明确覆盖范围。例如一条 SQL 查询能执行，并不能证明返回了正确的行。
-
-[The Fuzzing Book][the-fuzzing-book-mutation-analysis] 与 [Just 等人的实验][are-mutants-a-valid-substitute-for] 让人工变异和真实历史错误互相校准。[Anthropic 的 Agent 评估实践][demystifying-evals-for-ai-agents]、[OpenAI 的评估指南][openai-evaluation-best-practices] 和 [奖励模型过度优化研究][scaling-laws-for-reward-model-overoptimization] 则提醒，反复优化同一评分器可能让评分上升而实际质量下降。向搜索过程提供能帮助修正错误的反馈，同时用独立保留集估计误放、误拒与不可判定比例。
-
-**检验场景**　准备一个格式正确但结论错误的输出，以及一个表达不同但语义正确的输出，分别测误放和误拒。
-
-### [`ablation-study`](skills/ablation-study/SKILL.md) · 限定因果结论
-
-[Cohen][empirical-methods-for-artificial-intelligence]、[Trustworthy Online Controlled Experiments][trustworthy-online-controlled-experiments] 和 [Lipton 与 Steinhardt][troubling-trends-in-machine-learning-scholarship] 支持在动手前写出想归因的变化、主要指标与反证。依据 [Bouthillier 等人的研究][accounting-for-variance-in-machine-learning] 控制任务采样、初始化和调参。先按任务配对，重复运行估计同一任务的噪声。十次重复同一任务不能代替十个独立任务。
-
-[NIST][7-3-1-2-confidence-intervals] 解释配对差值的区间估计，[RLiable][rliable-reliable-evaluation-and-reporting] 与 [Google 的评分者研究][building-better-ai-benchmarks-how-many] 提醒关注任务和评价者的变异。按 [NIST 的单因素分析][nist-one-variable-at-a-time]，怀疑交互时增加组合条件。删掉 A 后结果变差，只能说明在其余配置固定时 A 有贡献，不能据此宣布 A 在所有配置下都不可缺少。
-
-**检验场景**　若 A 只在启用 B 时有效，比较基线、A、B、A+B 四组。报告 A 在两种 B 状态下分别带来多少变化。
-
-## 交付
-
-这个域的对象是交给别人的产物。
-
-### [`technical-writing`](skills/technical-writing/SKILL.md) · 按读者任务组织内容
-
-[Diátaxis][di-taxis-the-compass] 用读者的目标区分文档类型，[Google 的读者分析][audience]、[Defra][how-to-improve-user-needs-defra] 和 [Google 工程文档实践][software-engineering-at-google-documentation] 帮助根据读者已有知识和维护成本取舍内容。要执行操作的读者先看前提和步骤，要决定是否采纳的人先看结论、代价与关键证据。把详细背景链接出去。
-
-[Williams][style-lessons-in-clarity-and-grace] 和 [Gopen 与 Swan][the-science-of-scientific-writing] 解释读者如何依靠主语、动作与句末信息建立理解。结合 [Google 技术写作实践][teaching-the-art-of-great-documentation] 和 [微软操作说明指南][writing-step-by-step-instructions-microsoft]，操作手册应把影响判断的条件放在动作前面。让未参加讨论的人试读，观察他会在哪一步误判成功或错过恢复条件。
-
-**检验场景**　交给值班工程师一份操作说明。读者能否在执行前判断适用范围，执行后识别成功、失败和恢复条件？
-
-### [`visual-explanation`](skills/visual-explanation/SKILL.md) · 按问题选择图形
-
-[Cleveland 与 McGill][graphical-perception] 与 [Heer 与 Bostock][crowdsourcing-graphical-perception] 研究定量图形的感知准确性，[Tufte][the-visual-display-of-quantitative-information]、[Wilke][fundamentals-of-data-visualization] 和 [Datawrapper 选图指南][a-friendly-guide-to-choosing-a] 将这些考虑用于选图。精确查值宜用表格，比较细微差异优先考虑共同基线和位置。若需要解释调用关系，改用 [C4 检查表][c4-model-review-checklist] 检查图的范围、关系和箭头含义。
-
-按 [Datawrapper 的色觉建议][what-to-consider-when-visualizing-data] 和 [W3C 复杂图像指南][complex-images]，不要让颜色独自承担含义，给复杂图保留可读的文字或数据。针对代码解释，实测路径与推断分支应可区分。最终在实际终端宽度或文档渲染器里检查，确保缩小后仍能回答原问题。
-
-**检验场景**　读者要找延迟差异还是调用方向？前者可用同尺度的点图，后者可用标出调用关系的组件图。
+这组的对象是可独立核查的提交。
 
 ### [`git-commit`](skills/git-commit/SKILL.md) · 保持提交可单独核查
 
@@ -177,7 +97,73 @@
 
 **检验场景**　工作区有尚未暂存的修复时，如何确认提交本身也能通过测试？
 
-### [`agents-md-authoring`](skills/agents-md-authoring/SKILL.md) · 检验仓库指令的净效果
+## 可选技能（`optional-skills/`）
+
+以下专项技能保留源码与参考资料，不参与默认全局加载，按需启用。
+
+### [`performance-profiling`](optional-skills/performance-profiling/SKILL.md) · 识别测量偏差
+
+[SRE 黄金信号][google-sre-sre-responsibilities-and-management] 和 [The Tail at Scale][the-tail-at-scale] 从用户看到的延迟、流量与错误出发，[Gregg《Systems Performance》][systems-performance] 和 [USE 检查表][use-method-linux-checklist] 从资源使用、排队与错误查找原因。先定位端到端关键路径，再用 [Gregg 的 Off-CPU 分析][linux-perf-events-off-cpu-time] 检查等待与阻塞。仅看 CPU 火焰图会遗漏线程未运行时的耗时。
+
+[Brooker 的负载模型分析][open-and-closed-omission-and-collapse] 与 [Grafana k6][open-and-closed-models] 解释客户端等待如何改变实际到达率。闭环适合模拟固定并发用户，独立到达的请求则需关注计划发出量、实际发出量与丢弃量。结合 [Mytkowicz 等人的测量研究][producing-wrong-data-without-doing-anything] 和 [主动基准分析][active-benchmarking]，测量时固定构建参数与运行环境，同时检查负载生成器是否先饱和。这个 skill 只负责定位当前瓶颈，不负责提出优化方案或判定改动后的收益。
+
+**检验场景**　服务停顿时记录计划到达量与实际发出量。两次压测负载不同，就不能只凭 p99 判断当前慢在哪里。
+
+### [`domain-driven-design`](optional-skills/domain-driven-design/SKILL.md) · 围绕不变量划分一致性边界
+
+[Evans][domain-driven-design-eric-evans]、[Ubiquitous Language][ubiquitous-language] 和 [Bounded Context][bounded-context] 先解决术语归属，[Vernon 的实现指南][implementing-domain-driven-design]、[Effective Aggregate Design][effective-aggregate-design-part-i-modeling] 和 [微软的战术 DDD 指南][microsoft-tactical-ddd] 再解决哪些变化必须共同提交。拿一个具体命令问领域专家，假如系统在两次写入之间停机，什么状态绝对不能对外出现？由答案决定一致性边界。
+
+[Helland][life-beyond-distributed-transactions] 讨论跨实体事务不可依赖时的设计，[AWS 的幂等 API 实践][making-retries-safe-with-idempotent-apis] 补充重试时怎样辨认同一意图。两个请求载荷相同也可能是两次购买。定义请求身份、冲突参数的处理和去重期限，再决定跨边界采用同步协调、异步收敛还是补偿。
+
+**检验场景**　订单已提交但库存消息重复到达时，哪个边界拥有去重责任？何时允许短暂不一致？
+
+### [`design-review`](optional-skills/design-review/SKILL.md) · 审查设计产物
+
+设计评审的对象是提案、规格或计划。先看问题是否成立、假设是否站得住、通过条件能否拒绝近似反例。早期提案不能用代码路径或测试结果来证明。
+
+**检验场景**　一份还没有实现细节的提案，是否被误要求提供文件级证据？
+
+### [`code-review`](optional-skills/code-review/SKILL.md) · 审查代码改动
+
+[Wiegers][peer-reviews-in-software-a-practical]、[Software Engineering at Google][software-engineering-at-google-code-review] 和 [Google 评审指南][google-what-to-look-for-in] 说明评审目标和检查范围，[微软的评审研究][expectations-outcomes-and-challenges-of-modern] 和 [Google 的评审研究][modern-code-review-a-case-study] 还强调理解变更和知识传递。代码评审的对象是 diff、提交或实现。先从调用方契约复述变化，检查基线，用可达触发条件证明具体后果。论文中的团队观察不能决定本项目的阻塞等级。
+
+[Google 的小变更指南][small-cls] 让评审对象便于理解，[Google 的反馈建议][better-feedback-makes-for-faster-reviews] 和 [尊重式评审实践][google-testing-blog-code-health-respectful] 让意见便于回应。较大的原子变更也可能合理。若拆分会让任一阶段破坏接口，应优先解释迁移顺序。报告里把确认缺陷、待核实风险和偏好分开。
+
+**检验场景**　基线也能触发的异常，是否被误报成当前 diff 引入的回归？可选建议是否被当作阻塞项？
+
+### [`verifier-building`](optional-skills/verifier-building/SKILL.md) · 校准可复用判定器
+
+[Test Oracle 综述][the-oracle-problem-in-software-testing] 和 [The Debugging Book][asserting-expectations-the-debugging-book] 要求解释正确答案如何得知。结合 [Jason Wei 的验证成本分析][asymmetry-of-verification-and-verifier-s]，先判断验证是否比生成更可靠、更便宜。只能检查部分性质时，在判定结果中明确覆盖范围。例如一条 SQL 查询能执行，并不能证明返回了正确的行。
+
+[The Fuzzing Book][the-fuzzing-book-mutation-analysis] 与 [Just 等人的实验][are-mutants-a-valid-substitute-for] 让人工变异和真实历史错误互相校准。[Anthropic 的 Agent 评估实践][demystifying-evals-for-ai-agents]、[OpenAI 的评估指南][openai-evaluation-best-practices] 和 [奖励模型过度优化研究][scaling-laws-for-reward-model-overoptimization] 则提醒，反复优化同一评分器可能让评分上升而实际质量下降。向搜索过程提供能帮助修正错误的反馈，同时用独立保留集估计误放、误拒与不可判定比例。
+
+**检验场景**　准备一个格式正确但结论错误的输出，以及一个表达不同但语义正确的输出，分别测误放和误拒。
+
+### [`ablation-study`](optional-skills/ablation-study/SKILL.md) · 限定因果结论
+
+[Cohen][empirical-methods-for-artificial-intelligence]、[Trustworthy Online Controlled Experiments][trustworthy-online-controlled-experiments] 和 [Lipton 与 Steinhardt][troubling-trends-in-machine-learning-scholarship] 支持在动手前写出想归因的变化、主要指标与反证。依据 [Bouthillier 等人的研究][accounting-for-variance-in-machine-learning] 控制任务采样、初始化和调参。先按任务配对，重复运行估计同一任务的噪声。十次重复同一任务不能代替十个独立任务。
+
+[NIST][7-3-1-2-confidence-intervals] 解释配对差值的区间估计，[RLiable][rliable-reliable-evaluation-and-reporting] 与 [Google 的评分者研究][building-better-ai-benchmarks-how-many] 提醒关注任务和评价者的变异。按 [NIST 的单因素分析][nist-one-variable-at-a-time]，怀疑交互时增加组合条件。删掉 A 后结果变差，只能说明在其余配置固定时 A 有贡献，不能据此宣布 A 在所有配置下都不可缺少。
+
+**检验场景**　若 A 只在启用 B 时有效，比较基线、A、B、A+B 四组。报告 A 在两种 B 状态下分别带来多少变化。
+
+### [`technical-writing`](optional-skills/technical-writing/SKILL.md) · 按读者任务组织内容
+
+[Diátaxis][di-taxis-the-compass] 用读者的目标区分文档类型，[Google 的读者分析][audience]、[Defra][how-to-improve-user-needs-defra] 和 [Google 工程文档实践][software-engineering-at-google-documentation] 帮助根据读者已有知识和维护成本取舍内容。要执行操作的读者先看前提和步骤，要决定是否采纳的人先看结论、代价与关键证据。把详细背景链接出去。
+
+[Williams][style-lessons-in-clarity-and-grace] 和 [Gopen 与 Swan][the-science-of-scientific-writing] 解释读者如何依靠主语、动作与句末信息建立理解。结合 [Google 技术写作实践][teaching-the-art-of-great-documentation] 和 [微软操作说明指南][writing-step-by-step-instructions-microsoft]，操作手册应把影响判断的条件放在动作前面。让未参加讨论的人试读，观察他会在哪一步误判成功或错过恢复条件。
+
+**检验场景**　交给值班工程师一份操作说明。读者能否在执行前判断适用范围，执行后识别成功、失败和恢复条件？
+
+### [`visual-explanation`](optional-skills/visual-explanation/SKILL.md) · 按问题选择图形
+
+[Cleveland 与 McGill][graphical-perception] 与 [Heer 与 Bostock][crowdsourcing-graphical-perception] 研究定量图形的感知准确性，[Tufte][the-visual-display-of-quantitative-information]、[Wilke][fundamentals-of-data-visualization] 和 [Datawrapper 选图指南][a-friendly-guide-to-choosing-a] 将这些考虑用于选图。精确查值宜用表格，比较细微差异优先考虑共同基线和位置。若需要解释调用关系，改用 [C4 检查表][c4-model-review-checklist] 检查图的范围、关系和箭头含义。
+
+按 [Datawrapper 的色觉建议][what-to-consider-when-visualizing-data] 和 [W3C 复杂图像指南][complex-images]，不要让颜色独自承担含义，给复杂图保留可读的文字或数据。针对代码解释，实测路径与推断分支应可区分。最终在实际终端宽度或文档渲染器里检查，确保缩小后仍能回答原问题。
+
+**检验场景**　读者要找延迟差异还是调用方向？前者可用同尺度的点图，后者可用标出调用关系的组件图。
+
+### [`agents-md-authoring`](optional-skills/agents-md-authoring/SKILL.md) · 检验仓库指令的净效果
 
 [Google 的文档实践][software-engineering-at-google-documentation]、[Anthropic 的上下文工程][effective-context-engineering-for-ai-agents] 和 [Agent Skills][equipping-agents-with-agent-skills-anthropic] 提供常驻说明与按需加载的取舍。先查 [Codex][codex-custom-instructions-with-agents-md]、[Copilot][adding-repository-custom-instructions-for-github]、[Claude Code][how-claude-remembers-your-project-claude] 支持的文件名与作用范围，再核实目标工具实际加载了什么。[Agent READMEs][agent-readmes-an-empirical-study-of] 是仓库文件使用情况的观察研究，常见写法未必提高任务成功率。
 

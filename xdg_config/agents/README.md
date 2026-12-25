@@ -108,9 +108,10 @@ xdg_config/
 │   ├── README.md                  # 本文档
 │   ├── AGENTS.md                  # L0 通用协作协议
 │   ├── skills.md                  # 各 Skill 的判断依据与参考资料（供人阅读，不加载）
-│   └── skills/                    # L2 自建通用工程方法论
-│       ├── README.md              # Skill 编写与路由规范
-│       └── <skill-name>/SKILL.md
+│   ├── skills/                    # L2 自建核心工程方法论（全局默认加载）
+│   │   ├── README.md              # Skill 编写与路由规范
+│   │   └── <skill-name>/SKILL.md
+│   └── optional-skills/           # 按需保留的非默认 Skills（不参与 skillsu 自动同步）
 ├── amp/
 │   └── AGENTS.md -> <dotfiles>/xdg_config/agents/AGENTS.md
 ├── bin/agyprompts                 # Pi 入口转换与同步
@@ -165,36 +166,21 @@ xdg_config/bin/agyprompts --dry-run
 
 ## 6. 自建 Skills 清单
 
-按软件工程的六个域盘点：问题、方案、决策、执行、验证、交付。每个域先看对象。一个方法 skill 只归一个域，并且只处理一个对象。使用手册不进入这六个域。这只是给人看的目录。真正加载仍看各 skill 的名称和描述。不同域的 skill 可以在一次任务里一起用，没有固定先后。
+按高频工程工作流盘点为四组（共 7 个默认全局加载的 Skill），其余暂不常用的专项 Skill 与厂商手册收纳在 [optional-skills/](optional-skills/) 中保留源码、不进入默认路由。这只是给人看的目录，真正加载仍看各 skill 的名称和描述；不同组的 skill 可以在一次任务里组合使用，没有固定先后。
 
-- **问题**
-  - 对象是问题本身：`problem-clarification`（弄清真正要解决的问题，并写成不绑定修法的问题陈述）
-  - 对象是通过条件：`acceptance-criteria`（写清怎样才算做成，不绑定具体实现）
-- **方案**
-  - 对象是代码现状：`code-reading`（顺着一次调用讲清代码实际做了什么）
-  - 对象是故障：`failure-diagnosis`（找出故障第一次偏离约定的原因）
-  - 对象是性能现状：`performance-profiling`（用可复现的测量找出当前慢在哪里，不负责开优化方案或判定收益）
-  - 对象是业务模型：`domain-driven-design`（划清业务含义，并守住必须一起成立的规则）
-  - 对象是候选方案：`solution-exploration`（在约束下比较可行方案）
-- **决策**
-  - 对象是要拍板的决定。目前没有自建 skill。长期架构决定只在 `AGENTS.md` 里提醒是否留下记录
-- **执行**
-  - 对象是正在改的代码结构：`code-structuring`（整理模块、接口、状态和重构步骤）
-- **验证**
-  - 对象是设计产物：`design-review`（审查提案、规格或计划是否站得住）
-  - 对象是代码改动：`code-review`（审查代码改动有没有缺陷、多余复杂度和漏测）
-  - 对象是软件行为：`behavior-testing`（用测试和真实入口检查软件行为）
-  - 对象是判定器：`verifier-building`（做并校准可重复使用的判定器）
-  - 对象是因果结论：`ablation-study`（用对照实验看某个改动是否真的起作用）
-- **交付**
-  - 对象是技术说明：`technical-writing`（按读者要做的事写清楚技术说明）
-  - 对象是图示：`visual-explanation`（用最少的图、表或 diff 回答问题）
-  - 对象是提交：`git-commit`（把改动整理成可单独核查的提交）
-  - 对象是仓库指令：`agents-md-authoring`（编写和检查项目 `AGENTS.md`）
+- **理解现状与排障**
+  - 对象是现有代码：`code-reading`（改代码或解释前，摸清模块边界、归属、调用链与 diff 对调用方的可见影响）
+  - 对象是故障：`debugging`（结合代码、日志、监控、链路与运行环境，找出故障或回归第一次偏离约定的根因）
+- **定义问题与方案**
+  - 对象是问题与完成标准：`problem-definition`（把模糊或带修法的请求收成不绑定修法的问题陈述、范围约束与可观察的通过条件）
+  - 对象是候选方案：`solution-design`（在约束下从最小基线出发设计并比较可行方案与权衡）
+- **实现与验证**
+  - 对象是代码实现：`code-implementation`（组织模块边界、类型状态、并发安全、分阶段迁移与行为等价重构）
+  - 对象是软件行为：`behavior-testing`（用确定性测试和真实入口验证实现行为、失败路径与兼容性）
+- **交付提交**
+  - 对象是提交：`git-commit`（把改动拆成可独立核查的原子提交并撰写清晰提交说明）
 
-使用手册不列入上面的分域：`gemini-decisions` 只说明 Gemini Decisions API 怎么用。
-
-分类只在本节维护。`metadata.kind` 仍只标注写法：判断方法（`strategy`）、具体操作（`tactic`），或需要一起使用的判断与操作（`practice`）。它不参与上面的分域。详见 [Skill 编写规范](skills/README.md)和[各 Skill 的判断依据](skills.md)。
+分类只在本节维护。`metadata.kind` 仍只标注写法：判断方法（`strategy`）、具体操作（`tactic`），或需要一起使用的判断与操作（`practice`）。它不参与上面的分组。详见 [Skill 编写规范](skills/README.md)和[各 Skill 的判断依据](skills.md)。
 
 ## 附录
 
@@ -206,7 +192,7 @@ xdg_config/bin/agyprompts --dry-run
 - **判断**。先看能否消除重复读取。若两种方案都能达标，我倾向于省掉缓存和失效逻辑。若仍需缓存，先确认业务允许数据滞后多久。
 - **实践**。在已授权的优化任务中，先测基线，再用相同负载复测。引入缓存后，还要验证数据更新时读者能否在约定时间内看到新值。
 
-个人 `AGENTS.md` 记录通用实践，Skills 展开专项方法。例如，同条件复测是通用要求，如何采样、定位瓶颈见[性能分析 Skill](skills/performance-profiling/SKILL.md)。
+个人 `AGENTS.md` 记录通用实践，Skills 展开专项方法。例如，同条件复测是通用要求，如何选择测试层和真实入口见[行为测试 Skill](skills/behavior-testing/SKILL.md)。
 
 ### 工程原则参考的设计法则
 

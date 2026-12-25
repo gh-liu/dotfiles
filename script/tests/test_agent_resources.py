@@ -177,10 +177,8 @@ class SkillContractTests(unittest.TestCase):
         documented_list = re.findall(r"`([a-z0-9]+(?:-[a-z0-9]+)*)`（", section_match.group(1))
         self.assertTrue(documented_list, "parsed zero skills from xdg_config/agents/README.md inventory")
         self.assertEqual(len(documented_list), len(set(documented_list)), "duplicate skill in agents/README.md")
-        manuals = {"gemini-decisions"}
         actual = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir()}
-        self.assertTrue(manuals <= actual, "usage manual missing from skills directory")
-        self.assertEqual(set(documented_list), actual - manuals)
+        self.assertEqual(set(documented_list), actual)
 
 
 class PromptContractTests(unittest.TestCase):

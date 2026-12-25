@@ -1,6 +1,6 @@
 ---
 name: git-commit
-description: Prepare an atomic commit as the deliverable. Use when deciding commit boundaries, checking a series, drafting commit messages or incorporating follow-up edits into unpushed commits. Skip reviewing whether the code change itself is correct.
+description: Plan, stage, verify and review atomic Git commits. Use when deciding commit boundaries, checking a series, drafting commit messages or incorporating follow-up edits into unpushed commits.
 metadata:
   kind: tactic
 ---
@@ -23,14 +23,14 @@ If asked only to draft or review a message, propose a split, or audit a commit s
 
 - Commit on the current checked-out branch by default; do not create a new branch (including temporary rewrite or backup branches) unless explicitly requested.
 - Stage explicit paths or hunks, not the entire working tree. If the index contains unrelated changes, stop and clarify before staging or committing; a plain `git commit` would include them.
-- Check repository generation rules and effective hooks before committing. For mixed hunks, hook checks, or isolated snapshot verification, follow [splitting hunks](references/splitting-hunks.md).
+- Check repository generation rules before committing. When staging partial or mixed hunks, or when a pre-commit hook fails or may modify the index, follow [splitting hunks](references/splitting-hunks.md) for hook checks and isolated snapshot verification.
 - Review `git diff --cached` against its intended outcome. Regenerate required outputs and run checks before committing when unstaged edits cannot affect them; otherwise guard whole-tree hooks or generators and verify the committed snapshot cleanly via [splitting hunks](references/splitting-hunks.md).
 - Never pass `--no-verify` unless explicitly requested. If a hook fails, fix and re-stage in-scope causes or report the blocker. If a hook may modify the index, record `git write-tree` before committing and inspect `git diff <pre-tree> HEAD` afterward.
 - Confirm each commit with `git show --stat -1` and `git status --short`, verifying that remaining work is intact. Report any failed, skipped, or blocked check with its reason.
 
 ## Review the completed series
 
-- Read `git log --reverse --stat <base>..HEAD` and `git diff <base> HEAD`. Use the starting tip for new commits or the parent of the earliest rewritten commit for a rewrite. For a root series, inspect `git log --reverse --stat HEAD` and compare `HEAD` against the empty tree (`git diff "$(git hash-object -t tree /dev/null)" HEAD`) for the net diff.
+- Read `git log --reverse --stat <base>..HEAD` and `git diff <base> HEAD`. Use the starting tip for new commits or the parent of the earliest rewritten commit for a rewrite. For a root series, inspect `git log --reverse --stat HEAD` and `git log --root -p` (or `git diff 4b825dc642cb6eb9a060e54bf8d69288fbee4904 HEAD`) for the net diff.
 - Compare each subject and body with its own patch (`git show <sha>`). Flag any later commit that supplies a missing caller, test, generated file, or lint fix for an earlier commit.
 - Compare the net change with the intended scope and verify the integrated result. If a check ran only on the final tree, identify which intermediate commits remain unverified. Report skipped checks or misplaced changes.
 

@@ -25,14 +25,14 @@ metadata:
 ---
 ```
 
-- `name`: Match the parent directory name (1–64 lowercase ASCII letters, digits, and single internal hyphens). Use a natural noun phrase with the domain or object first. Prefer two words, but keep a longer name when it distinguishes the scope (`code-review`). Use established terms (`failure-diagnosis`, `ablation-study`) rather than forcing an `-ing` ending. Preserve conventional plurals and product names (`acceptance-criteria`, `gemini-decisions`).
+- `name`: Match the parent directory name (1–64 lowercase ASCII letters, digits, and single internal hyphens). Use a natural noun phrase with the domain or object first. Prefer two words, but keep a single established term (`debugging`) or a longer name when it clarifies the scope. Use established terms (`solution-design`, `git-commit`) rather than forcing an `-ing` ending.
 - `description`: Use a single line (at most 1024 characters). Quote YAML-sensitive text such as `: ` or `# `. Avoid multiline block scalars.
-- `metadata.kind`: Spec-compliant `string -> string` authoring label for human review. No script reads or checks it, and it is not injected into model routing lists. Classify each self-maintained skill as `strategy`, `tactic`, or `practice` under the boundaries below.
+- `metadata.kind`: Spec-compliant `string -> string` authoring label validated against `{strategy, tactic, practice}` by `script/tests/test_agent_resources.py`; it is not injected into model routing lists. Classify each self-maintained skill under the boundaries below.
 - **Routing**: Start with the task, then give concrete triggers in a `Use when ...` sentence. Add an exclusion only to distinguish a likely competing task. Do not name sibling skills or summarize the procedure here.
 
 ## Structure and prose
 
-- **Language and clarity**: Write instructions in English following [technical-writing](technical-writing/SKILL.md) (ASD-STE100 principles): use concrete subjects and imperative verbs, express one main idea per sentence, and keep terminology consistent. Keep each bullet to one focused rule (roughly 1–2 sentences, under ~55 words) instead of packing multiple independent rules into one paragraph.
+- **Language and clarity**: Write instructions in English following [technical-writing](../optional-skills/technical-writing/SKILL.md) (ASD-STE100 principles): use concrete subjects and imperative verbs, express one main idea per sentence, and keep terminology consistent. Keep each bullet to one focused rule (roughly 1–2 sentences, under ~55 words) instead of packing multiple independent rules into one paragraph.
 - **Signal density and formatting**: Avoid hard line or word caps on the `SKILL.md` body (Goodhart's Law—only `description` has a 1024-character spec limit), and instead maximize signal-to-token ratio (Data-Ink Ratio / MDL / Omit Needless Words): keep only non-obvious deltas whose removal would cause the model to make a wrong decision, offload large templates, reference tables, datasets, or extended examples to `references/` via progressive disclosure, and keep one paragraph or bullet per line without hard column wrapping or decorative horizontal rules (`---`).
 - **Information order**: Present each skill in three layers without forcing fixed boilerplate headings (`What` / `Why` / `How`):
   1. **What it is**: Open under `# Title` with 1 sentence stating the skill's core purpose or stance—optionally with a brief failure-mode anchor showing what goes wrong without it. Do not open with procedural steps.
@@ -44,9 +44,9 @@ metadata:
 ## Boundaries and layering
 
 - **Strategy vs. tactics (`metadata.kind`)**: Keep judgment frameworks orthogonal to carrier/tool execution so skills compose cleanly without drift:
-  - `strategy`: Tool- and carrier-independent judgment or framing principles (e.g., `problem-clarification`, `solution-exploration`, `failure-diagnosis`, `code-structuring`, `code-review`). Do not bind specific document templates, layout rules, or CLI commands.
-  - `tactic`: Tool/CLI workflows, document/record governance, or communication craft (e.g., `technical-writing`, `visual-explanation`, `git-commit`). Do not duplicate general reasoning principles owned by a `strategy` skill.
-  - `practice`: Tightly coupled strategy and execution hygiene for a single closed-loop task (e.g., `behavior-testing`, `ablation-study`, `code-reading`). Allow this only when the tactical hygiene has no standalone reuse outside that strategy and splitting them would risk partial loading; still separate judgment criteria from execution hygiene inside the file.
+  - `strategy`: Tool- and carrier-independent judgment or framing principles (e.g., `problem-definition`, `solution-design`, `code-implementation`, `behavior-testing`, `code-reading`, `debugging`). Do not bind specific document templates, layout rules, or CLI commands.
+  - `tactic`: Tool/CLI workflows, document/record governance, or communication craft (e.g., `git-commit`). Do not duplicate general reasoning principles owned by a `strategy` skill.
+  - `practice`: Tightly coupled strategy and execution hygiene for a single closed-loop task. Allow this only when the tactical hygiene has no standalone reuse outside that strategy and splitting them would risk partial loading; still separate judgment criteria from execution hygiene inside the file.
 - **Cross-skill boundaries**: Keep each skill self-contained and composable without conflicting defaults for the same decision. When a self-maintained skill overlaps with a third-party skill, narrow its scope in `description` via negative triggers rather than editing the third-party skill.
 - **Neighbor skills**: Skills that compete for similar requests must give shared words distinct meanings. A clarification scenario is not an acceptance scenario. A domain consistency boundary is not a code module. An acceptance criterion is not a test or a reusable grader. A reader-facing note does not invent missing contract defaults.
 - **Inventory vs. kind**: Keep the human inventory in [../README.md](../README.md). `metadata.kind` stays an authoring label and does not define that inventory.

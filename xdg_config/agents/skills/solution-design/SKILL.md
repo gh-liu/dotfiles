@@ -1,11 +1,11 @@
 ---
-name: solution-exploration
-description: Compare candidate solutions for a defined problem. Use when establishing design constraints, generating distinct alternatives, or evaluating a minimal baseline and other options for trade-offs, operational risks and unverified assumptions. Skip clarifying the problem or implementing the chosen change.
+name: solution-design
+description: Compare viable engineering solutions to a defined problem. Use when establishing design constraints, generating distinct alternatives, or evaluating a minimal baseline and other options for trade-offs, operational risks and unverified assumptions.
 metadata:
   kind: strategy
 ---
 
-# Solution exploration
+# Solution design
 
 Compare viable engineering solutions for a defined problem. Start with a minimal baseline and make each alternative justify its added costs. For a small reversible change, skip comparison unless the user requests it.
 
@@ -27,11 +27,10 @@ Compare viable engineering solutions for a defined problem. Start with a minimal
 
 - Exclude proven violations and explain why. If no option is confirmed, distinguish missing evidence from conflicting constraints without relaxing hard requirements. Name the check that would settle feasibility. If only one option works, explain why.
 - Compare the same scenarios and acceptance criteria across all viable solutions. Respect existing project patterns. Unless requirements say otherwise, prioritize correctness and security, then maintainability, then performance.
-- Identify where each design moves complexity rather than eliminating it (such as async watermarks, backpressure, retries, or cross-mechanism recovery). Compare structural coupling (shared schemas, libraries, deployment units), runtime coupling (synchronous calls, coordination, consistency), partial rollout, reversibility, and operational burden.
+- Identify where each design moves complexity rather than eliminating it (such as async watermarks, backpressure, retries, or cross-mechanism recovery). Compare authoritative write ownership and concurrency consistency, structural and runtime coupling, cross-version compatibility, partial rollout, reversibility, and operational burden.
 - Across network or process boundaries, reject implicit single-machine assumptions (reliable network, zero latency, homogeneous topology). Treat retries, timeouts, and hedging as load amplifiers that require end-to-end deadlines, attempt budgets, and idempotency.
 - Identify the assumption most likely to reverse the choice. Check it against an authoritative contract or a small authorized experiment. If it remains open, show how each possible result changes the viable options.
-- When the user must decide, recommend a viable option if the evidence supports one. Explain what would change the recommendation. If an unresolved trade-off determines the choice, show which option wins under each assumption. Honor explicit requests for neutral comparison.
-- Leave changes to scope, guarantees, and costly commitments to the user.
+- Honor explicit requests for neutral comparison; otherwise state which viable option the evidence supports and what new finding would reverse that recommendation.
 
 ## Examples
 
