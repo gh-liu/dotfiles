@@ -95,7 +95,7 @@ Picker 查询历史按来源保存到 `stdpath("state")/picker-history/`（JSONL
 
 ## How I Use Diff
 
-> mini.diff 对比 working vs index，`[h` `]h` 移动，`gh` 推到 index，`gH` 以 index 为准（即丢弃）；不用 overlay
+> mini.diff 对比 working vs index，`[c` `]c` 移动（`&diff` 时走原生 diff，非 diff 时跳 hunk；`[C` `]C` 跳首/尾 hunk），`gh` 推到 index，`gH` 以 index 为准（即丢弃），`ah` 选中 hunk；不用 overlay
 > `:h diff-mode` 内建的 diff 能力: diffthis,diffoff; diffget,diffput; diffsplit, diffupdate, diffpatch
 > vim-fugitive 使用 vim diff 的能力，比较git任意Blob对象（即文件）
 
@@ -114,25 +114,77 @@ TODO: diffopt, diffanchors(Mark,Pattern,Visual,line)
 
 - **Session（vim-obsession）**：`sessionoptions -=buffers,folds +=globals`；`:Obsess` 续写，`VimEnter` 空启动时自动 source
 
-## change
+## How I Use Jump
 
-> operator + motion
+> 定位轴（去哪儿 / 选什么范围），与下方 Edit（怎么改）构成 Vim 的正交操作体系。
 
-- `y` 复制(yank)
-- `p` 粘贴(paste)
-- `d` 删除(delete)
-- `c` 修改(change) Normal->Insert
-- `r` 替换(replace) Normal->Replace
-- `gu`/`gU` 大小写替换(upper)
-- `gq`/`gw` 格式化
-- `<<`/`>>` 缩进
-- `!` 外部命令过滤
+### 重复机制
 
-可以使用 `"` 寄存器，读取/写入寄存器
+- `;` / `,`：Normal 模式下统一重复最近一次 `[x` / `]x` 映射（`;` 向 `]`，`,` 向 `[`）；执行 `f`/`F`/`t`/`T` 或 `vim-sneak`（`s`/`S`）后自动切回字符 / sneak 重复（Visual / Operator 保持原生或 sneak 行为）
 
-- `:substitute` 替换
-- `:sort` 排序
-- `:uniq` 去重
+### 代码结构
+
+- `[m` / `]m`、`[M` / `]M`：Treesitter 跨语言函数头/尾跳转；Normal 模式 `[m`/`]m` 优先落到函数名（方便直接接 `grr`/`grn`/`*`/`Um`），带 `m'` 与 `zv`；Visual / Operator 模式保留完整函数边界
+- `[[` / `]]`、`[]` / `][`：语言自带 section 跳转（Go `func`/`type`、Python 顶层 `class`/`def`、Markdown 标题、Vim `function` 等）
+- `%` / `g%` / `[%` / `]%`：括号与语言关键字块匹配（`matchit`）
+- `[{` / `]}`、`[(` / `])`、`{` / `}`：外层未闭合块 / 段落跳转
+- Visual `[n` / `]n`、`[N` / `]N`：Neovim 0.13 Treesitter 节点 / 兄弟节点选择
+
+### LSP / 符号 / 诊断
+
+- `gd` / `gD`、`grr` / `gri` / `grt`：定义 / 声明 / 引用 / 实现 / 类型定义；单结果直跳（含 `zv` 与 tagstack），多结果进 loclist，带 count（如 `1grr`）进 quickfix
+- `grp`：浮窗 peek definition
+- `gO` / `grs`：当前文档符号（`grs` 带 count 查工作区符号进 quickfix）
+- `[w` / `]w`：当前 buffer 同符号 `documentHighlight` 跳转（含 `` m` `` 与 `zv`）
+- `[d` / `]d`、`[D` / `]D`：上/下/首/尾诊断；`\d` / `\D`：当前 buffer / 工作区诊断列表（quickfix）
+
+### Git / Diff / Conflict
+
+- `[c` / `]c`：`&diff` 模式下走原生 diff 变更跳转，非 diff 模式下跳 `mini.diff` 上/下 hunk；`[C` / `]C`：非 diff 首/尾 hunk
+- `[x` / `]x`：Git conflict 标记（`<<<<<<<` / `=======` / `>>>>>>>`）与 unified diff `@@` hunk 跳转（带 `m'`）；Operator 模式（如 `d]x`）直接作用于对应冲突/hunk 块
+
+### 列表 / Buffer / Tab / 文件
+
+- `[q` / `]q` / `[Q` / `]Q` / `[<C-q>` / `]<C-q>`：quickfix 导航（`yuq` 开关）
+- `[e` / `]e` / `[E` / `]E` / `[<C-e>` / `]<C-e>`：loclist 导航（`[l`/`]l` 的左手别名，`yoe` 开关）
+- `[f` / `]f`（列表窗口内）：`:colder`/`:cnewer` 或 `:lolder`/`:lnewer` 切换历史栈
+- `[b` / `]b` / `[B` / `]B`、`[a` / `]a` / `[A` / `]A`（`yA` 增删当前文件）、`[t` / `]t` / `[T` / `]T`：buffer / arglist / tag 导航
+- `<leader><leader>`：切回 alternate buffer（`<C-^>`）；`<leader>1`..`7`：`Ngt` 切 tab
+- `<leader>aa` / `as` / `ac`：`vim-projectionist` 切换源码与测试文件（`:A`/`:AS`/`:AV`）
+- `<leader>sf` / `sb` / `so` / `sg` / `sh` / `sm`：Picker 找文件 / buffer / 近期文件 / live grep / help / marks；`\e` / `\s` / `\v`：`:edit/split/vsplit **/`；`gf` / `gx`
+
+### 屏内 / 搜索 / 历史 / Mark
+
+- `s` / `S`（Operator 模式 `z` / `Z`）：`vim-sneak` 两字符跳转；`f` / `F` / `t` / `T`：行内单字符跳转
+- `/` / `*` / `g*` + `n` / `N`：搜索前自动打 `ms` mark；`*`/`g*` 原地不跳；`n`/`N` 始终保持前/后方向并 `zzzv`
+- `H` / `L` / `<C-d>` / `<C-u>`：跳转后自动 `zz` 居中
+- `<C-o>` / `<C-i>`（`jumpoptions+=view`）、`<C-t>` / `<C-]>`、`g;` / `g,`：jumplist / tagstack / changelist 往返
+- `'a` / `` `a `` / `dm{x}`：mark 跳转与删除（gutter 实时显示 `marksigns`）
+
+## How I Use Edit
+
+> 修改轴（`operator + motion/textobject`），包含内建原语与客制化编辑增强。
+
+### 基础 operator 与命令
+
+- `y` 复制(yank) / `p` 粘贴(paste) / `d` 删除(delete) / `c` 修改(change) / `r` 替换(replace)
+- `gu` / `gU` 大小写转换、`gq` / `gw` 格式化、`=` 重缩进、`<<` / `>>` 缩进、`!` 外部命令过滤、`gc` / `gcc` 注释
+- 可以使用 `"` 寄存器读取/写入；行级批处理用 `:substitute`、`:sort`、`:uniq`
+
+### 客制化 Textobjects（`mini.ai` / `mini.diff`）
+
+- `af` / `if`：函数（`@function`）；`ac` / `ic`：类（`@class`）；`ao` / `io`：块/条件/循环（`@block`/`@conditional`/`@loop`）
+- `a=` / `i=`、`al` / `il`、`ar` / `ir`：赋值语句整句 / 左侧 / 右侧
+- `au` / `iu`：函数调用；`ah`：`mini.diff` hunk；`[x` / `]x`（Operator）：conflict / diff hunk 块
+
+### 常用编辑增强
+
+- **包围（`mini.surround`）**：`ys` / `yss` / `yS` 添加、`ds` 删除、`cs` 替换（`l`/`n` 后缀找上/下一个，`f` 为函数调用）
+- **操作符（`mini.operators`）**：`dr` / `drr` / `dR` 用寄存器替换、`cx` / `cxx` / `cX` 交换、`g=` / `g==` 求值
+- **结构与排版**：`gJ` / `gS`（`treesj` 合并/拆分多行结构）、`gl` / `gL`（`mini.align` 对齐）、`<M-h/j/k/l>`（`mini.move` 移动行/选区）
+- **值与词形**：`<C-a>` / `<C-x>` / `g<C-a>` / `g<C-x>`（`dial.nvim` 增减数字/hex/bool/日期/`yes`/`no`）、`cr` / `cR`（`vim-abolish` 命名风格转换）
+- **快速修改与粘贴**：`gs`（Normal/Visual 锁定光标词/选区进入 `cgn`，按 `.` 连续替换）、`[p` / `]p`（向上/下按行粘贴）、`yY` / `dD`（整文件复制到 `+` / 清空）、Visual `p`（保留寄存器）、Visual `I`/`A`（行选块插入）
+- **格式化**：`<leader>=`（`conform.nvim`）、`gq=`（保光标全文件格式化）、`:FormatToggle[!]`（开关保存自动格式化）
 
 ### gq, gw, =
 
