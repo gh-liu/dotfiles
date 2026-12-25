@@ -155,14 +155,6 @@
 
 **检验场景**　交给值班工程师一份操作说明。读者能否在执行前判断适用范围，执行后识别成功、失败和恢复条件？
 
-### [`visual-explanation`](optional-skills/visual-explanation/SKILL.md) · 按问题选择图形
-
-[Cleveland 与 McGill][graphical-perception] 与 [Heer 与 Bostock][crowdsourcing-graphical-perception] 研究定量图形的感知准确性，[Tufte][the-visual-display-of-quantitative-information]、[Wilke][fundamentals-of-data-visualization] 和 [Datawrapper 选图指南][a-friendly-guide-to-choosing-a] 将这些考虑用于选图。精确查值宜用表格，比较细微差异优先考虑共同基线和位置。若需要解释调用关系，改用 [C4 检查表][c4-model-review-checklist] 检查图的范围、关系和箭头含义。
-
-按 [Datawrapper 的色觉建议][what-to-consider-when-visualizing-data] 和 [W3C 复杂图像指南][complex-images]，不要让颜色独自承担含义，给复杂图保留可读的文字或数据。针对代码解释，实测路径与推断分支应可区分。最终在实际终端宽度或文档渲染器里检查，确保缩小后仍能回答原问题。
-
-**检验场景**　读者要找延迟差异还是调用方向？前者可用同尺度的点图，后者可用标出调用关系的组件图。
-
 ### [`agents-md-authoring`](optional-skills/agents-md-authoring/SKILL.md) · 检验仓库指令的净效果
 
 [Google 的文档实践][software-engineering-at-google-documentation]、[Anthropic 的上下文工程][effective-context-engineering-for-ai-agents] 和 [Agent Skills][equipping-agents-with-agent-skills-anthropic] 提供常驻说明与按需加载的取舍。先查 [Codex][codex-custom-instructions-with-agents-md]、[Copilot][adding-repository-custom-instructions-for-github]、[Claude Code][how-claude-remembers-your-project-claude] 支持的文件名与作用范围，再核实目标工具实际加载了什么。[Agent READMEs][agent-readmes-an-empirical-study-of] 是仓库文件使用情况的观察研究，常见写法未必提高任务成功率。
