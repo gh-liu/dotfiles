@@ -224,9 +224,30 @@ require("mini.diff").setup({
 		priority = vim.hl.priorities.user - 1,
 	},
 	delay = { text_change = 200 },
-	mappings = { textobject = "ah" },
+	mappings = {
+		textobject = "ah",
+		goto_first = "",
+		goto_prev = "",
+		goto_next = "",
+		goto_last = "",
+	},
 	options = { algorithm = "histogram", indent_heuristic = true, linematch = 60 },
 })
+for lhs, dir in pairs({ ["[c"] = "prev", ["]c"] = "next" }) do
+	vim.keymap.set({ "n", "x" }, lhs, function()
+		if vim.wo.diff then
+			return lhs
+		end
+		return ("<Cmd>lua if MiniDiff.get_buf_data(0) then MiniDiff.goto_hunk(%q) end<CR>"):format(dir)
+	end, { expr = true, desc = "Diff change or " .. dir .. " hunk" })
+end
+for lhs, dir in pairs({ ["[C"] = "first", ["]C"] = "last" }) do
+	vim.keymap.set({ "n", "x" }, lhs, function()
+		if not vim.wo.diff and MiniDiff.get_buf_data(0) then
+			MiniDiff.goto_hunk(dir)
+		end
+	end, { desc = dir:gsub("^%l", string.upper) .. " hunk" })
+end
 
 do
 	local mk = require("mini.keymap")

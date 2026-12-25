@@ -1,20 +1,25 @@
 " Diff/conflict hunk navigation and textobject (adapted from tpope/vim-unimpaired).
-" Intentionally overrides Neovim 0.13 Visual [n/]n treesitter sibling selection.
+" Mapped to [x/]x to leave Neovim 0.13 Visual [n/]n treesitter node selection intact.
 if exists('g:loaded_diff_hunks')
   finish
 endif
 let g:loaded_diff_hunks = 1
 
-nnoremap <silent> [n :<C-U>call <SID>Context(1)<CR>
-nnoremap <silent> ]n :<C-U>call <SID>Context(0)<CR>
-xnoremap <silent> [n :<C-U>exe 'normal! gv'<Bar>call <SID>Context(1)<CR>
-xnoremap <silent> ]n :<C-U>exe 'normal! gv'<Bar>call <SID>Context(0)<CR>
-onoremap <silent> [n :<C-U>call <SID>ContextMotion(1)<CR>
-onoremap <silent> ]n :<C-U>call <SID>ContextMotion(0)<CR>
+nnoremap <silent> [x :<C-U>call <SID>Context(1)<CR>
+nnoremap <silent> ]x :<C-U>call <SID>Context(0)<CR>
+xnoremap <silent> [x :<C-U>exe 'normal! gv'<Bar>call <SID>Context(1)<CR>
+xnoremap <silent> ]x :<C-U>exe 'normal! gv'<Bar>call <SID>Context(0)<CR>
+onoremap <silent> [x :<C-U>call <SID>ContextMotion(1)<CR>
+onoremap <silent> ]x :<C-U>call <SID>ContextMotion(0)<CR>
 
 function! s:Context(reverse) abort
+  let flags = a:reverse ? 'bW' : 'W'
+  let pat = '^\(@@ .* @@\|[<=>|]\{7}[<=>|]\@!\)'
+  if mode() ==# 'n' && search(pat, flags . 'n') > 0
+    normal! m'
+  endif
   for _ in range(v:count1)
-    call search('^\(@@ .* @@\|[<=>|]\{7}[<=>|]\@!\)', a:reverse ? 'bW' : 'W')
+    call search(pat, flags)
   endfor
 endfunction
 

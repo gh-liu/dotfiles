@@ -71,7 +71,7 @@ xnoremap gs mr"sy<Cmd>let @/ = '\V' . substitute(escape(@s, '/\'), '\n', '\\n', 
 " }}}
 " tab/win/buffer {{{
 " switch to alternate buffer
-nnoremap z<leader> <c-^>
+nnoremap <leader><leader> <c-^>
 
 nnoremap <c-w>O <cmd>tabonly<cr>
 nnoremap <silent> <C-w>Q :tabclose<CR>
@@ -83,9 +83,6 @@ for s:i in range(1, 7)
   execute 'nnoremap <leader>' . s:i . ' ' . s:i . 'gt'
 endfor
 unlet s:i
-
-nnoremap [<tab> <cmd>tabprev<cr>
-nnoremap ]<tab> <cmd>tabnext<cr>
 " }}}
 " path {{{
 " copy path[:line]
@@ -109,9 +106,6 @@ nnoremap <expr> zm (!&foldenable ? 'zR' : '') . v:count1 . 'zm'
 nnoremap z? <cmd>setlocal foldenable? foldlevel? foldmethod? foldexpr? foldmarker? foldtext?<cr>
 " }}}
 " misc {{{
-" jump to context
-nnoremap cO m'<cmd>call search('\v^[[:alpha:]$_]', 'b', 1, 100)<cr>
-
 function! s:ToggleArg() abort
   let cur = fnamemodify(expand('%'), ':p')
   let args = map(argv(), 'fnamemodify(v:val, ":p")')

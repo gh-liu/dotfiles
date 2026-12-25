@@ -240,15 +240,23 @@ local ok, err = pcall(function()
 		vim.cmd("tabclose!")
 	]])
 
-	-- 4. keymaps.vim: cO, 2zm, y<leader>, cdc, cdr (repo + worktree + non-git), d<leader>, gs, yA, Visual [p/]p, yY/gq=.
-	-- cO from col 0 of a matching line jumps to previous matching line.
+	-- 4. keymaps.vim: <leader><leader>, 2zm, y<leader>, cdc, cdr (repo + worktree + non-git), d<leader>, gs, yA, Visual [p/]p, yY/gq=.
+	-- <leader><leader> switches to the alternate buffer; cO and [<tab>/]<tab> are removed.
 	lua([[
+		assert(vim.fn.maparg("cO", "n") == "", "cO must be removed")
+		assert(vim.fn.maparg("z ", "n") == "", "z<leader> must be removed")
+		assert(vim.fn.maparg("[<Tab>", "n") == "" and vim.fn.maparg("]<Tab>", "n") == "", "[<Tab>/]<Tab> must be removed")
 		vim.cmd("tabnew")
-		vim.api.nvim_buf_set_lines(0, 0, -1, false, { "func_a()", "  body", "func_b()" })
-		vim.api.nvim_win_set_cursor(0, { 3, 0 })
+		vim.api.nvim_buf_set_lines(0, 0, -1, false, { "first" })
+		local first = vim.api.nvim_get_current_buf()
+		vim.cmd("enew")
+		local second = vim.api.nvim_get_current_buf()
+		assert(first ~= second)
+		_G._alt_first = first
 	]])
-	input("cO")
-	assert(lua("return vim.api.nvim_win_get_cursor(0)[1]") == 1, "cO must jump to previous top-level line")
+	input("<leader><leader>")
+	assert(lua("return vim.api.nvim_get_current_buf() == _G._alt_first"), "<leader><leader> must switch to alternate buffer")
+	lua("vim.cmd('enew!')")
 
 	-- 2zm must not error with E481.
 	lua([[
