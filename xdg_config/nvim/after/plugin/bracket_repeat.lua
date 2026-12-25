@@ -1,4 +1,5 @@
--- Replay the last bracket mapping with either direction, preserving its suffix.
+-- Replay the last bracket mapping with `;` (`]`) / `,` (`[`), preserving its suffix.
+-- Falls back to the prior `;`/`,` mapping (e.g. vim-sneak) or built-in `;`/`,` after `f`/`F`/`t`/`T`/`s`/`S`.
 if vim.g.loaded_bracket_repeat ~= nil or vim.fn.exists("##CmdAtom") == 0 then
 	return
 end
@@ -8,27 +9,63 @@ local function mapped(lhs)
 	return vim.fn.maparg(vim.fn.keytrans(lhs), "n") ~= ""
 end
 
+local fallback = {}
+for _, key in ipairs({ ";", "," }) do
+	local m = vim.fn.maparg(key, "n", false, true)
+	if m and m.rhs and m.rhs ~= "" then
+		fallback[key] = { rhs = vim.keycode(m.rhs), remap = m.noremap == 0 }
+	end
+end
+
 local suffix
 vim.api.nvim_create_autocmd("CmdAtom", {
 	group = vim.api.nvim_create_augroup("liu/bracket_repeat", { clear = true }),
-	pattern = "mapping",
 	callback = function(ev)
-		local lhs = ev.data.lhs
-		if lhs:match("^[%[%]].") and mapped(lhs) then
+		local data = ev.data or {}
+		local lhs = data.lhs
+		if lhs == ";" or lhs == "," then
+			return
+		end
+		local kind = ev.match
+		if
+			(kind == "motion" and type(data.cmd) == "string" and data.cmd:match("^[fFtT]$"))
+			or (kind == "operator" and type(data.cmd) == "string" and data.cmd:match("^[fFtT]"))
+			or (
+				kind == "excmd"
+				and type(data.text) == "string"
+				and (data.text:find("sneak#wrap", 1, true) or data.text:find("sneak#reset", 1, true))
+			)
+		then
+			suffix = nil
+			return
+		end
+		if
+			(kind == "mapping" or kind == "excmd" or kind == "motion")
+			and type(lhs) == "string"
+			and lhs:match("^[%[%]].")
+			and mapped(lhs)
+		then
 			suffix = lhs:sub(2)
 		end
 	end,
 })
 
-for key, direction in pairs({ ["@["] = "[", ["@{"] = "[", ["@]"] = "]", ["@}"] = "]" }) do
+for key, direction in pairs({ [","] = "[", [";"] = "]" }) do
 	vim.keymap.set("n", key, function()
-		if not suffix then
+		local count = vim.v.count == 0 and "" or tostring(vim.v.count)
+		if suffix then
+			local lhs = direction .. suffix
+			-- A buffer-local mapping may no longer exist. Don't fall back to a builtin.
+			if mapped(lhs) then
+				vim.cmd.normal({ args = { count .. lhs } })
+			end
 			return
 		end
-		local lhs = direction .. suffix
-		-- A buffer-local mapping may no longer exist. Don't fall back to a builtin.
-		if mapped(lhs) then
-			vim.cmd.normal({ args = { vim.v.count == 0 and lhs or vim.v.count .. lhs } })
+		local fb = fallback[key]
+		if fb then
+			vim.cmd.normal({ args = { count .. fb.rhs }, bang = not fb.remap })
+		else
+			vim.cmd.normal({ args = { count .. key }, bang = true })
 		end
-	end, { desc = "Repeat last bracket mapping with " .. direction })
+	end, { desc = "Repeat last motion or bracket mapping (" .. direction .. ")" })
 end
