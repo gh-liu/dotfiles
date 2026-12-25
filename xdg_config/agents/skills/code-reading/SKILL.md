@@ -1,13 +1,13 @@
 ---
 name: code-reading
-description: Trace execution paths and explain code behavior to a reader. Use when mapping a module's boundaries and ownership, walking through concrete inputs and outputs, following direct or indirect calls, or comparing effects on callers before and after a diff. Skip requests for a file location or line number alone.
+description: Trace execution paths and explain code behavior or edit impact. Use when mapping a module's boundaries, ownership, and indirect callers before an edit, walking through concrete inputs and outputs, following direct or indirect calls, or comparing effects on callers before and after a diff. Skip requests for a file location or line number alone.
 metadata:
   kind: strategy
 ---
 
 # Code reading
 
-Read existing code to map its boundaries and ownership, trace how a concrete input produces an observable result, and explain the behavior or diff impact to a reader. For a walkthrough, trace the execution path; for a diff, explain the observable change for callers. Skip this work for symbol-location lookups alone.
+Read existing code to map its boundaries and ownership, assess caller impact before an edit, trace how a concrete input produces an observable result, and explain behavior or diff effects to a reader. For a walkthrough, trace the execution path; for a diff, explain the observable change for callers. Skip this work for symbol-location lookups alone.
 
 ## Map boundaries and ownership
 

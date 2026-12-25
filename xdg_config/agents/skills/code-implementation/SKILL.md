@@ -1,13 +1,13 @@
 ---
 name: code-implementation
-description: Structure non-trivial code changes and refactors. Use when improving readability at call sites or in complex control flow, decomposing modules around likely changes, modeling states in types, enforcing write-boundary and security invariants, migrating shared interfaces in stages, or separating behavior-preserving changes from new functionality.
+description: Structure non-trivial code changes and refactors. Use when improving readability at call sites or in complex control flow, decomposing modules around likely changes, modeling states in types, enforcing write-boundary, concurrency, loop-cursor, or security invariants, migrating shared interfaces in stages, or separating behavior-preserving changes from new functionality.
 metadata:
   kind: strategy
 ---
 
 # Code implementation
 
-Structure non-trivial code changes around stable module boundaries, behavior-preserving refactor steps, and self-enforcing interfaces. For a readability refactor, start where the reader loses the thread. Skip routine edits that already fit the surrounding structure.
+Structure non-trivial code changes around stable module boundaries, behavior-preserving refactor steps, and self-enforcing interfaces and invariants. For a readability refactor, start where the reader loses the thread. Skip trivial local edits that introduce no new state, concurrency, or boundary risk.
 
 ## Decompose around change, not steps
 
