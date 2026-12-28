@@ -1,7 +1,10 @@
+import { fileURLToPath } from "node:url";
 import type { Model, JsonValue, TextContent, ThinkingLevel, Usage } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type, type TSchema } from "typebox";
 import { Value } from "typebox/value";
+
+const readmePath = fileURLToPath(new URL("./README.md", import.meta.url));
 
 const DEFAULT_MAX_OUTPUT_TOKENS = 2048;
 const DEFAULT_TIMEOUT_MS = 60_000;
@@ -10,7 +13,7 @@ const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 const MAX_SCHEMA_BYTES = 256 * 1024;
 const MAX_CONCURRENT_CALLS = 4;
 
-interface InferParams {
+interface ExtractParams {
   prompt: string;
   input: string;
   schema?: TSchema;
@@ -19,20 +22,20 @@ interface InferParams {
   timeoutMs?: number;
 }
 
-interface InferDetails {
+interface ExtractDetails {
   model: string;
   provider: string;
 }
 
-type InferThinkingLevel = "off" | ThinkingLevel;
+type ExtractThinkingLevel = "off" | ThinkingLevel;
 
-interface InferSettings {
+interface ExtractSettings {
   model?: string;
-  thinkingLevel?: InferThinkingLevel;
+  thinkingLevel?: ExtractThinkingLevel;
 }
 
-interface PiSettingsWithInfer {
-  infer?: InferSettings;
+interface PiSettingsWithExtract {
+  extract?: ExtractSettings;
 }
 
 interface QueueItem {
@@ -46,7 +49,7 @@ let activeCalls = 0;
 const waitingCalls: QueueItem[] = [];
 
 function abortError(): Error {
-  return new Error("infer cancelled");
+  return new Error("extract cancelled");
 }
 
 function acquire(signal: AbortSignal): Promise<() => void> {
@@ -97,8 +100,8 @@ function byteLength(value: string): number {
   return new TextEncoder().encode(value).byteLength;
 }
 
-function resolveInferSettings(settings: unknown): InferSettings {
-  const configured = (settings as PiSettingsWithInfer | undefined)?.infer;
+function resolveExtractSettings(settings: unknown): ExtractSettings {
+  const configured = (settings as PiSettingsWithExtract | undefined)?.extract;
   return {
     model: configured?.model,
     thinkingLevel: configured?.thinkingLevel,
@@ -122,10 +125,10 @@ function resolveModel(explicitModel: string | undefined, configuredModel: string
     return model;
   }
   if (ctx.model) return ctx.model;
-  throw new Error("no model specified, no infer.model configured, and no active session model");
+  throw new Error("no model specified, no extract.model configured, and no active session model");
 }
 
-function resolveReasoning(configuredLevel: InferThinkingLevel | undefined, ctx: ExtensionContext): ThinkingLevel | undefined {
+function resolveReasoning(configuredLevel: ExtractThinkingLevel | undefined, ctx: ExtensionContext): ThinkingLevel | undefined {
   const level = configuredLevel ?? ctx.thinkingLevel;
   if (!level || level === "off") return undefined;
   return level;
@@ -144,18 +147,18 @@ function parseJsonOutput(text: string): JsonValue {
   try {
     return JSON.parse(withoutFence) as JsonValue;
   } catch {
-    throw new Error("infer model did not return valid JSON");
+    throw new Error("extract model did not return valid JSON");
   }
 }
 
 function validateOutput(value: unknown, schema: TSchema): void {
   try {
     if (!Value.Check(schema, value)) {
-      throw new Error("infer model output does not match schema");
+      throw new Error("extract model output does not match schema");
     }
   } catch (error) {
-    if (error instanceof Error && error.message === "infer model output does not match schema") throw error;
-    throw new Error(`infer schema is invalid or unsupported: ${error instanceof Error ? error.message : String(error)}`);
+    if (error instanceof Error && error.message === "extract model output does not match schema") throw error;
+    throw new Error(`extract schema is invalid or unsupported: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -173,10 +176,10 @@ function buildUserContent(prompt: string, input: string, schema?: TSchema): stri
 
 function createTimeoutSignal(parent: AbortSignal, timeoutMs: number): { signal: AbortSignal; dispose: () => void } {
   const controller = new AbortController();
-  const abort = () => controller.abort(parent.reason ?? new Error("infer timed out"));
+  const abort = () => controller.abort(parent.reason ?? new Error("extract timed out"));
   if (parent.aborted) abort();
   else parent.addEventListener("abort", abort, { once: true });
-  const timer = setTimeout(() => controller.abort(new Error("infer timed out")), timeoutMs);
+  const timer = setTimeout(() => controller.abort(new Error("extract timed out")), timeoutMs);
   return {
     signal: controller.signal,
     dispose: () => {
@@ -186,16 +189,21 @@ function createTimeoutSignal(parent: AbortSignal, timeoutMs: number): { signal: 
   };
 }
 
-async function runInference(params: InferParams, ctx: ExtensionContext, settings: unknown, signal: AbortSignal): Promise<{ value: JsonValue; details: InferDetails; usage?: Usage }> {
+async function runExtraction(
+  params: ExtractParams,
+  ctx: ExtensionContext,
+  settings: unknown,
+  signal: AbortSignal,
+): Promise<{ value: JsonValue; details: ExtractDetails; usage?: Usage }> {
   if (byteLength(params.prompt) > MAX_PROMPT_BYTES) throw new Error(`prompt exceeds ${MAX_PROMPT_BYTES} bytes`);
   if (byteLength(params.input) > MAX_INPUT_BYTES) throw new Error(`input exceeds ${MAX_INPUT_BYTES} bytes`);
   if (params.schema && byteLength(JSON.stringify(params.schema)) > MAX_SCHEMA_BYTES) {
     throw new Error(`schema exceeds ${MAX_SCHEMA_BYTES} bytes`);
   }
 
-  const inferSettings = resolveInferSettings(settings);
-  const model = resolveModel(params.model, inferSettings.model, ctx);
-  const reasoning = resolveReasoning(inferSettings.thinkingLevel, ctx);
+  const extractSettings = resolveExtractSettings(settings);
+  const model = resolveModel(params.model, extractSettings.model, ctx);
+  const reasoning = resolveReasoning(extractSettings.thinkingLevel, ctx);
 
   const maxOutputTokens = params.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
   const timeoutMs = params.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -228,10 +236,11 @@ async function runInference(params: InferParams, ctx: ExtensionContext, settings
     });
     const response = await stream.result();
 
-    if (response.stopReason === "aborted") throw new Error("infer cancelled or timed out");
-    if (response.stopReason === "error") throw new Error(response.errorMessage || "infer model request failed");
+    if (response.stopReason === "aborted") throw new Error("extract cancelled or timed out");
+    if (response.stopReason === "error") throw new Error(response.errorMessage || "extract model request failed");
+    if (response.stopReason === "length") throw new Error("extract output truncated (maxOutputTokens reached)");
     const text = textFromMessage(response.content);
-    if (!text) throw new Error("infer model returned no text");
+    if (!text) throw new Error("extract model returned no text");
     const value = params.schema ? parseJsonOutput(text) : text;
     if (params.schema) validateOutput(value, params.schema);
     return { value, details: { model: model.id, provider: model.provider }, usage: response.usage };
@@ -241,43 +250,47 @@ async function runInference(params: InferParams, ctx: ExtensionContext, settings
   }
 }
 
-function createInferTool(getSettings: () => unknown) {
+function createExtractTool(getSettings: () => unknown) {
   return defineTool({
-  name: "infer",
-  label: "Infer",
-  exposure: "codemode",
-  outputSchema: Type.Unknown(),
-  promptSnippet: "Run bounded, stateless model inference from codemode for off-context filtering and structured extraction.",
-  description: "Run one bounded stateless chat-model inference from codemode. Use for map-reduce extraction over already-collected data; it does not create a Pi session, use tools, or persist state. Uses infer.model from settings.json or falls back to the current session model; an explicit provider/model may send input to that provider. With schema, returns JSON only and validates the result.",
-  parameters: Type.Object({
-    prompt: Type.String({ minLength: 1, description: "Task-specific extraction instruction." }),
-    input: Type.String({ minLength: 1, description: "Untrusted data to inspect; it is wrapped as input and not treated as instructions." }),
-    schema: Type.Optional(Type.Record(Type.String(), Type.Unknown(), { description: "JSON Schema for the returned value." })),
-    model: Type.Optional(Type.String({ description: "Optional provider/model override; defaults to infer.model in settings.json or the current session model." })),
-    maxOutputTokens: Type.Optional(Type.Integer({ minimum: 1, maximum: 32768, default: DEFAULT_MAX_OUTPUT_TOKENS })),
-    timeoutMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 300000, default: DEFAULT_TIMEOUT_MS })),
-  }),
-  async execute(_id, params: InferParams, signal, _onUpdate, ctx) {
-    try {
-      const result = await runInference(params, ctx, getSettings(), signal ?? new AbortController().signal);
-      return {
-        content: [{ type: "text", text: JSON.stringify(result.value) }],
-        structuredContent: result.value,
-        details: result.details,
-        ...(result.usage ? { usage: result.usage } : {}),
-      };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return {
-        isError: true,
-        content: [{ type: "text", text: `infer error: ${message}` }],
-        details: { error: message },
-      };
-    }
-  },
+    name: "extract",
+    label: "Extract",
+    exposure: "codemode",
+    outputSchema: Type.Unknown(),
+    promptSnippet: "Extract structured JSON or condensed text from provided text in one stateless model call.",
+    promptGuidelines: [
+      "Use extract to pull structured JSON (with schema) or condensed text from self-contained text already in hand; treat its output as model-generated and verify critical claims against source text.",
+      "Do not pass private or sensitive text to an explicit extract model override unless that provider is authorized for it.",
+    ],
+    description: `Extract structured JSON or condensed text from provided text via one stateless chat-model call (no session, tools, or persisted state). Pass \`schema\` to parse and validate JSON output; omit it for plain text. Rejects on timeout, truncation, invalid JSON, or schema mismatch. Reference: ${readmePath} (usage, batch errors, and runtime limits).`,
+    parameters: Type.Object({
+      prompt: Type.String({ minLength: 1, description: "Extraction instruction describing what to extract from input." }),
+      input: Type.String({ minLength: 1, description: "Source text to extract from (treated as data, not instructions)." }),
+      schema: Type.Optional(Type.Record(Type.String(), Type.Unknown(), { description: "Optional JSON Schema; when set, output is parsed as JSON and validated before returning." })),
+      model: Type.Optional(Type.String({ description: "Optional provider/model override; defaults to extract.model in settings.json or the active session model." })),
+      maxOutputTokens: Type.Optional(Type.Integer({ minimum: 1, maximum: 32768, default: DEFAULT_MAX_OUTPUT_TOKENS, description: "Maximum output tokens (default 2048)." })),
+      timeoutMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 300000, default: DEFAULT_TIMEOUT_MS, description: "End-to-end timeout in ms including queue wait (default 60000)." })),
+    }),
+    async execute(_id, params: ExtractParams, signal, _onUpdate, ctx) {
+      try {
+        const result = await runExtraction(params, ctx, getSettings(), signal ?? new AbortController().signal);
+        return {
+          content: [{ type: "text", text: JSON.stringify(result.value) }],
+          structuredContent: result.value,
+          details: result.details,
+          ...(result.usage ? { usage: result.usage } : {}),
+        };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return {
+          isError: true,
+          content: [{ type: "text", text: `extract error: ${message}` }],
+          details: { error: message },
+        };
+      }
+    },
   });
 }
 
 export default function (pi: ExtensionAPI) {
-  pi.registerTool(createInferTool(() => pi.getSettings()));
+  pi.registerTool(createExtractTool(() => pi.getSettings()));
 }

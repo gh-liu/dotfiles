@@ -44,6 +44,7 @@
 | [sessions](agent/extensions/sessions/README.md)       | 按目录与标题检索已保存的 Pi 会话。                             |
 | [ask](agent/extensions/ask/README.md)                 | 以内联步进交互向用户提出 1–5 个结构化选择题并无框回放问答结果。|
 | [timing](agent/extensions/timing/README.md)           | 在模型上下文中标注工具耗时、距最近用户输入和上次助手文字回复的时间。     |
+| [extract](agent/extensions/extract/README.md)         | 在 `codemode` 中对给定文本做单次无状态抽取，返回校验后的 JSON 或浓缩文本。 |
 
 ### 编写约束
 
