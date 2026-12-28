@@ -57,15 +57,15 @@ for key, direction in pairs({ [","] = "[", [";"] = "]" }) do
 			local lhs = direction .. suffix
 			-- A buffer-local mapping may no longer exist. Don't fall back to a builtin.
 			if mapped(lhs) then
-				vim.cmd.normal({ args = { count .. lhs } })
+				vim.api.nvim_feedkeys(count .. lhs, "mi", false)
 			end
 			return
 		end
 		local fb = fallback[key]
 		if fb then
-			vim.cmd.normal({ args = { count .. fb.rhs }, bang = not fb.remap })
+			vim.api.nvim_feedkeys(count .. fb.rhs, fb.remap and "mi" or "ni", false)
 		else
-			vim.cmd.normal({ args = { count .. key }, bang = true })
+			vim.api.nvim_feedkeys(count .. key, "ni", false)
 		end
 	end, { desc = "Repeat last motion or bracket mapping (" .. direction .. ")" })
 end

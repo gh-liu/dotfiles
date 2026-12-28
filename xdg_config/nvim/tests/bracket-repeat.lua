@@ -65,6 +65,26 @@ local ok, err = pcall(function()
 	input(",", {})
 	assert(lua("return vim.api.nvim_win_get_cursor(0)[2]") == 6, ", after fb must repeat f backward")
 
+	-- Repeating a mapping that hits a boundary error (e.g. ]l -> E553) must not raise E5108.
+	lua([[
+		vim.fn.setloclist(0, { { bufnr = 1, lnum = 1, text = "only" } })
+		vim.cmd("messages clear")
+	]])
+	input("]l", {})
+	lua("vim.cmd('messages clear')")
+	input(";", {})
+	local msgs = lua("return vim.fn.execute('messages')")
+	assert(msgs:find("E553: No more items", 1, true), "expected E553 message, got: " .. msgs)
+	assert(not msgs:find("E5108", 1, true), "repeat must not raise Lua E5108 traceback: " .. msgs)
+	assert(select(2, msgs:gsub("E553: No more items", "")) == 1, "E553 must only print once: " .. msgs)
+
+	-- Rapid consecutive repeats (;;) execute in order.
+	input("]D", { "1]D" })
+	lua("done = false")
+	vim.rpcrequest(child, "nvim_input", ";;")
+	assert(vim.wait(1000, function() return lua("return #calls == 2") end), ";; must run twice")
+	assert(vim.deep_equal(lua("local r = calls; calls = {}; return r"), { "1]D", "1]D" }))
+
 	for _, suffix in ipairs({ "foo", "<Tab>", "<C-Q>", "<Space>" }) do
 		input("[" .. suffix, { "1[" .. suffix })
 		input(";", { "1]" .. suffix })
