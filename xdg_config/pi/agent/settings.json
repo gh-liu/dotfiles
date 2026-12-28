@@ -26,6 +26,10 @@
       "thinkingLevel": "xhigh"
     }
   },
+  "infer": {
+    "model": "magpie/group/scout",
+    "thinkingLevel": "medium"
+  },
   "defaultProvider": "magpie",
   "defaultModel": "group/agent",
   "defaultThinkingLevel": "medium",
