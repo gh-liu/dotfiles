@@ -2557,6 +2557,139 @@ local function run()
 				and api.nvim_win_get_cursor(0)[2] == 2
 		end), "Jumplist <leader>sj confirm must jump to target_file:3:3")
 	end
+
+	-- 21. In-place <M-d> deletion for Buffers, Marks, and Quickfix.
+	do
+		-- 21a. Buffers <M-d>: deletes clean buffer, skips modified buffer, keeps window intact.
+		local clean_buf = api.nvim_create_buf(true, false)
+		api.nvim_buf_set_name(clean_buf, vim.fs.joinpath(project, "del_clean.txt"))
+		local dirty_buf = api.nvim_create_buf(true, false)
+		api.nvim_buf_set_name(dirty_buf, vim.fs.joinpath(project, "del_dirty.txt"))
+		api.nvim_buf_set_lines(dirty_buf, 0, -1, false, { "unsaved" })
+		vim.bo[dirty_buf].modified = true
+		local wins_before = #api.nvim_tabpage_list_wins(0)
+		local warns = {}
+		local orig_notify = vim.notify
+		vim.notify = function(msg, level)
+			if level == vim.log.levels.WARN then
+				warns[#warns + 1] = msg
+			end
+		end
+		local del_ok, del_err = pcall(function()
+			interact(" sb", {
+				{ has_results, "del_clean.txt" },
+				{
+					function()
+						return query_is("del_clean.txt")() and cur_has("del_clean.txt")()
+					end,
+					"<M-d>",
+				},
+				{
+					function()
+						return #results_lines() == 0
+					end,
+					"<C-u>del_dirty.txt",
+				},
+				{
+					function()
+						return query_is("del_dirty.txt")() and cur_has("del_dirty.txt")()
+					end,
+					"<M-d>",
+				},
+				{
+					function()
+						return #warns >= 1 and warns[#warns]:find("modified", 1, true) ~= nil and #results_lines() == 1
+					end,
+					"<Esc>",
+				},
+			})
+			assert(not api.nvim_buf_is_valid(clean_buf) or not vim.bo[clean_buf].buflisted, "Clean buffer must be deleted")
+			assert(api.nvim_buf_is_valid(dirty_buf) and vim.bo[dirty_buf].buflisted, "Modified buffer must not be deleted")
+			assert(#api.nvim_tabpage_list_wins(0) == wins_before, "Deleting buffer must not close windows")
+
+			-- 21b. Marks <M-d>: deletes local a-z and global A-Z marks in place.
+			vim.cmd.edit(target_file)
+			api.nvim_win_set_cursor(0, { 2, 0 })
+			vim.cmd("normal! mz")
+			vim.cmd("normal! mZ")
+			interact(" sm", {
+				{ has_results, "^z " },
+				{
+					function()
+						return query_is("^z ")() and cur_has("z │")()
+					end,
+					"<M-d>",
+				},
+				{
+					function()
+						return #results_lines() == 1 and cur_has("Z │")()
+					end,
+					"<M-d>",
+				},
+				{
+					function()
+						return #results_lines() == 0
+					end,
+					"<Esc>",
+				},
+			})
+			assert(api.nvim_buf_get_mark(0, "z")[1] == 0, "Local mark z must be deleted")
+			assert(api.nvim_get_mark("Z", {})[1] == 0, "Global mark Z must be deleted")
+
+			-- 21c. Quickfix cp <M-d>: drops entry onto a new qf stack list preserving context.items.
+			vim.fn.setqflist({}, " ", {
+				title = "DelQfTest",
+				items = {
+					{ filename = source_file, lnum = 1, col = 1, text = "keep_me" },
+					{ filename = target_file, lnum = 2, col = 1, text = "drop_me" },
+				},
+				context = {
+					items = { { tag = "keep" }, { tag = "drop" } },
+				},
+			})
+			local id_before = vim.fn.getqflist({ id = 0 }).id
+			vim.cmd("botright copen")
+			if vim.bo.filetype ~= "qf" then
+				vim.bo.filetype = "qf"
+			end
+			interact("cp", {
+				{
+					function()
+						return ready() and #results_lines() == 2
+					end,
+					"drop_me",
+				},
+				{
+					function()
+						return query_is("drop_me")() and cur_has("drop_me")()
+					end,
+					"<M-d>",
+				},
+				{
+					function()
+						return #results_lines() == 0
+					end,
+					"<C-u>",
+				},
+				{
+					function()
+						return query_is("")() and #results_lines() == 1 and cur_has("keep_me")()
+					end,
+					"<Esc>",
+				},
+			})
+			assert(vim.fn.getqflist({ id = 0 }).id > id_before, "Quickfix <M-d> must push a new list onto the stack")
+			local after_qf = vim.fn.getqflist({ items = 1, context = 1 })
+			assert(#after_qf.items == 1 and after_qf.items[1].text == "keep_me", "Quickfix <M-d> kept wrong items")
+			assert(after_qf.context.items[1].tag == "keep", "Quickfix <M-d> must keep aligned context.items")
+			vim.cmd.cclose()
+		end)
+		vim.notify = orig_notify
+		if api.nvim_buf_is_valid(dirty_buf) then
+			api.nvim_buf_delete(dirty_buf, { force = true })
+		end
+		assert(del_ok, del_err)
+	end
 end
 
 vim.defer_fn(function()

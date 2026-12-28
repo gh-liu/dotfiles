@@ -2182,6 +2182,33 @@ function Session:handle()
 		refresh = function()
 			self:request_search(true)
 		end,
+		targets = function()
+			if self.finished then
+				return {}
+			end
+			local marked = self:collect_marked()
+			if #marked > 0 then
+				return marked
+			end
+			local cur = self.items[self.index]
+			return cur ~= nil and { cur } or {}
+		end,
+		set_items = function(new_items)
+			if self.finished then
+				return
+			end
+			local prev_index = self.index
+			self.source.items = new_items
+			self.search_fn = Matcher.make_static_search(self.source)
+			self:request_search(true)
+			if #self.items > 0 then
+				local target_idx = math.max(1, math.min(prev_index, #self.items))
+				if target_idx ~= self.index then
+					self.index = target_idx
+					View.refresh_selection(self)
+				end
+			end
+		end,
 		set_title = function(new_title)
 			self.title = new_title
 			View.update_chrome(self)
@@ -3091,39 +3118,131 @@ function Sources.grep(opts)
 end
 
 -- Buffers (<leader>sb)
-function Sources.buffers()
-	local cwd = vim.fn.getcwd()
-	local output = api.nvim_exec2("buffers", { output = true }).output
-	local items = {}
-	for _, line in ipairs(vim.split(output, "\n", { trimempty = true })) do
-		local buf_str = line:match("^%s*(%d+)")
-		local name = line:match('"(.*)"')
-		local bufnr = tonumber(buf_str)
-		local bt = bufnr and api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].buftype or nil
-		if bt == "" or bt == "acwrite" then
-			local path = Location.buffer_path(bufnr)
-			if path then
-				name = Location.display_path(path, cwd)
+do
+	local function collect_buffers(cwd)
+		local output = api.nvim_exec2("buffers", { output = true }).output
+		local items = {}
+		for _, line in ipairs(vim.split(output, "\n", { trimempty = true })) do
+			local buf_str = line:match("^%s*(%d+)")
+			local name = line:match('"(.*)"')
+			local bufnr = tonumber(buf_str)
+			local bt = bufnr and api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].buftype or nil
+			if bt == "" or bt == "acwrite" then
+				local path = Location.buffer_path(bufnr)
+				if path then
+					name = Location.display_path(path, cwd)
+				end
+				items[#items + 1] = {
+					text = name or "[No Name]",
+					bufnr = bufnr,
+				}
 			end
-			items[#items + 1] = {
-				text = name or "[No Name]",
-				bufnr = bufnr,
-			}
 		end
+		return items
 	end
 
-	_G._my_picker.open({
-		cwd = cwd,
-		history = "buffers",
-		source = {
-			name = "Buffers",
-			allow_marked = true,
-			items = items,
-			show = ItemPresenters.buffer,
-			preview = Preview.location,
-			choose = EditorActions.open_location,
-		},
-	})
+	local function delete_buffer_safe(bufnr)
+		if not Location.valid_buffer(bufnr) then
+			return false
+		end
+		if vim.bo[bufnr].modified then
+			return false, "modified"
+		end
+		local wins = vim.fn.win_findbuf(bufnr)
+		for _, win in ipairs(wins) do
+			if api.nvim_win_is_valid(win) and vim.wo[win].winfixbuf then
+				return false, "winfixbuf"
+			end
+		end
+		if #wins > 0 then
+			local alt = vim.fn.bufnr("#")
+			local replacement = (
+					alt > 0
+					and alt ~= bufnr
+					and Location.valid_buffer(alt)
+					and vim.bo[alt].buflisted
+					and (vim.bo[alt].buftype == "" or vim.bo[alt].buftype == "acwrite")
+				)
+					and alt
+				or nil
+			if not replacement then
+				for _, b in ipairs(api.nvim_list_bufs()) do
+					if
+						b ~= bufnr
+						and api.nvim_buf_is_valid(b)
+						and vim.bo[b].buflisted
+						and (vim.bo[b].buftype == "" or vim.bo[b].buftype == "acwrite")
+					then
+						replacement = b
+						break
+					end
+				end
+			end
+			for _, win in ipairs(wins) do
+				if api.nvim_win_is_valid(win) then
+					if replacement then
+						pcall(api.nvim_win_set_buf, win, replacement)
+					else
+						local scratch = api.nvim_create_buf(true, false)
+						pcall(api.nvim_win_set_buf, win, scratch)
+						replacement = scratch
+					end
+				end
+			end
+		end
+		pcall(vim.cmd, "silent bdelete " .. bufnr)
+		return not api.nvim_buf_is_valid(bufnr) or not vim.bo[bufnr].buflisted
+	end
+
+	function Sources.buffers()
+		local cwd = vim.fn.getcwd()
+		local items = collect_buffers(cwd)
+
+		_G._my_picker.open({
+			cwd = cwd,
+			history = "buffers",
+			source = {
+				name = "Buffers",
+				allow_marked = true,
+				items = items,
+				show = ItemPresenters.buffer,
+				preview = Preview.location,
+				choose = EditorActions.open_location,
+				mappings = {
+					["<M-d>"] = function(session)
+						local targets = session.targets()
+						if #targets == 0 then
+							return
+						end
+						local deleted, skipped_mod, skipped_fix = 0, 0, 0
+						for _, item in ipairs(targets) do
+							local ok, reason = delete_buffer_safe(item.bufnr)
+							if ok then
+								deleted = deleted + 1
+							elseif reason == "modified" then
+								skipped_mod = skipped_mod + 1
+							elseif reason == "winfixbuf" then
+								skipped_fix = skipped_fix + 1
+							end
+						end
+						if skipped_mod > 0 or skipped_fix > 0 then
+							local parts = {}
+							if skipped_mod > 0 then
+								parts[#parts + 1] = skipped_mod .. " modified"
+							end
+							if skipped_fix > 0 then
+								parts[#parts + 1] = skipped_fix .. " winfixbuf"
+							end
+							vim.notify("Skipped " .. table.concat(parts, ", ") .. " buffer(s)", vim.log.levels.WARN)
+						end
+						if deleted > 0 then
+							session.set_items(collect_buffers(cwd))
+						end
+					end,
+				},
+			},
+		})
+	end
 end
 
 -- Help tags (<leader>sh)
@@ -3206,34 +3325,38 @@ end
 function Sources.marks()
 	local cwd = vim.fn.getcwd()
 	local origin_buf = api.nvim_get_current_buf()
-	local items = {}
 
-	local function populate(mark_list, fallback_bufnr)
-		for _, info in ipairs(mark_list) do
-			local bufnr = info.pos[1] > 0 and info.pos[1] or fallback_bufnr
-			bufnr = Location.valid_buffer(bufnr) and bufnr or nil
-			local path = bufnr and Location.buffer_path(bufnr)
-			if not path and type(info.file) == "string" and info.file ~= "" then
-				-- getmarklist() may shorten a global mark's file to ~/….
-				path = vim.fs.abspath(info.file, { cwd = cwd })
+	local function collect_marks()
+		local items = {}
+		local function populate(mark_list, fallback_bufnr)
+			for _, info in ipairs(mark_list) do
+				local bufnr = info.pos[1] > 0 and info.pos[1] or fallback_bufnr
+				bufnr = Location.valid_buffer(bufnr) and bufnr or nil
+				local path = bufnr and Location.buffer_path(bufnr)
+				if not path and type(info.file) == "string" and info.file ~= "" then
+					-- getmarklist() may shorten a global mark's file to ~/….
+					path = vim.fs.abspath(info.file, { cwd = cwd })
+				end
+				local display_path = path and Location.display_path(path, cwd)
+				local lnum, col = info.pos[2], math.abs(info.pos[3])
+				local mark = info.mark:sub(2)
+				items[#items + 1] = {
+					text = ("%s │ %s%s│%s"):format(mark, display_path and (display_path .. "│") or "", lnum, col),
+					mark = mark,
+					bufnr = bufnr,
+					path = path,
+					display_path = display_path,
+					lnum = lnum,
+					col = col,
+				}
 			end
-			local display_path = path and Location.display_path(path, cwd)
-			local lnum, col = info.pos[2], math.abs(info.pos[3])
-			local mark = info.mark:sub(2)
-			items[#items + 1] = {
-				text = ("%s │ %s%s│%s"):format(mark, display_path and (display_path .. "│") or "", lnum, col),
-				mark = mark,
-				bufnr = bufnr,
-				path = path,
-				display_path = display_path,
-				lnum = lnum,
-				col = col,
-			}
 		end
+		if Location.valid_buffer(origin_buf) then
+			populate(vim.fn.getmarklist(origin_buf), origin_buf)
+		end
+		populate(vim.fn.getmarklist(), nil)
+		return items
 	end
-
-	populate(vim.fn.getmarklist(origin_buf), origin_buf)
-	populate(vim.fn.getmarklist(), nil)
 
 	_G._my_picker.open({
 		cwd = cwd,
@@ -3241,10 +3364,36 @@ function Sources.marks()
 		source = {
 			name = "Marks (all)",
 			allow_marked = true,
-			items = items,
+			items = collect_marks(),
 			show = ItemPresenters.mark,
 			preview = Preview.location,
 			choose = EditorActions.open_location,
+			mappings = {
+				["<M-d>"] = function(session)
+					local targets = session.targets()
+					if #targets == 0 then
+						return
+					end
+					local deleted = 0
+					for _, item in ipairs(targets) do
+						local mark = item.mark
+						if type(mark) == "string" and mark:match("^[a-z]$") then
+							if Location.valid_buffer(origin_buf) and pcall(api.nvim_buf_del_mark, origin_buf, mark) then
+								deleted = deleted + 1
+							end
+						elseif type(mark) == "string" and mark:match("^[A-Z]$") then
+							if pcall(api.nvim_del_mark, mark) then
+								deleted = deleted + 1
+							end
+						end
+					end
+					if deleted > 0 then
+						session.set_items(collect_marks())
+					else
+						vim.notify("Only a-z / A-Z marks can be deleted", vim.log.levels.INFO)
+					end
+				end,
+			},
 		},
 	})
 end
@@ -3395,65 +3544,92 @@ do
 		end
 
 		local cwd = vim.fn.getcwd()
-		local items = {}
 		local label_width = 0
-		for idx, raw in ipairs(raw_items) do
-			local bufnr = Location.valid_buffer(raw.bufnr) and raw.bufnr or nil
-			local abs_path = bufnr and Location.buffer_path(bufnr) or nil
-			local buf_name = bufnr and api.nvim_buf_get_name(bufnr) or ""
-			local uri = Location.uri_scheme(buf_name) and buf_name or nil
-			local real_path = uri and Location.resolve_scheme_real(uri) or nil
-			local real_file = real_path and vim.fn.isdirectory(real_path) == 0 and real_path or nil
-			local display_path
-			if abs_path then
-				display_path = Location.display_path(abs_path, cwd)
-			elseif real_file then
-				display_path = Location.display_path(real_file, cwd)
-			elseif uri then
-				display_path = uri
-			elseif buf_name ~= "" then
-				display_path = buf_name
+
+		local function build_items(src_raw)
+			local out = {}
+			local max_label = 0
+			for idx, raw in ipairs(src_raw) do
+				local bufnr = Location.valid_buffer(raw.bufnr) and raw.bufnr or nil
+				local abs_path = bufnr and Location.buffer_path(bufnr) or nil
+				local buf_name = bufnr and api.nvim_buf_get_name(bufnr) or ""
+				local uri = Location.uri_scheme(buf_name) and buf_name or nil
+				local real_path = uri and Location.resolve_scheme_real(uri) or nil
+				local real_file = real_path and vim.fn.isdirectory(real_path) == 0 and real_path or nil
+				local display_path
+				if abs_path then
+					display_path = Location.display_path(abs_path, cwd)
+				elseif real_file then
+					display_path = Location.display_path(real_file, cwd)
+				elseif uri then
+					display_path = uri
+				elseif buf_name ~= "" then
+					display_path = buf_name
+				end
+				local lnum = raw.lnum and raw.lnum > 0 and raw.lnum or nil
+				local col = raw.col and raw.col > 0 and raw.col or nil
+				local pos_end = raw.end_lnum
+						and raw.end_lnum > 0
+						and { raw.end_lnum, math.max(0, (raw.end_col or 1) - 1) }
+					or nil
+				local line = sanitize_line(raw.text or "")
+				local label = qf_label(display_path, lnum, col, raw, line)
+				if label then
+					max_label = math.max(max_label, display_width(label))
+				end
+				local loc = format_qf_loc(lnum, col)
+				local ordinal
+				if label and display_path then
+					ordinal = label .. " │ " .. display_path
+				elseif display_path then
+					ordinal = display_path .. loc .. (line ~= "" and (" │ " .. line) or "")
+				else
+					ordinal = line
+				end
+				out[idx] = {
+					qf_idx = idx,
+					raw = raw,
+					bufnr = bufnr,
+					uri = uri,
+					path = abs_path,
+					real_path = real_file,
+					display_path = display_path,
+					lnum = lnum,
+					col = col,
+					pos_end = pos_end,
+					line = line,
+					label = label,
+					ordinal = ordinal,
+				}
 			end
-			local lnum = raw.lnum and raw.lnum > 0 and raw.lnum or nil
-			local col = raw.col and raw.col > 0 and raw.col or nil
-			local pos_end = raw.end_lnum
-					and raw.end_lnum > 0
-					and { raw.end_lnum, math.max(0, (raw.end_col or 1) - 1) }
-				or nil
-			local line = sanitize_line(raw.text or "")
-			local label = qf_label(display_path, lnum, col, raw, line)
-			if label then
-				label_width = math.max(label_width, display_width(label))
-			end
-			local loc = format_qf_loc(lnum, col)
-			local ordinal
-			if label and display_path then
-				ordinal = label .. " │ " .. display_path
-			elseif display_path then
-				ordinal = display_path .. loc .. (line ~= "" and (" │ " .. line) or "")
-			else
-				ordinal = line
-			end
-			items[idx] = {
-				qf_idx = idx,
-				raw = raw,
-				bufnr = bufnr,
-				uri = uri,
-				path = abs_path,
-				real_path = real_file,
-				display_path = display_path,
-				lnum = lnum,
-				col = col,
-				pos_end = pos_end,
-				line = line,
-				label = label,
-				ordinal = ordinal,
-			}
+			label_width = max_label
+			return out
 		end
+
+		local items = build_items(raw_items)
 
 		local kind = is_loclist and "Loclist" or "Quickfix"
 		local list_title = sanitize_line(list.title or "")
 		local title = list_title ~= "" and (kind .. ": " .. list_title) or kind
+
+		local function build_payload(selected, new_title)
+			local out = vim.tbl_map(function(entry)
+				return entry.raw
+			end, selected)
+			local payload = { items = out, title = new_title, nr = "$" }
+			if
+				type(list.context) == "table"
+				and vim.islist(list.context.items)
+				and #list.context.items == #raw_items
+			then
+				local next_ctx = vim.tbl_extend("force", {}, list.context)
+				next_ctx.items = vim.tbl_map(function(entry)
+					return list.context.items[entry.qf_idx]
+				end, selected)
+				payload.context = next_ctx
+			end
+			return payload
+		end
 
 		_G._my_picker.open({
 			cwd = cwd,
@@ -3462,8 +3638,59 @@ do
 				name = title,
 				allow_marked = true,
 				items = items,
-				show = make_qf_presenter(label_width),
+				show = function(item, width)
+					return make_qf_presenter(label_width)(item, width)
+				end,
 				preview = Preview.location,
+				mappings = {
+					["<M-d>"] = function(session)
+						local targets = session.targets()
+						if #targets == 0 then
+							return
+						end
+						if not qf_list_unchanged(is_loclist, qf_win, list.filewinid, list.id, list.changedtick) then
+							vim.notify(kind .. " list changed; reopen picker", vim.log.levels.WARN)
+							return
+						end
+						local drop = {}
+						for _, entry in ipairs(targets) do
+							drop[entry.qf_idx] = true
+						end
+						local kept = {}
+						for _, entry in ipairs(items) do
+							if not drop[entry.qf_idx] then
+								kept[#kept + 1] = entry
+							end
+						end
+						local payload = build_payload(kept, list.title or "")
+						if is_loclist then
+							local owner = (list.filewinid and list.filewinid > 0 and api.nvim_win_is_valid(list.filewinid) and list.filewinid)
+								or (api.nvim_win_is_valid(qf_win) and qf_win)
+							if not owner then
+								vim.notify("Location list owner window is no longer valid", vim.log.levels.WARN)
+								return
+							end
+							if vim.fn.setloclist(owner, {}, " ", payload) ~= 0 then
+								vim.notify("Failed to update location list", vim.log.levels.ERROR)
+								return
+							end
+							list = vim.fn.getloclist(owner, { id = 0, changedtick = 0, filewinid = 0, title = 1, items = 1, context = 1 })
+						else
+							if vim.fn.setqflist({}, " ", payload) ~= 0 then
+								vim.notify("Failed to update quickfix list", vim.log.levels.ERROR)
+								return
+							end
+							list = vim.fn.getqflist({ id = 0, changedtick = 0, title = 1, items = 1, context = 1 })
+						end
+						raw_items = list.items or {}
+						items = build_items(raw_items)
+						if #items == 0 then
+							session.close()
+						else
+							session.set_items(items)
+						end
+					end,
+				},
 				choose = function(item, ctx)
 					if not item then
 						return
@@ -3508,22 +3735,8 @@ do
 					if #marked == 0 then
 						return
 					end
-					local out = vim.tbl_map(function(entry)
-						return entry.raw
-					end, marked)
 					local new_title = ctx.title .. (ctx.query ~= "" and (" : " .. ctx.query) or "")
-					local payload = { items = out, title = new_title, nr = "$" }
-					if
-						type(list.context) == "table"
-						and vim.islist(list.context.items)
-						and #list.context.items == #raw_items
-					then
-						local next_ctx = vim.tbl_extend("force", {}, list.context)
-						next_ctx.items = vim.tbl_map(function(entry)
-							return list.context.items[entry.qf_idx]
-						end, marked)
-						payload.context = next_ctx
-					end
+					local payload = build_payload(marked, new_title)
 					if is_loclist then
 						local owner = (list.filewinid and list.filewinid > 0 and api.nvim_win_is_valid(list.filewinid) and list.filewinid)
 							or (api.nvim_win_is_valid(qf_win) and qf_win)
