@@ -3116,6 +3116,137 @@ function Sources.registers()
 	})
 end
 
+-- Quickfix / Location list (buffer-local `cp` in qf windows)
+do
+	local function resolve_qf_target_win(qf_win, filewinid)
+		if filewinid and filewinid > 0 and filewinid ~= qf_win and api.nvim_win_is_valid(filewinid) and vim.fn.win_gettype(filewinid) == "" then
+			return filewinid
+		end
+		if not api.nvim_win_is_valid(qf_win) then
+			return nil
+		end
+		local tab = api.nvim_win_get_tabpage(qf_win)
+		local tabnr = api.nvim_tabpage_get_number(tab)
+		local prevnr = vim.fn.tabpagewinnr(tabnr, "#")
+		local prev = prevnr > 0 and vim.fn.win_getid(prevnr, tabnr) or 0
+		if prev > 0 and prev ~= qf_win and api.nvim_win_is_valid(prev) and vim.fn.win_gettype(prev) == "" then
+			return prev
+		end
+		for _, w in ipairs(api.nvim_tabpage_list_wins(tab)) do
+			if w ~= qf_win and vim.fn.win_gettype(w) == "" then
+				return w
+			end
+		end
+	end
+
+	local function present_qf(item, width)
+		if item.path and item.path ~= "" then
+			return ItemPresenters.grep(item, width)
+		end
+		local text = sanitize_line(item.line or item.text or "")
+		return { { width and fit_text(text, width) or text } }
+	end
+
+	function Sources.quickfix()
+		local qf_win = api.nvim_get_current_win()
+		local info = vim.fn.getwininfo(qf_win)[1] or {}
+		local is_loclist = info.loclist == 1
+		local list = is_loclist
+				and vim.fn.getloclist(qf_win, { id = 0, filewinid = 0, title = 1, items = 1 })
+			or vim.fn.getqflist({ id = 0, title = 1, items = 1 })
+		local raw_items = list.items or {}
+		if #raw_items == 0 then
+			vim.notify((is_loclist and "Location list" or "Quickfix list") .. " is empty", vim.log.levels.INFO)
+			return
+		end
+
+		local cwd = vim.fn.getcwd()
+		local items = {}
+		for idx, raw in ipairs(raw_items) do
+			local bufnr = Location.valid_buffer(raw.bufnr) and raw.bufnr or nil
+			local abs_path = bufnr and Location.buffer_path(bufnr) or nil
+			local buf_name = bufnr and api.nvim_buf_get_name(bufnr) or ""
+			local path = abs_path and Location.display_path(abs_path, cwd) or (buf_name ~= "" and buf_name or nil)
+			local lnum = raw.lnum and raw.lnum > 0 and raw.lnum or nil
+			local col = raw.col and raw.col > 0 and raw.col or nil
+			local pos_end = raw.end_lnum
+					and raw.end_lnum > 0
+					and { raw.end_lnum, math.max(0, (raw.end_col or 1) - 1) }
+				or nil
+			local line = sanitize_line(raw.text or "")
+			local ordinal = path and ("%s:%s:%s │ %s"):format(path, lnum or "", col or "", line) or line
+			items[idx] = {
+				qf_idx = idx,
+				raw = raw,
+				bufnr = bufnr,
+				path = path,
+				lnum = lnum,
+				col = col,
+				pos_end = pos_end,
+				line = line,
+				ordinal = ordinal,
+			}
+		end
+
+		local kind = is_loclist and "Loclist" or "Quickfix"
+		local list_title = sanitize_line(list.title or "")
+		local title = list_title ~= "" and (kind .. ": " .. list_title) or kind
+
+		_G._my_picker.open({
+			cwd = cwd,
+			history = is_loclist and "loclist" or "quickfix",
+			source = {
+				name = title,
+				allow_marked = true,
+				items = items,
+				show = present_qf,
+				preview = Preview.location,
+				choose = function(item, ctx)
+					if not item then
+						return
+					end
+					if is_loclist then
+						if api.nvim_win_is_valid(qf_win) then
+							pcall(vim.fn.setloclist, qf_win, {}, "a", { id = list.id, idx = item.qf_idx })
+						end
+					else
+						pcall(vim.fn.setqflist, {}, "a", { id = list.id, idx = item.qf_idx })
+					end
+					local target_win = resolve_qf_target_win(qf_win, list.filewinid)
+					if target_win then
+						pcall(api.nvim_set_current_win, target_win)
+					elseif vim.bo.buftype ~= "" or vim.wo.winfixbuf then
+						vim.cmd("botright split")
+					end
+					EditorActions.open_location(item, ctx)
+				end,
+				choose_marked = function(marked, ctx)
+					if #marked == 0 then
+						return
+					end
+					local out = vim.tbl_map(function(entry)
+						return entry.raw
+					end, marked)
+					local new_title = ctx.title .. (ctx.query ~= "" and (" : " .. ctx.query) or "")
+					if is_loclist then
+						local loc_win = resolve_qf_target_win(qf_win, list.filewinid)
+							or (api.nvim_win_is_valid(qf_win) and qf_win or 0)
+						vim.fn.setloclist(loc_win, {}, " ", { items = out, title = new_title, nr = "$" })
+						if api.nvim_win_is_valid(loc_win) then
+							pcall(api.nvim_win_call, loc_win, function()
+								vim.cmd("lopen")
+							end)
+						end
+					else
+						vim.fn.setqflist({}, " ", { items = out, title = new_title, nr = "$" })
+						vim.cmd("botright copen")
+					end
+				end,
+			},
+		})
+	end
+end
+
 -- Project picker mappings & vim.ui.select
 local maps = {
 	{ "h", Sources.help, "Help tags" },
@@ -3129,5 +3260,13 @@ local maps = {
 for _, mapping in ipairs(maps) do
 	vim.keymap.set("n", "<leader>s" .. mapping[1], mapping[2], { desc = mapping[3] })
 end
+
+api.nvim_create_autocmd("FileType", {
+	group = api.nvim_create_augroup("picker/qf", { clear = true }),
+	pattern = "qf",
+	callback = function(ev)
+		vim.keymap.set("n", "cp", Sources.quickfix, { buf = ev.buf, silent = true, desc = "Open list in picker" })
+	end,
+})
 
 vim.ui.select = _G._my_picker.select

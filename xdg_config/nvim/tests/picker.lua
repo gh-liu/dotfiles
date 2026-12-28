@@ -2130,6 +2130,160 @@ local function run()
 		vim.system, vim.notify = orig_system, orig_notify
 		assert(rg_ok, rg_err)
 	end
+
+	-- 19. Quickfix / Location list -> picker (`cp` buffer-local in qf windows).
+	do
+		local orig_notify = vim.notify
+		local infos = {}
+		vim.notify = function(msg, level)
+			if level == vim.log.levels.INFO then
+				infos[#infos + 1] = msg
+			end
+		end
+
+		local qf_ok, qf_err = pcall(function()
+			vim.cmd.edit(source_file)
+			local edit_win = api.nvim_get_current_win()
+			vim.fn.setqflist({}, " ", {
+				title = "QfTest",
+				items = {
+					{ filename = source_file, lnum = 2, col = 1, text = "a+b literal" },
+					{ filename = target_file, lnum = 3, col = 1, text = "other" },
+					{ text = "note without file" },
+				},
+			})
+			vim.cmd("botright copen")
+			local qf_win = api.nvim_get_current_win()
+			-- Under -u NONE, ensure FileType qf fires just like in normal startup.
+			if vim.bo.filetype ~= "qf" then
+				vim.bo.filetype = "qf"
+			end
+
+			-- cp opens Quickfix in picker, filters, and jumps to target in the editing window.
+			interact("cp", {
+				{
+					function()
+						return ready()
+							and current_input_title():find("Quickfix: QfTest", 1, true) ~= nil
+							and #results_lines() == 3
+					end,
+					"other",
+				},
+				{
+					function()
+						return query_is("other")() and cur_has("other")()
+					end,
+					"<CR>",
+				},
+			})
+			assert(vim.wait(200, function()
+				return api.nvim_get_current_win() == edit_win
+					and api.nvim_buf_get_name(0) == target_file
+					and api.nvim_win_get_cursor(0)[1] == 3
+			end), "Quickfix cp confirm must jump to target_file:3 in the editing window")
+			assert(vim.fn.getqflist({ idx = 0 }).idx == 2, "Quickfix cp confirm must sync qf idx")
+
+			-- <M-a><M-CR> from Quickfix picker pushes a filtered quickfix list onto the stack.
+			local nr_before = vim.fn.getqflist({ nr = "$" }).nr
+			api.nvim_set_current_win(qf_win)
+			interact("cp", {
+				{ ready, "target" },
+				{
+					function()
+						return query_is("target")() and #results_lines() == 1 and cur_has("target.txt")()
+					end,
+					"<M-a>",
+				},
+				{
+					function()
+						return marked_count() == 1
+					end,
+					"<M-CR>",
+				},
+			})
+			assert(vim.wait(200, function()
+				return vim.fn.getqflist({ nr = "$" }).nr == nr_before + 1
+			end), "Quickfix cp <M-CR> must push a new quickfix list")
+			local new_qf = vim.fn.getqflist({ title = 1, items = 1 })
+			assert(#new_qf.items == 1 and new_qf.items[1].lnum == 3, "Filtered quickfix list has wrong items")
+			assert(new_qf.title:find("Quickfix: QfTest : target", 1, true) ~= nil, "Unexpected filtered qf title: " .. new_qf.title)
+			vim.cmd.cclose()
+
+			-- Location list cp opens Loclist, jumps to editing window, and <M-CR> writes back to loclist (not qf).
+			api.nvim_set_current_win(edit_win)
+			vim.cmd.edit(source_file)
+			vim.fn.setloclist(edit_win, {}, " ", {
+				title = "LocTest",
+				items = {
+					{ filename = source_file, lnum = 1, col = 1, text = "needle" },
+					{ filename = target_file, lnum = 2, col = 1, text = "loc needle" },
+				},
+			})
+			vim.cmd("lopen")
+			local loc_win = api.nvim_get_current_win()
+			if vim.bo.filetype ~= "qf" then
+				vim.bo.filetype = "qf"
+			end
+			interact("cp", {
+				{
+					function()
+						return ready()
+							and current_input_title():find("Loclist: LocTest", 1, true) ~= nil
+							and #results_lines() == 2
+					end,
+					"loc needle",
+				},
+				{
+					function()
+						return query_is("loc needle")() and cur_has("loc needle")()
+					end,
+					"<CR>",
+				},
+			})
+			assert(vim.wait(200, function()
+				return api.nvim_get_current_win() == edit_win
+					and api.nvim_buf_get_name(0) == target_file
+					and api.nvim_win_get_cursor(0)[1] == 2
+			end), "Loclist cp confirm must jump to target_file:2 in the editing window")
+
+			local qf_nr_before_loc = vim.fn.getqflist({ nr = "$" }).nr
+			local loc_nr_before = vim.fn.getloclist(edit_win, { nr = "$" }).nr
+			api.nvim_set_current_win(loc_win)
+			interact("cp", {
+				{ ready, "loc needle" },
+				{
+					function()
+						return query_is("loc needle")() and #results_lines() == 1
+					end,
+					"<M-a>",
+				},
+				{
+					function()
+						return marked_count() == 1
+					end,
+					"<M-CR>",
+				},
+			})
+			assert(vim.wait(200, function()
+				return vim.fn.getloclist(edit_win, { nr = "$" }).nr == loc_nr_before + 1
+			end), "Loclist cp <M-CR> must push a new location list")
+			assert(vim.fn.getqflist({ nr = "$" }).nr == qf_nr_before_loc, "Loclist cp <M-CR> must not overwrite quickfix list")
+			vim.cmd.lclose()
+
+			-- Empty quickfix list notifies and does not open picker.
+			vim.fn.setqflist({}, "r")
+			vim.cmd("botright copen")
+			if vim.bo.filetype ~= "qf" then
+				vim.bo.filetype = "qf"
+			end
+			vim.api.nvim_feedkeys("cp", "mx", false)
+			assert(not picker.is_active(), "Empty quickfix cp must not open picker")
+			assert(#infos > 0 and infos[#infos]:find("empty", 1, true) ~= nil, "Empty quickfix cp must notify")
+			vim.cmd.cclose()
+		end)
+		vim.notify = orig_notify
+		assert(qf_ok, qf_err)
+	end
 end
 
 vim.defer_fn(function()
