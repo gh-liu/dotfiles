@@ -1741,6 +1741,395 @@ local function run()
 		vim.system, vim.notify = orig_system, orig_notify
 		assert(grep_ok, grep_err)
 	end
+
+	-- 18. End-to-end streaming search: incremental append, mid-stream actions, preview stability, and rg byte-chunk parsing.
+	do
+		local function input_footer()
+			local win = find_win_by_ft("picker_input")
+			if not win then
+				return ""
+			end
+			local footer = api.nvim_win_get_config(win).footer
+			if type(footer) == "string" then
+				return footer
+			end
+			if type(footer) == "table" then
+				local parts = {}
+				for _, chunk in ipairs(footer) do
+					parts[#parts + 1] = type(chunk) == "table" and chunk[1] or tostring(chunk)
+				end
+				return table.concat(parts)
+			end
+			return ""
+		end
+
+		-- 18a. Fake streaming source: incremental show/preview stability, mid-stream mark & confirm, abort on confirm.
+		local streams = {}
+		local aborts = {}
+		local show_calls = {}
+		local preview_calls = {}
+		local confirmed_item = nil
+		interact(function()
+			picker.open({
+				source = {
+					name = "Stream Test",
+					allow_marked = true,
+					show = function(item)
+						show_calls[item] = (show_calls[item] or 0) + 1
+						return { { item } }
+					end,
+					preview = function(buf, item)
+						preview_calls[item] = (preview_calls[item] or 0) + 1
+						api.nvim_buf_set_lines(buf, 0, -1, false, { "P:" .. item })
+					end,
+					search = function(filter, _done, stream)
+						local q = filter.query
+						streams[q] = stream
+						return function()
+							aborts[q] = (aborts[q] or 0) + 1
+						end
+					end,
+				},
+				on_confirm = function(item)
+					confirmed_item = item
+				end,
+			})
+		end, {
+			{
+				function()
+					return ready() and streams[""] ~= nil
+				end,
+				function()
+					streams[""].push({ "first", "second" })
+				end,
+			},
+			{
+				function()
+					return #results_lines() == 2
+						and cur_has("first")()
+						and input_footer():find("1/2 ...", 1, true) ~= nil
+				end,
+				function()
+					assert(preview_calls.first == 1, "First batch should trigger preview once")
+					assert(show_calls.first == 1 and show_calls.second == 1, "First batch should format once")
+					-- Append second batch while still streaming: must NOT re-format earlier rows or re-preview first.
+					streams[""].push({ "third", "fourth" })
+				end,
+			},
+			{
+				function()
+					return #results_lines() == 4 and input_footer():find("1/4 ...", 1, true) ~= nil
+				end,
+				function()
+					assert(preview_calls.first == 1, "Appending must not re-trigger preview for unchanged selection")
+					assert(show_calls.first == 1 and show_calls.second == 1, "Incremental append must not re-format earlier rows")
+					assert(show_calls.third == 1 and show_calls.fourth == 1, "New rows must be formatted once")
+					-- Snapshot <M-a> marks current 4 items; a later push remains unmarked.
+					api.nvim_input("<M-a>")
+				end,
+			},
+			{
+				function()
+					return marked_count() == 4
+				end,
+				function()
+					streams[""].push({ "fifth" })
+				end,
+			},
+			{
+				function()
+					return #results_lines() == 5 and marked_count() == 4
+				end,
+				"<Down>",
+			},
+			{
+				function()
+					return cur_has("second")()
+				end,
+				"<CR>",
+			},
+		})
+		assert(confirmed_item == "second", "Mid-stream confirm must return selected item, got " .. tostring(confirmed_item))
+		assert(aborts[""] == 1, "Mid-stream confirm must abort active stream once, got " .. tostring(aborts[""]))
+
+		-- Mid-stream <Tab> mark + later push keeps mark identity, and <M-CR> exports marked snapshot and aborts stream.
+		local mark_stream
+		local mark_aborts = 0
+		local exported_items = nil
+		interact(function()
+			picker.open({
+				source = {
+					name = "Stream Mark Export",
+					allow_marked = true,
+					search = function(_filter, _done, stream)
+						mark_stream = stream
+						return function()
+							mark_aborts = mark_aborts + 1
+						end
+					end,
+				},
+				on_choose_marked = function(marked)
+					exported_items = marked
+				end,
+			})
+		end, {
+			{
+				function()
+					return ready() and mark_stream ~= nil
+				end,
+				function()
+					mark_stream.push({ "m1", "m2" })
+				end,
+			},
+			{
+				function()
+					return #results_lines() == 2 and cur_has("m1")()
+				end,
+				"<Tab>",
+			},
+			{
+				function()
+					return marked_count() == 1 and cur_has("m2")()
+				end,
+				function()
+					mark_stream.push({ "m3", "m4" })
+				end,
+			},
+			{
+				function()
+					return #results_lines() == 4 and marked_count() == 1
+				end,
+				"<M-CR>",
+			},
+		})
+		assert(vim.deep_equal(exported_items, { "m1" }), "Mid-stream <Tab><M-CR> exported wrong items: " .. vim.inspect(exported_items))
+		assert(mark_aborts == 1, "Mid-stream <M-CR> must abort active stream once, got " .. tostring(mark_aborts))
+
+		-- 18b. Stream capped & partial failure footer states + stale push ignored after query change.
+		local streams2 = {}
+		local stream_warns = {}
+		local orig_notify = vim.notify
+		vim.notify = function(msg, level)
+			if level == vim.log.levels.WARN then
+				stream_warns[#stream_warns + 1] = msg
+			end
+		end
+		local s2_ok, s2_err = pcall(function()
+			interact(function()
+				picker.open({
+					source = {
+						name = "Stream Status",
+						search = function(filter, _done, stream)
+							streams2[filter.query] = stream
+						end,
+					},
+				})
+			end, {
+				{
+					function()
+						return ready() and streams2[""] ~= nil
+					end,
+					function()
+						streams2[""].push({ "cap1", "cap2" })
+						streams2[""].finish({ truncated = true })
+					end,
+				},
+				{
+					function()
+						return #results_lines() == 2 and input_footer():find("capped", 1, true) ~= nil
+					end,
+					"next",
+				},
+				{
+					function()
+						return query_is("next")() and streams2.next ~= nil
+					end,
+					function()
+						-- Stale push on old stream must be ignored.
+						streams2[""].push({ "stale_item" })
+						streams2.next.push({ "ok_prefix" })
+						streams2.next.fail("boom")
+					end,
+				},
+				{
+					function()
+						return #results_lines() == 1
+							and cur_has("ok_prefix")()
+							and input_footer():find("partial", 1, true) ~= nil
+							and #stream_warns == 1
+					end,
+					"<Esc>",
+				},
+			})
+		end)
+		vim.notify = orig_notify
+		assert(s2_ok, s2_err)
+
+		-- 18c. Live Grep byte-chunk parsing (split UTF-8/NUL/CRLF + tail without LF), cap kill, and partial error.
+		local orig_system = vim.system
+		local rg_warns = {}
+		vim.notify = function(msg, level)
+			if level == vim.log.levels.WARN then
+				rg_warns[#rg_warns + 1] = msg
+			end
+		end
+		local active_rg
+		vim.system = function(cmd, sys_opts, on_exit)
+			if type(cmd) == "table" and cmd[1] == "rg" then
+				assert(vim.tbl_contains(cmd, "--line-buffered"), "Live grep must pass --line-buffered")
+				assert(vim.tbl_contains(cmd, "--with-filename"), "Live grep must pass --with-filename")
+				assert(sys_opts.text == false and type(sys_opts.stdout) == "function", "Live grep must use raw byte stdout stream")
+				local kills = 0
+				local handle = {
+					cmd = cmd,
+					stdout = sys_opts.stdout,
+					stderr = sys_opts.stderr,
+					on_exit = on_exit,
+					kills = function()
+						return kills
+					end,
+					is_closing = function()
+						return false
+					end,
+					kill = function(_, sig)
+						assert(sig == 9, "Expected SIGKILL on cap/abort")
+						kills = kills + 1
+					end,
+				}
+				active_rg = handle
+				return handle
+			end
+			return orig_system(cmd, sys_opts, on_exit)
+		end
+
+		local rg_ok, rg_err = pcall(function()
+			interact(" sg", {
+				{ ready, "chunk" },
+				{
+					function()
+						return query_is("chunk")() and active_rg ~= nil
+					end,
+					function()
+						-- Feed a UTF-8 + CRLF record split byte-by-byte, plus a final record without trailing LF.
+						local payload = "a.lua\0" .. "1\0" .. "2\0中文内容\r\n" .. "b.lua\0" .. "3\0" .. "4\0tail"
+						for i = 1, #payload do
+							active_rg.stdout(nil, payload:sub(i, i))
+						end
+						active_rg.stdout(nil, nil)
+						active_rg.on_exit({ code = 0, signal = 0 })
+					end,
+				},
+				{
+					function()
+						local lines = results_lines()
+						return #lines == 2
+							and lines[1]:find("中文内容", 1, true) ~= nil
+							and lines[2]:find("tail", 1, true) ~= nil
+							and input_footer():find("1/2", 1, true) ~= nil
+							and input_footer():find("...", 1, true) == nil
+					end,
+					function()
+						active_rg = nil
+						api.nvim_input("<C-u>cap")
+					end,
+				},
+				{
+					function()
+						return query_is("cap")() and active_rg ~= nil
+					end,
+					function()
+						-- Exceed default 2000 cap: must kill rg once and finish as capped.
+						local buf = {}
+						for i = 1, 2005 do
+							buf[#buf + 1] = ("f.lua\0%d\0" .. "1\0line%d\n"):format(i, i)
+						end
+						active_rg.stdout(nil, table.concat(buf))
+						assert(active_rg.kills() == 1, "Capped grep must kill rg once, got " .. active_rg.kills())
+						active_rg.stdout(nil, nil)
+						active_rg.on_exit({ code = 0, signal = 9 })
+					end,
+				},
+				{
+					function()
+						return input_footer():find("1/2000 capped", 1, true) ~= nil
+					end,
+					function()
+						active_rg = nil
+						api.nvim_input("<C-u>err")
+					end,
+				},
+				{
+					function()
+						return query_is("err")() and active_rg ~= nil
+					end,
+					function()
+						active_rg.stdout(nil, "ok.lua\0" .. "1\0" .. "1\0partial hit\n")
+						active_rg.stderr(nil, "permission denied\n")
+						active_rg.stdout(nil, nil)
+						active_rg.on_exit({ code = 2, signal = 0 })
+					end,
+				},
+				{
+					function()
+						return #results_lines() == 1
+							and cur_has("partial hit")()
+							and input_footer():find("1/1 partial", 1, true) ~= nil
+							and #rg_warns == 1
+					end,
+					function()
+						active_rg = nil
+						api.nvim_input("<C-u>sig")
+					end,
+				},
+				{
+					function()
+						return query_is("sig")() and active_rg ~= nil
+					end,
+					function()
+						-- Uncapped external signal termination (code=0, signal=9) must fail as partial, not succeed.
+						active_rg.stdout(nil, "sig.lua\0" .. "1\0" .. "1\0before kill\n")
+						active_rg.stdout(nil, nil)
+						active_rg.on_exit({ code = 0, signal = 9 })
+					end,
+				},
+				{
+					function()
+						return #results_lines() == 1
+							and cur_has("before kill")()
+							and input_footer():find("1/1 partial", 1, true) ~= nil
+							and #rg_warns == 2
+							and rg_warns[2]:find("signal 9", 1, true) ~= nil
+					end,
+					function()
+						active_rg = nil
+						api.nvim_input("<C-u>tmo")
+					end,
+				},
+				{
+					function()
+						return query_is("tmo")() and active_rg ~= nil
+					end,
+					function()
+						-- Timeout (code=124) with no matches must settle loading and warn.
+						active_rg.stdout(nil, nil)
+						active_rg.on_exit({ code = 124, signal = 0 })
+					end,
+				},
+				{
+					function()
+						return #results_lines() == 0
+							and input_footer():find("0/0", 1, true) ~= nil
+							and input_footer():find("...", 1, true) == nil
+							and #rg_warns == 3
+							and rg_warns[3]:find("timed out", 1, true) ~= nil
+					end,
+					"<Esc>",
+				},
+			})
+		end)
+		vim.system, vim.notify = orig_system, orig_notify
+		assert(rg_ok, rg_err)
+	end
 end
 
 vim.defer_fn(function()

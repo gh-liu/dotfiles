@@ -7,9 +7,12 @@
 --   _G._my_picker.is_active()
 --
 -- Source contract:
---   source.items (table | fun(filter): table) or source.search(filter, done) -> abort?
+--   source.items (table | fun(filter): table) or source.search(filter, done, stream) -> abort?
 --     Static source.items functions are evaluated once per picker session and
 --     then filtered from that snapshot; handle.refresh() does not reload them.
+--     Async search either calls done(items) once for a snapshot result, or
+--     uses stream.push(items) / stream.finish(meta?) / stream.fail(err?) for
+--     incremental results (do not mix both modes in a single request).
 --   source.show(item, width?) -> { { text, hl_group? }, ... } (optional rich row chunks)
 --   source.format_item(item) -> string (optional plain text / match ordinal)
 --   source.choose(item, ctx) / source.preview(buf, item, ctx) -> abort? (optional)
@@ -30,6 +33,20 @@ vim.g.loaded_picker = true
 
 local api = vim.api
 local picker_display_limit = 2000
+local stream_flush_ms = 24
+local stream_flush_batch = 256
+
+local function close_timer(timer)
+	if not timer then
+		return
+	end
+	if type(timer.stop) == "function" then
+		pcall(timer.stop, timer)
+	end
+	if type(timer.close) == "function" and not timer:is_closing() then
+		pcall(timer.close, timer)
+	end
+end
 
 local function setup_highlights()
 	api.nvim_set_hl(0, "PickerCurrent", { link = "PmenuSel", default = true })
@@ -999,12 +1016,13 @@ function View.update_chrome(session)
 	local count = #session.items
 	local marked_n = session:marked_count()
 	local footer
-	if session.loading then
+	if session.loading and count == 0 then
 		footer = " ... "
-	elseif marked_n > 0 then
-		footer = (" %d/%d [%d] "):format(session.index, count, marked_n)
 	else
-		footer = (" %d/%d "):format(count > 0 and session.index or 0, count)
+		local base = marked_n > 0 and ("%d/%d [%d]"):format(session.index, count, marked_n)
+			or ("%d/%d"):format(count > 0 and session.index or 0, count)
+		local tag = session.loading and "..." or session.status
+		footer = tag and (" %s %s "):format(base, tag) or (" %s "):format(base)
 	end
 	pcall(api.nvim_win_set_config, input_win, {
 		title = " " .. session.title .. " ",
@@ -1033,43 +1051,26 @@ local function present_item(source, item, width)
 	return { { fit_text(Matcher.ordinal(source, item), width) } }
 end
 
-function View.render_results(session)
-	local buf = session.view.results_buf
-	if session.finished or not api.nvim_buf_is_valid(buf) then
-		return
-	end
-	local items = session.items
-	local limit = session.display_limit or picker_display_limit
-	local render_start = 1
-	if #items > limit then
-		render_start = math.max(1, math.min(session.index - math.floor(limit / 2), #items - limit + 1))
-	end
-	local render_end = math.min(#items, render_start + limit - 1)
+local function format_result_rows(source, items, from_idx, to_idx, result_width)
 	local lines, chunks_by_row = {}, {}
-	local result_width = api.nvim_win_is_valid(session.view.results_win)
-		and math.max(1, api.nvim_win_get_width(session.view.results_win) - 2)
-		or 80
-	for i = render_start, render_end do
-		local row = i - render_start + 1
-		local chunks = present_item(session.source, items[i], result_width)
-		chunks_by_row[row] = chunks
+	for i = from_idx, to_idx do
+		local idx = i - from_idx + 1
+		local chunks = present_item(source, items[i], result_width)
+		chunks_by_row[idx] = chunks
 		local parts = {}
 		for _, chunk in ipairs(chunks) do
 			parts[#parts + 1] = chunk[1]
 		end
-		lines[row] = table.concat(parts)
+		lines[idx] = table.concat(parts)
 	end
+	return lines, chunks_by_row
+end
 
-	replace_buffer_lines(buf, lines)
-
-	api.nvim_buf_clear_namespace(buf, ns_results, 0, -1)
-
-	local has_marks = session:marked_count() > 0
-	local hl_query = session.source.highlight_query and session.source.highlight_query(session.query) or session.query
-	local do_match_hl = session.highlight_matches and hl_query ~= ""
-
-	for i = render_start, render_end do
+local function decorate_result_rows(session, buf, render_start, from_idx, to_idx, lines, chunks_by_row, has_marks, hl_query, do_match_hl)
+	local items = session.items
+	for i = from_idx, to_idx do
 		local row = i - render_start
+		local local_idx = i - from_idx + 1
 		if has_marks then
 			local marked = session.marked[i] == true
 			api.nvim_buf_set_extmark(buf, ns_results, row, 0, {
@@ -1082,7 +1083,7 @@ function View.render_results(session)
 		local byte_col = 0
 		local path_start, path_end
 		local is_current = i == session.index
-		for _, chunk in ipairs(chunks_by_row[i - render_start + 1]) do
+		for _, chunk in ipairs(chunks_by_row[local_idx]) do
 			local text, hl = chunk[1], chunk[2]
 			local width = #text
 			if hl == "PickerDir" or hl == "PickerFile" then
@@ -1101,8 +1102,8 @@ function View.render_results(session)
 			byte_col = byte_col + width
 		end
 
-		if do_match_hl and i - render_start < 200 then
-			local display_line = lines[i - render_start + 1]
+		if do_match_hl and row < 200 then
+			local display_line = lines[local_idx]
 			local ordinal = Matcher.ordinal(session.source, items[i])
 			local shown_path = path_start and display_line:sub(path_start + 1, path_end)
 			local offset = display_line:find(ordinal, 1, true)
@@ -1122,6 +1123,50 @@ function View.render_results(session)
 			end
 		end
 	end
+end
+
+function View.render_results(session)
+	local buf = session.view.results_buf
+	if session.finished or not api.nvim_buf_is_valid(buf) then
+		return
+	end
+	local items = session.items
+	local limit = session.display_limit or picker_display_limit
+	local render_start = 1
+	if #items > limit then
+		render_start = math.max(1, math.min(session.index - math.floor(limit / 2), #items - limit + 1))
+	end
+	local render_end = math.min(#items, render_start + limit - 1)
+	local result_width = api.nvim_win_is_valid(session.view.results_win)
+		and math.max(1, api.nvim_win_get_width(session.view.results_win) - 2)
+		or 80
+	local lines, chunks_by_row = format_result_rows(session.source, items, render_start, render_end, result_width)
+
+	replace_buffer_lines(buf, lines)
+
+	api.nvim_buf_clear_namespace(buf, ns_results, 0, -1)
+
+	local has_marks = session:marked_count() > 0
+	local hl_query = session.source.highlight_query and session.source.highlight_query(session.query) or session.query
+	local do_match_hl = session.highlight_matches and hl_query ~= ""
+
+	decorate_result_rows(
+		session,
+		buf,
+		render_start,
+		render_start,
+		render_end,
+		lines,
+		chunks_by_row,
+		has_marks,
+		hl_query,
+		do_match_hl
+	)
+
+	session.view.render_start = render_start
+	session.view.render_end = render_end
+	session.view.render_width = result_width
+	session.view.render_has_marks = has_marks
 
 	if #items > 0 and session.index >= render_start and session.index <= render_end then
 		api.nvim_buf_set_extmark(buf, ns_results, session.index - render_start, 0, {
@@ -1132,6 +1177,40 @@ function View.render_results(session)
 			pcall(api.nvim_win_set_cursor, session.view.results_win, { session.index - render_start + 1, 0 })
 		end
 	end
+end
+
+function View.append_results(session, old_count)
+	local view = session.view
+	local buf = view.results_buf
+	if session.finished or not api.nvim_buf_is_valid(buf) then
+		return
+	end
+	if old_count == 0 then
+		return View.render_results(session)
+	end
+	local limit = session.display_limit or picker_display_limit
+	local result_width = api.nvim_win_is_valid(view.results_win)
+		and math.max(1, api.nvim_win_get_width(view.results_win) - 2)
+		or 80
+	local has_marks = session:marked_count() > 0
+	if view.render_start ~= 1 or view.render_width ~= result_width or view.render_has_marks ~= has_marks then
+		return View.render_results(session)
+	end
+	local prev_end = view.render_end or 0
+	local new_end = math.min(#session.items, limit)
+	if new_end <= prev_end then
+		return
+	end
+	local from_idx = prev_end + 1
+	local lines, chunks_by_row = format_result_rows(session.source, session.items, from_idx, new_end, result_width)
+	vim.bo[buf].modifiable = true
+	api.nvim_buf_set_lines(buf, -1, -1, false, lines)
+	vim.bo[buf].modifiable = false
+
+	local hl_query = session.source.highlight_query and session.source.highlight_query(session.query) or session.query
+	local do_match_hl = session.highlight_matches and hl_query ~= ""
+	decorate_result_rows(session, buf, 1, from_idx, new_end, lines, chunks_by_row, has_marks, hl_query, do_match_hl)
+	view.render_end = new_end
 end
 
 local function set_preview_title(win, title)
@@ -1337,6 +1416,7 @@ function Session.new(opts, view, augroup)
 		preview_seq = 0,
 		preview_abort = nil,
 		loading = false,
+		status = nil,
 		items = {},
 		index = 0,
 		marked = {},
@@ -1370,7 +1450,13 @@ end
 function Session:abort_inflight()
 	local task = self.task
 	self.task = nil
-	if task and task.abort then
+	if not task then
+		return
+	end
+	close_timer(task.timer)
+	task.timer = nil
+	task.pending = nil
+	if task.abort then
 		local abort_fn = task.abort
 		task.abort = nil
 		pcall(abort_fn)
@@ -1423,6 +1509,7 @@ function Session:request_search(force)
 	end
 	self.query = query
 	self.loading = true
+	self.status = nil
 	self.items = {}
 	self.index = 0
 	self.marked = {}
@@ -1430,39 +1517,214 @@ function Session:request_search(force)
 	View.update_chrome(self)
 
 	local filter = { query = query, cwd = self.cwd }
-	local task = { completed = false, abort = nil }
+	local task = {
+		mode = nil,
+		completed = false,
+		terminal = nil,
+		abort = nil,
+		pending = {},
+		head = 1,
+		offset = 1,
+		scheduled = false,
+		flush_seq = 0,
+		timer = nil,
+	}
 	self.task = task
 
-	local function apply(items)
-		if self.finished or self.task ~= task or task.completed or gen ~= self.generation then
+	local function is_current()
+		return not self.finished and self.task == task and not task.completed and gen == self.generation
+	end
+
+	local function is_accepting()
+		return is_current() and task.terminal == nil
+	end
+
+	local function notify_warn(msg)
+		vim.schedule(function()
+			if not self.finished and self.generation == gen then
+				vim.notify(msg, vim.log.levels.WARN)
+			end
+		end)
+	end
+
+	local function apply_snapshot(items)
+		if not is_current() then
 			return
 		end
 		task.completed = true
 		task.abort = nil
+		close_timer(task.timer)
+		task.timer = nil
+		task.pending = nil
 		self.task = nil
 		self.loading = false
+		self.status = nil
 		self.marked = {}
 		self.items = type(items) == "table" and items or {}
 		self.index = #self.items > 0 and 1 or 0
 		View.refresh_selection(self)
 	end
 
-	local function done(items)
-		if self.finished or self.task ~= task or task.completed or gen ~= self.generation then
+	local function settle_stream()
+		local term = task.terminal
+		task.completed = true
+		task.abort = nil
+		close_timer(task.timer)
+		task.timer = nil
+		task.pending = nil
+		self.task = nil
+		self.loading = false
+		if term and not term.ok then
+			self.status = #self.items > 0 and "partial" or nil
+			if term.err and term.err ~= "" then
+				notify_warn(term.err)
+			end
+		elseif term and term.truncated then
+			self.status = "capped"
+		else
+			self.status = nil
+		end
+		View.update_chrome(self)
+	end
+
+	local arm_flush
+	local function flush_stream()
+		task.scheduled = false
+		task.timer = nil
+		if not is_current() then
 			return
 		end
-		if vim.in_fast_event() then
-			vim.schedule(function()
-				apply(items)
-			end)
-		else
-			apply(items)
+		local old_count = #self.items
+		local added = 0
+		local pending = task.pending
+		while pending and task.head <= #pending and added < stream_flush_batch do
+			local batch = pending[task.head]
+			local start_i = task.offset
+			local rem = #batch - start_i + 1
+			local take = math.min(rem, stream_flush_batch - added)
+			for i = start_i, start_i + take - 1 do
+				self.items[#self.items + 1] = batch[i]
+			end
+			added = added + take
+			if start_i + take > #batch then
+				pending[task.head] = nil
+				task.head = task.head + 1
+				task.offset = 1
+			else
+				task.offset = start_i + take
+			end
+		end
+		if pending and task.head > #pending then
+			task.pending = {}
+			task.head = 1
+			task.offset = 1
+		end
+
+		if added > 0 then
+			if old_count == 0 then
+				self.index = 1
+				View.refresh_selection(self)
+			else
+				View.append_results(self, old_count)
+				View.update_chrome(self)
+			end
+		end
+
+		if task.pending and task.head <= #task.pending then
+			arm_flush(false)
+		elseif task.terminal then
+			settle_stream()
 		end
 	end
 
-	local ok, abort_fn = pcall(self.search_fn, filter, done)
+	arm_flush = function(immediate)
+		if task.scheduled then
+			if immediate and task.timer then
+				close_timer(task.timer)
+				task.timer = nil
+				task.flush_seq = task.flush_seq + 1
+				local seq = task.flush_seq
+				vim.schedule(function()
+					if task.flush_seq == seq then
+						flush_stream()
+					end
+				end)
+			end
+			return
+		end
+		task.scheduled = true
+		task.flush_seq = task.flush_seq + 1
+		local seq = task.flush_seq
+		local function run_flush()
+			if task.flush_seq == seq then
+				flush_stream()
+			end
+		end
+		if immediate or #self.items == 0 then
+			vim.schedule(run_flush)
+		else
+			task.timer = vim.defer_fn(run_flush, stream_flush_ms)
+		end
+	end
+
+	local function claim_mode(mode)
+		if task.mode == nil then
+			task.mode = mode
+			return true
+		end
+		if task.mode ~= mode then
+			notify_warn("Picker search mixed snapshot done() and stream callbacks")
+			return false
+		end
+		return true
+	end
+
+	local function done(items)
+		if not is_accepting() or not claim_mode("snapshot") then
+			return
+		end
+		task.terminal = { ok = true }
+		if vim.in_fast_event() then
+			vim.schedule(function()
+				apply_snapshot(items)
+			end)
+		else
+			apply_snapshot(items)
+		end
+	end
+
+	local stream = {
+		push = function(batch)
+			if not is_accepting() or not claim_mode("stream") then
+				return
+			end
+			if type(batch) ~= "table" or #batch == 0 then
+				return
+			end
+			task.pending[#task.pending + 1] = batch
+			arm_flush(false)
+		end,
+		finish = function(meta)
+			if not is_accepting() or not claim_mode("stream") then
+				return
+			end
+			task.terminal = { ok = true, truncated = type(meta) == "table" and meta.truncated == true or false }
+			task.abort = nil
+			arm_flush(true)
+		end,
+		fail = function(err)
+			if not is_accepting() or not claim_mode("stream") then
+				return
+			end
+			task.terminal = { ok = false, err = err and tostring(err) or nil }
+			task.abort = nil
+			arm_flush(true)
+		end,
+	}
+
+	local ok, abort_fn = pcall(self.search_fn, filter, done, stream)
 	if not ok then
-		apply({})
+		apply_snapshot({})
 		if not self.finished and self.generation == gen then
 			vim.schedule(function()
 				if not self.finished and self.generation == gen then
@@ -1473,11 +1735,15 @@ function Session:request_search(force)
 		return
 	end
 
-	if type(abort_fn) == "function" and not task.completed and not self.finished and gen == self.generation then
-		task.abort = abort_fn
+	if type(abort_fn) == "function" then
+		if is_accepting() then
+			task.abort = abort_fn
+		elseif task.terminal == nil then
+			pcall(abort_fn)
+		end
 	end
 
-	if self.loading then
+	if self.loading and #self.items == 0 then
 		View.update_preview(self)
 		View.update_chrome(self)
 	end
@@ -1552,6 +1818,10 @@ function Session:toggle_mark()
 	if self.finished or self.source.allow_marked ~= true then
 		return
 	end
+	if View.read_input(self.view, self.query) ~= self.query then
+		self:request_search(true)
+		return
+	end
 	local index = self.index
 	if self.items[index] == nil then
 		return
@@ -1569,6 +1839,10 @@ end
 
 function Session:toggle_mark_all()
 	if self.finished or self.source.allow_marked ~= true then
+		return
+	end
+	if View.read_input(self.view, self.query) ~= self.query then
+		self:request_search(true)
 		return
 	end
 	local items = self.items
@@ -1612,7 +1886,7 @@ function Session:ensure_ready_to_confirm()
 		self:request_search(true)
 		return false
 	end
-	return not self.loading
+	return not self.loading or self.items[self.index] ~= nil
 end
 
 function Session:confirm(action)
@@ -2386,7 +2660,7 @@ do
 	end
 end
 
--- Live grep (<leader>sg) using vim.system + close()
+-- Live grep (<leader>sg) using streaming vim.system
 function Sources.grep(opts)
 	opts = opts or {}
 	local cwd = opts.cwd or vim.fn.getcwd()
@@ -2408,7 +2682,7 @@ function Sources.grep(opts)
 			highlight_matches = false,
 			allow_marked = true,
 			show = ItemPresenters.grep,
-			search = function(filter, done)
+			search = function(filter, done, stream)
 				if filter.query == "" then
 					done({})
 					return nil
@@ -2417,6 +2691,8 @@ function Sources.grep(opts)
 					or "--case-sensitive"
 				local cmd = {
 					"rg",
+					"--line-buffered",
+					"--with-filename",
 					"--column",
 					"--line-number",
 					"--no-heading",
@@ -2428,71 +2704,192 @@ function Sources.grep(opts)
 					"--",
 					filter.query,
 				}
+				local max_results = math.max(1, math.floor(tonumber(opts.max_results) or 2000))
+				local max_record_bytes = opts.max_record_bytes or (256 * 1024)
+				local max_stderr_bytes = 8192
 				local aborted = false
+				local capped = false
+				local killed = false
+				local accepted = 0
+				local read_error = nil
+				local stderr_buf = ""
+				local pending_chunks = {}
+				local pending_bytes = 0
 				local proc
 				local timer
+
+				local function stop_proc()
+					if proc and not killed then
+						killed = true
+						local p = proc
+						pcall(function()
+							if type(p.is_closing) ~= "function" or not p:is_closing() then
+								p:kill(9)
+							end
+						end)
+					end
+				end
+
+				local function parse_record(raw)
+					local z1 = raw:find("\0", 1, true)
+					local z2 = z1 and raw:find("\0", z1 + 1, true)
+					local z3 = z2 and raw:find("\0", z2 + 1, true)
+					if not z3 then
+						return nil
+					end
+					local path = raw:sub(1, z1 - 1)
+					local lnum = tonumber(raw:sub(z1 + 1, z2 - 1))
+					local col = tonumber(raw:sub(z2 + 1, z3 - 1))
+					if path == "" or not lnum or lnum < 1 or not col or col < 1 then
+						return nil
+					end
+					local text = raw:sub(z3 + 1)
+					if text:sub(-1) == "\r" then
+						text = text:sub(1, -2)
+					end
+					return {
+						path = path,
+						lnum = lnum,
+						col = col,
+						line = text,
+					}
+				end
+
+				local function on_stdout(err, data)
+					if aborted or capped or read_error then
+						return
+					end
+					if err then
+						read_error = tostring(err)
+						stop_proc()
+						return
+					end
+					if data == nil then
+						if pending_bytes > 0 then
+							local tail = table.concat(pending_chunks)
+							pending_chunks, pending_bytes = {}, 0
+							local item = parse_record(tail)
+							if item then
+								accepted = accepted + 1
+								stream.push({ item })
+								if accepted >= max_results then
+									capped = true
+								end
+							else
+								read_error = "malformed rg output"
+							end
+						end
+						return
+					end
+					if data == "" then
+						return
+					end
+					pending_chunks[#pending_chunks + 1] = data
+					pending_bytes = pending_bytes + #data
+					if not data:find("\n", 1, true) then
+						if pending_bytes > max_record_bytes then
+							read_error = "rg output line exceeded size limit"
+							pending_chunks, pending_bytes = {}, 0
+							stop_proc()
+						end
+						return
+					end
+
+					local buf = table.concat(pending_chunks)
+					pending_chunks, pending_bytes = {}, 0
+					local batch = {}
+					local pos = 1
+					local len = #buf
+					while pos <= len do
+						local z1 = buf:find("\0", pos, true)
+						local z2 = z1 and buf:find("\0", z1 + 1, true)
+						local z3 = z2 and buf:find("\0", z2 + 1, true)
+						local nl = z3 and buf:find("\n", z3 + 1, true)
+						if not nl then
+							local rem = buf:sub(pos)
+							if #rem > max_record_bytes then
+								read_error = "rg output line exceeded size limit"
+								stop_proc()
+							else
+								pending_chunks[1] = rem
+								pending_bytes = #rem
+							end
+							break
+						end
+						local item = parse_record(buf:sub(pos, nl - 1))
+						pos = nl + 1
+						if not item then
+							read_error = "malformed rg output"
+							stop_proc()
+							break
+						end
+						accepted = accepted + 1
+						batch[#batch + 1] = item
+						if accepted >= max_results then
+							capped = true
+							break
+						end
+					end
+					if #batch > 0 then
+						stream.push(batch)
+					end
+					if capped then
+						stop_proc()
+					end
+				end
+
+				local function on_stderr(_, data)
+					if aborted or not data or data == "" or #stderr_buf >= max_stderr_bytes then
+						return
+					end
+					stderr_buf = stderr_buf .. data:sub(1, max_stderr_bytes - #stderr_buf)
+				end
+
 				local function run()
 					if aborted then
 						return
 					end
-					local ok, started = pcall(vim.system, cmd, { cwd = filter.cwd, text = true, timeout = 5000 }, function(res)
+					local ok, started = pcall(vim.system, cmd, {
+						cwd = filter.cwd,
+						text = false,
+						timeout = 5000,
+						stdout = on_stdout,
+						stderr = on_stderr,
+					}, function(res)
 						proc = nil
 						if aborted then
 							return
 						end
-						if res.code == 1 and (not res.stdout or res.stdout == "") then
-							done({})
+						if read_error then
+							stream.fail("rg failed: " .. sanitize_line(read_error))
 							return
 						end
-						if res.code ~= 0 and res.code ~= 1 then
-							vim.schedule(function()
-								if not aborted then
-									vim.notify("rg failed: " .. sanitize_line(res.stderr or "unknown error"), vim.log.levels.WARN)
-								end
-							end)
-							done({})
+						if res.code == 124 then
+							stream.fail("rg timed out")
 							return
 						end
-						if not res.stdout or res.stdout == "" then
-							done({})
+						if capped and (res.code == 0 or res.signal == 9 or res.signal == 15) then
+							stream.finish({ truncated = true })
 							return
 						end
-						local items = {}
-						local max_results = opts.max_results or 2000
-						local truncated = false
-						for raw in res.stdout:gmatch("[^\r\n]+") do
-							if #items >= max_results then
-								truncated = true
-								break
-							end
-							local path, lnum_s, col_s, text = raw:match("^(.-)%z(%d+)%z(%d+)%z(.*)$")
-							if path then
-								items[#items + 1] = {
-									path = path,
-									lnum = tonumber(lnum_s),
-									col = tonumber(col_s),
-									line = text,
-								}
-							end
+						if res.code == 0 and (res.signal == nil or res.signal == 0) then
+							stream.finish()
+							return
 						end
-						if truncated then
-							vim.schedule(function()
-								if not aborted then
-									vim.notify(("rg results truncated at %d matches"):format(max_results), vim.log.levels.INFO)
-								end
-							end)
+						if res.code == 1 and accepted == 0 and (res.signal == nil or res.signal == 0) then
+							stream.finish()
+							return
 						end
-						done(items)
+						local msg = stderr_buf ~= "" and stderr_buf
+							or (res.stderr and res.stderr ~= "" and res.stderr)
+							or (res.signal and res.signal ~= 0 and ("signal " .. tostring(res.signal)))
+							or ("exit code " .. tostring(res.code))
+						stream.fail("rg failed: " .. sanitize_line(msg))
 					end)
 					if ok then
 						proc = started
 					else
-						vim.schedule(function()
-							if not aborted then
-								vim.notify("rg failed: " .. sanitize_line(started), vim.log.levels.WARN)
-							end
-						end)
-						done({})
+						stream.fail("rg failed: " .. sanitize_line(started))
 					end
 				end
 
@@ -2506,21 +2903,9 @@ function Sources.grep(opts)
 
 				return function()
 					aborted = true
-					if timer then
-						if type(timer.stop) == "function" then
-							timer:stop()
-						end
-						if type(timer.close) == "function" and not timer:is_closing() then
-							timer:close()
-						end
-						timer = nil
-					end
-					if proc and not proc:is_closing() then
-						pcall(function()
-							proc:kill(9)
-							proc:close()
-						end)
-					end
+					close_timer(timer)
+					timer = nil
+					stop_proc()
 				end
 			end,
 			mappings = {
