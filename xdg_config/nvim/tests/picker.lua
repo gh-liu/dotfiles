@@ -2270,7 +2270,8 @@ local function run()
 			assert(vim.fn.getqflist({ nr = "$" }).nr == qf_nr_before_loc, "Loclist cp <M-CR> must not overwrite quickfix list")
 			vim.cmd.lclose()
 
-			-- Scheme URI previews via FileReadCmd (including after TextChangedI filtering) and <Scheme>Real fallback.
+			-- Scheme URI entries: label-left layout, FileReadCmd after filtering (nested-event safe),
+			-- error isolation (no silent fallback to Real file), stale list guard, and context.items alignment.
 			do
 				local function preview_text()
 					local pwin = find_win_by_ft("picker_preview")
@@ -2304,13 +2305,33 @@ local function run()
 				local virt_buf = vim.fn.bufadd("virt:///repo/.git//deadbeef/api/demo.go")
 				local broken_buf = vim.fn.bufadd("virt:///repo/.git//deadbeef/broken.txt")
 				local empty_buf = vim.fn.bufadd("virt:///repo/.git//deadbeef/empty.go")
-				local uri_ok, uri_err = pcall(function()
+				local warns = {}
+				local orig_notify_inner = vim.notify
+				vim.notify = function(msg, level)
+					if level == vim.log.levels.WARN then
+						warns[#warns + 1] = msg
+					else
+						orig_notify_inner(msg, level)
+					end
+				end
+				local virt_ok, virt_err = pcall(function()
 					vim.fn.setqflist({}, " ", {
-						title = "VirtPreview",
+						title = "VirtList",
 						items = {
-							{ bufnr = virt_buf, text = "demo" },
-							{ bufnr = broken_buf, text = "broken" },
-							{ bufnr = empty_buf, text = "empty" },
+							{ bufnr = virt_buf, text = "M" },
+							{ filename = target_file, text = "R100" },
+							{ bufnr = broken_buf, text = "D" },
+							{ bufnr = empty_buf, text = "A" },
+							{ text = "plain summary note" },
+						},
+						context = {
+							items = {
+								{ diff = { { filename = "old/demo.go" } } },
+								{ diff = { { filename = "old/target.txt" } } },
+								{ diff = {} },
+								{ diff = {} },
+								{ diff = {} },
+							},
 						},
 					})
 					vim.cmd("botright copen")
@@ -2320,42 +2341,112 @@ local function run()
 					interact("cp", {
 						{
 							function()
+								local lines = results_lines()
 								return ready()
+									and #lines == 5
+									and lines[1]:find("   M │ api/demo.go", 1, true) ~= nil
+									and lines[2]:find("R100 │ target.txt", 1, true) ~= nil
+									and lines[1]:find("::", 1, true) == nil
+									and lines[1]:find("virt://", 1, true) == nil
 									and win_title("picker_preview"):find("api/demo.go", 1, true) ~= nil
 									and preview_text():find("from FileReadCmd", 1, true) ~= nil
 							end,
-							"'demo.go",
+							-- Typing a query fires TextChangedI; FileReadCmd must still run via vim.schedule.
+							"^M demo",
 						},
 						{
 							function()
-								return query_is("'demo.go")()
+								return query_is("^M demo")()
 									and #results_lines() == 1
 									and preview_text():find("from FileReadCmd", 1, true) ~= nil
 							end,
-							"<C-u>'broken.txt",
+							"<C-u>^D",
 						},
 						{
+							-- Broken FileReadCmd must show error, NOT fall back to VirtReal's target_file ("needle").
 							function()
 								local pt = preview_text()
-								return query_is("'broken.txt")()
+								return query_is("^D")()
 									and #results_lines() == 1
 									and pt:find("Cannot preview:", 1, true) ~= nil
 									and pt:find("needle", 1, true) == nil
 							end,
-							"<C-u>'empty.go",
+							"<C-u>^A",
+						},
+						{
+							-- Empty FileReadCmd renders empty content without error.
+							function()
+								return query_is("^A")()
+									and #results_lines() == 1
+									and preview_text() == ""
+							end,
+							"<C-u>^R100",
 						},
 						{
 							function()
-								return query_is("'empty.go")() and #results_lines() == 1 and preview_text() == ""
+								return query_is("^R100")() and #results_lines() == 1
 							end,
-							"<Esc>",
+							"<M-a>",
+						},
+						{
+							function()
+								return marked_count() == 1
+							end,
+							"<M-CR>",
 						},
 					})
+					local filtered = vim.fn.getqflist({ items = 1, context = 1 })
+					assert(#filtered.items == 1 and type(filtered.context) == "table" and #filtered.context.items == 1
+						and filtered.context.items[1].diff[1].filename == "old/target.txt",
+						"Filtered URI qf must preserve aligned context.items")
+
+					-- Plain text entry confirm keeps focus in qf window instead of opening a file.
+					vim.fn.setqflist({}, " ", {
+						title = "PlainOnly",
+						items = {
+							{ filename = source_file, lnum = 1, col = 1, text = "first" },
+							{ text = "plain summary note" },
+						},
+					})
+					vim.cmd("botright copen")
+					local plain_qf_win = api.nvim_get_current_win()
+					if vim.bo.filetype ~= "qf" then
+						vim.bo.filetype = "qf"
+					end
+					interact("cp", {
+						{ ready, "plain summary" },
+						{
+							function()
+								return query_is("plain summary")() and #results_lines() == 1
+							end,
+							"<CR>",
+						},
+					})
+					assert(vim.wait(200, function()
+						return api.nvim_get_current_win() == plain_qf_win
+							and api.nvim_win_get_cursor(plain_qf_win)[1] == 2
+					end), "Plain text qf entry confirm must stay on qf line without jumping edit window")
+
+					-- Stale list guard: mutating the qf list while picker is open blocks confirm with a warning.
+					local warns_before = #warns
+					interact("cp", {
+						{
+							ready,
+							function()
+								vim.fn.setqflist({}, "r", { items = { { filename = target_file, lnum = 1, text = "replaced" } } })
+								api.nvim_input("<CR>")
+							end,
+						},
+					})
+					assert(vim.wait(200, function()
+						return #warns > warns_before and warns[#warns]:find("changed", 1, true) ~= nil
+					end), "Confirming after qf list changed must warn instead of jumping to stale idx")
 					vim.cmd.cclose()
 				end)
+				vim.notify = orig_notify_inner
 				pcall(api.nvim_del_augroup_by_id, scheme_group)
 				pcall(vim.cmd, "delfunction VirtReal")
-				assert(uri_ok, uri_err)
+				assert(virt_ok, virt_err)
 
 				-- Custom <Scheme>Real() URI without FileReadCmd falls back to reading the resolved file.
 				vim.cmd(([[
@@ -2376,7 +2467,12 @@ local function run()
 					interact("cp", {
 						{
 							function()
-								return ready() and preview_text():find("needle", 1, true) ~= nil
+								local lines = results_lines()
+								return ready()
+									and #lines == 1
+									and lines[1]:find("target.txt", 1, true) ~= nil
+									and lines[1]:find("demo://", 1, true) == nil
+									and preview_text():find("needle", 1, true) ~= nil
 							end,
 							"<Esc>",
 						},

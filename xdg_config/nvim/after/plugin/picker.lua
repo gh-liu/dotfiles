@@ -1242,12 +1242,15 @@ local function decorate_result_rows(session, buf, render_start, from_idx, to_idx
 		end
 
 		local byte_col = 0
+		local label_start
 		local path_start, path_end
 		local is_current = i == session.index
 		for _, chunk in ipairs(chunks_by_row[local_idx]) do
 			local text, hl = chunk[1], chunk[2]
 			local width = #text
-			if hl == "PickerDir" or hl == "PickerFile" then
+			if hl == "PickerLabel" then
+				label_start = label_start or byte_col
+			elseif hl == "PickerDir" or hl == "PickerFile" then
 				path_start = path_start or byte_col
 				path_end = byte_col + width
 			end
@@ -1269,10 +1272,14 @@ local function decorate_result_rows(session, buf, render_start, from_idx, to_idx
 			local shown_path = path_start and display_line:sub(path_start + 1, path_end)
 			local offset = display_line:find(ordinal, 1, true)
 			local text, base
-			if shown_path == ordinal or (not offset and shown_path) then
+			if shown_path == ordinal then
 				text, base = shown_path, path_start
 			elseif offset then
 				text, base = ordinal, offset - 1
+			elseif label_start and path_end and label_start < path_end then
+				text, base = display_line:sub(label_start + 1), label_start
+			elseif shown_path then
+				text, base = shown_path, path_start
 			end
 			local spans = text and Matcher.highlight_spans(text, hl_query, ordinal)
 			for _, range in ipairs(spans or {}) do
@@ -3301,12 +3308,76 @@ do
 		end
 	end
 
-	local function present_qf(item, width)
-		if item.path and item.path ~= "" then
-			return ItemPresenters.grep(item, width)
+	local function format_qf_loc(lnum, col)
+		if lnum and col then
+			return (":%d:%d"):format(lnum, col)
+		elseif lnum then
+			return (":%d"):format(lnum)
 		end
-		local text = sanitize_line(item.line or item.text or "")
-		return { { width and fit_text(text, width) or text } }
+		return ""
+	end
+
+	local function qf_label(display_path, lnum, col, raw, line)
+		if not display_path or lnum or col or (raw.pattern or "") ~= "" then
+			return nil
+		end
+		local trimmed = vim.trim(line)
+		if trimmed:match("^%u[%u%d]*$") and display_width(trimmed) <= 4 then
+			return trimmed
+		end
+	end
+
+	local function make_qf_presenter(label_width)
+		return function(item, width)
+			local text = sanitize_line(item.line or item.text or "")
+			local shown = item.display_path
+			if not shown or shown == "" then
+				return { { width and fit_text(text, width) or text } }
+			end
+			if item.label then
+				local chunks = {}
+				local icon, icon_hl = file_icon(shown)
+				if icon then
+					chunks[#chunks + 1] = { icon .. " ", icon_hl }
+				end
+				local pad = math.max(0, label_width - display_width(item.label))
+				if pad > 0 then
+					chunks[#chunks + 1] = { string.rep(" ", pad), "PickerLine" }
+				end
+				chunks[#chunks + 1] = { item.label, "PickerLabel" }
+				chunks[#chunks + 1] = { " │ ", "PickerLine" }
+				local used = chunks_width(chunks)
+				append_path_chunks(chunks, shown, width and math.max(1, width - used) or nil)
+				return chunks
+			end
+			local loc = format_qf_loc(item.lnum, item.col)
+			local suffix = text ~= "" and (loc .. " │ ") or loc
+			local chunks = {}
+			append_file_path(chunks, shown, width, display_width(suffix))
+			if suffix ~= "" then
+				chunks[#chunks + 1] = { suffix, "PickerLine" }
+			end
+			if text ~= "" then
+				local used = chunks_width(chunks)
+				chunks[#chunks + 1] = { width and fit_text(text, math.max(0, width - used)) or text }
+			end
+			return chunks
+		end
+	end
+
+	local function qf_list_unchanged(is_loclist, qf_win, filewinid, expected_id, expected_tick)
+		local check
+		if is_loclist then
+			local owner = (filewinid and filewinid > 0 and api.nvim_win_is_valid(filewinid) and filewinid)
+				or (api.nvim_win_is_valid(qf_win) and qf_win)
+			if not owner then
+				return false
+			end
+			check = vim.fn.getloclist(owner, { id = 0, changedtick = 0 })
+		else
+			check = vim.fn.getqflist({ id = 0, changedtick = 0 })
+		end
+		return check.id == expected_id and check.changedtick == expected_tick
 	end
 
 	function Sources.quickfix()
@@ -3314,8 +3385,8 @@ do
 		local info = vim.fn.getwininfo(qf_win)[1] or {}
 		local is_loclist = info.loclist == 1
 		local list = is_loclist
-				and vim.fn.getloclist(qf_win, { id = 0, filewinid = 0, title = 1, items = 1 })
-			or vim.fn.getqflist({ id = 0, title = 1, items = 1 })
+				and vim.fn.getloclist(qf_win, { id = 0, changedtick = 0, filewinid = 0, title = 1, items = 1, context = 1 })
+			or vim.fn.getqflist({ id = 0, changedtick = 0, title = 1, items = 1, context = 1 })
 		local raw_items = list.items or {}
 		if #raw_items == 0 then
 			vim.notify((is_loclist and "Location list" or "Quickfix list") .. " is empty", vim.log.levels.INFO)
@@ -3324,11 +3395,24 @@ do
 
 		local cwd = vim.fn.getcwd()
 		local items = {}
+		local label_width = 0
 		for idx, raw in ipairs(raw_items) do
 			local bufnr = Location.valid_buffer(raw.bufnr) and raw.bufnr or nil
 			local abs_path = bufnr and Location.buffer_path(bufnr) or nil
 			local buf_name = bufnr and api.nvim_buf_get_name(bufnr) or ""
-			local path = abs_path and Location.display_path(abs_path, cwd) or (buf_name ~= "" and buf_name or nil)
+			local uri = Location.uri_scheme(buf_name) and buf_name or nil
+			local real_path = uri and Location.resolve_scheme_real(uri) or nil
+			local real_file = real_path and vim.fn.isdirectory(real_path) == 0 and real_path or nil
+			local display_path
+			if abs_path then
+				display_path = Location.display_path(abs_path, cwd)
+			elseif real_file then
+				display_path = Location.display_path(real_file, cwd)
+			elseif uri then
+				display_path = uri
+			elseif buf_name ~= "" then
+				display_path = buf_name
+			end
 			local lnum = raw.lnum and raw.lnum > 0 and raw.lnum or nil
 			local col = raw.col and raw.col > 0 and raw.col or nil
 			local pos_end = raw.end_lnum
@@ -3336,16 +3420,32 @@ do
 					and { raw.end_lnum, math.max(0, (raw.end_col or 1) - 1) }
 				or nil
 			local line = sanitize_line(raw.text or "")
-			local ordinal = path and ("%s:%s:%s │ %s"):format(path, lnum or "", col or "", line) or line
+			local label = qf_label(display_path, lnum, col, raw, line)
+			if label then
+				label_width = math.max(label_width, display_width(label))
+			end
+			local loc = format_qf_loc(lnum, col)
+			local ordinal
+			if label and display_path then
+				ordinal = label .. " │ " .. display_path
+			elseif display_path then
+				ordinal = display_path .. loc .. (line ~= "" and (" │ " .. line) or "")
+			else
+				ordinal = line
+			end
 			items[idx] = {
 				qf_idx = idx,
 				raw = raw,
 				bufnr = bufnr,
-				path = path,
+				uri = uri,
+				path = abs_path,
+				real_path = real_file,
+				display_path = display_path,
 				lnum = lnum,
 				col = col,
 				pos_end = pos_end,
 				line = line,
+				label = label,
 				ordinal = ordinal,
 			}
 		end
@@ -3361,24 +3461,45 @@ do
 				name = title,
 				allow_marked = true,
 				items = items,
-				show = present_qf,
+				show = make_qf_presenter(label_width),
 				preview = Preview.location,
 				choose = function(item, ctx)
 					if not item then
 						return
 					end
-					if is_loclist then
+					if not qf_list_unchanged(is_loclist, qf_win, list.filewinid, list.id, list.changedtick) then
+						vim.notify(kind .. " list changed; reopen picker", vim.log.levels.WARN)
+						return
+					end
+					local has_target = item.bufnr ~= nil or item.path ~= nil or item.uri ~= nil
+					if not has_target then
 						if api.nvim_win_is_valid(qf_win) then
-							pcall(vim.fn.setloclist, qf_win, {}, "a", { id = list.id, idx = item.qf_idx })
+							pcall(api.nvim_set_current_win, qf_win)
+							pcall(api.nvim_win_set_cursor, qf_win, { item.qf_idx, 0 })
 						end
-					else
-						pcall(vim.fn.setqflist, {}, "a", { id = list.id, idx = item.qf_idx })
+						return
 					end
 					local target_win = resolve_qf_target_win(qf_win, list.filewinid)
 					if target_win then
 						pcall(api.nvim_set_current_win, target_win)
 					elseif vim.bo.buftype ~= "" or vim.wo.winfixbuf then
 						vim.cmd("botright split")
+					end
+					if not ctx.action then
+						local cmd = ("silent %d%s"):format(item.qf_idx, is_loclist and "ll" or "cc")
+						if pcall(vim.cmd, cmd) then
+							pcall(vim.cmd, "normal! zvzz")
+							return
+						end
+					end
+					if is_loclist then
+						local owner = (list.filewinid and list.filewinid > 0 and api.nvim_win_is_valid(list.filewinid) and list.filewinid)
+							or (api.nvim_win_is_valid(qf_win) and qf_win)
+						if owner then
+							pcall(vim.fn.setloclist, owner, {}, "a", { id = list.id, idx = item.qf_idx })
+						end
+					else
+						pcall(vim.fn.setqflist, {}, "a", { id = list.id, idx = item.qf_idx })
 					end
 					EditorActions.open_location(item, ctx)
 				end,
@@ -3390,17 +3511,37 @@ do
 						return entry.raw
 					end, marked)
 					local new_title = ctx.title .. (ctx.query ~= "" and (" : " .. ctx.query) or "")
+					local payload = { items = out, title = new_title, nr = "$" }
+					if
+						type(list.context) == "table"
+						and vim.islist(list.context.items)
+						and #list.context.items == #raw_items
+					then
+						local next_ctx = vim.tbl_extend("force", {}, list.context)
+						next_ctx.items = vim.tbl_map(function(entry)
+							return list.context.items[entry.qf_idx]
+						end, marked)
+						payload.context = next_ctx
+					end
 					if is_loclist then
-						local loc_win = resolve_qf_target_win(qf_win, list.filewinid)
-							or (api.nvim_win_is_valid(qf_win) and qf_win or 0)
-						vim.fn.setloclist(loc_win, {}, " ", { items = out, title = new_title, nr = "$" })
-						if api.nvim_win_is_valid(loc_win) then
-							pcall(api.nvim_win_call, loc_win, function()
-								vim.cmd("lopen")
-							end)
+						local owner = (list.filewinid and list.filewinid > 0 and api.nvim_win_is_valid(list.filewinid) and list.filewinid)
+							or (api.nvim_win_is_valid(qf_win) and qf_win)
+						if not owner then
+							vim.notify("Location list owner window is no longer valid", vim.log.levels.WARN)
+							return
 						end
+						if vim.fn.setloclist(owner, {}, " ", payload) ~= 0 then
+							vim.notify("Failed to update location list", vim.log.levels.ERROR)
+							return
+						end
+						pcall(api.nvim_win_call, owner, function()
+							vim.cmd("lopen")
+						end)
 					else
-						vim.fn.setqflist({}, " ", { items = out, title = new_title, nr = "$" })
+						if vim.fn.setqflist({}, " ", payload) ~= 0 then
+							vim.notify("Failed to update quickfix list", vim.log.levels.ERROR)
+							return
+						end
 						vim.cmd("botright copen")
 					end
 				end,
