@@ -28,7 +28,7 @@
   },
   "extract": {
     "model": "magpie/group/scout",
-    "thinkingLevel": "medium"
+    "thinkingLevel": "low"
   },
   "defaultProvider": "magpie",
   "defaultModel": "group/agent",
