@@ -1,5 +1,5 @@
-if vim.fn.has("nvim-0.13") == 0 then
-	vim.notify("Need nvim 0.13 or bigger", vim.log.levels.ERROR)
+if vim.fn.has("nvim-0.14") == 0 then
+	vim.notify("Need nvim 0.14 or bigger", vim.log.levels.ERROR)
 	return
 end
 
@@ -19,7 +19,13 @@ require("liu.diagnostics")
 
 -- Defer LSP stack until a file is opened or after UI startup settles.
 local lsp_loaded = false
-local function load_lsp() if lsp_loaded then return end lsp_loaded = true require("liu.lsp") end
+local function load_lsp()
+	if lsp_loaded then
+		return
+	end
+	lsp_loaded = true
+	require("liu.lsp")
+end
 
 local lsp_boot = vim.api.nvim_create_augroup("liu/lsp_boot", { clear = true })
 vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile", "FileType" }, {
