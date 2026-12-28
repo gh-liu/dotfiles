@@ -83,8 +83,8 @@ local function current_input_col()
 	return api.nvim_win_get_cursor(win)[2]
 end
 
-local function current_input_title()
-	local win = find_win_by_ft("picker_input")
+local function win_title(ft)
+	local win = find_win_by_ft(ft)
 	if not win then
 		return ""
 	end
@@ -100,6 +100,10 @@ local function current_input_title()
 		return table.concat(parts)
 	end
 	return ""
+end
+
+local function current_input_title()
+	return win_title("picker_input")
 end
 
 local function results_lines()
@@ -1094,13 +1098,25 @@ local function run()
 				end
 			end
 			assert(table.concat(matched) == basename, "Visible basename lost matching highlights")
+			local pwin = assert(find_win_by_ft("picker_preview"), "Preview window missing")
+			local ptitle = win_title("picker_preview")
+			assert(vim.fn.strdisplaywidth(ptitle) <= api.nvim_win_get_width(pwin), "Preview title overflowed window: " .. ptitle)
+			assert(ptitle:find("hide/" .. basename, 1, true) ~= nil, "Preview title did not preserve unshortened path suffix: " .. ptitle)
 			return true
 		end
 		interact(" sf", {
 			{ has_results, basename },
 			{ fits_and_highlights, "<C-g><C-p>" },
 			{ function() return find_win_by_ft("picker_preview") == nil and cur_has(rel)() end, "<C-g><C-p>" },
-			{ function() return find_win_by_ft("picker_preview") ~= nil and fits_and_highlights() end, "<Esc>" },
+			{ function() return find_win_by_ft("picker_preview") ~= nil and fits_and_highlights() end, "<C-u>no_such_picker_match" },
+			{
+				function()
+					return query_is("no_such_picker_match")()
+						and #results_lines() == 0
+						and vim.trim(win_title("picker_preview")) == "Preview"
+				end,
+				"<Esc>",
+			},
 		})
 	end
 
@@ -1132,6 +1148,7 @@ local function run()
 						end
 						local shown_relative = line:find(relative, 1, true) or line:find(vim.fn.pathshorten(relative, 2), 1, true)
 						assert(shown_relative and not line:find(project, 1, true), "Expected project-relative path, got " .. line)
+						assert(vim.trim(win_title("picker_preview")) == relative, mapping .. " preview title mismatch: " .. win_title("picker_preview"))
 						assert(api.nvim_buf_get_lines(preview, 0, 1, false)[1] == content, mapping .. " previewed the wrong content")
 						local highlights = vim.inspect_pos(preview, 0, 0, { syntax = false, extmarks = false })
 						return vim.iter(highlights.treesitter):any(function(capture)

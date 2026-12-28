@@ -763,6 +763,9 @@ function Preview.location(buf, item, ctx, find_line)
 	local bufnr = Location.valid_buffer(item.bufnr) and item.bufnr or nil
 	local buffer_path = bufnr and Location.buffer_path(bufnr)
 	if bufnr and api.nvim_buf_is_loaded(bufnr) then
+		if buffer_path and ctx.set_title then
+			ctx.set_title(Location.display_path(buffer_path, ctx.cwd))
+		end
 		local limit = math.min(preview_limit(item.lnum), api.nvim_buf_line_count(bufnr))
 		local lines = api.nvim_buf_get_lines(bufnr, 0, limit, false)
 		render_preview(
@@ -781,6 +784,9 @@ function Preview.location(buf, item, ctx, find_line)
 	if not path then
 		return
 	end
+	if ctx.set_title then
+		ctx.set_title(Location.display_path(path, ctx.cwd))
+	end
 	-- Help searches the entire document for its tag, within the same size limit.
 	local limit = not find_line and preview_limit(item.lnum) or nil
 	local lines, err = read_preview_file(path, limit)
@@ -797,12 +803,16 @@ function Preview.selection(buf, data, ctx)
 		return
 	end
 	if Location.valid_buffer(data.buf) and api.nvim_buf_is_loaded(data.buf) then
+		local path = Location.buffer_path(data.buf)
+		if path and ctx.set_title then
+			ctx.set_title(Location.display_path(path, ctx.cwd))
+		end
 		local pos = data.pos
 		render_preview(
 			buf,
 			ctx,
 			api.nvim_buf_get_lines(data.buf, 0, -1, false),
-			Location.buffer_path(data.buf),
+			path,
 			vim.bo[data.buf].filetype,
 			pos and pos[1] or (data.pos_end and 1),
 			pos and pos[2] or 0,
@@ -1124,6 +1134,23 @@ function View.render_results(session)
 	end
 end
 
+local function set_preview_title(win, title)
+	if not win or not api.nvim_win_is_valid(win) then
+		return
+	end
+	local text = sanitize_line(title)
+	if text == "" then
+		text = "Preview"
+	end
+	local max_w = math.max(1, api.nvim_win_get_width(win) - 2)
+	if display_width(text) > max_w then
+		local ellipsis = "…"
+		local ell_w = display_width(ellipsis)
+		text = max_w <= ell_w and suffix_to_width(text, max_w) or (ellipsis .. suffix_to_width(text, max_w - ell_w))
+	end
+	pcall(api.nvim_win_set_config, win, { title = " " .. text .. " ", title_pos = "left" })
+end
+
 function View.update_preview(session)
 	local buf = session.view.preview_buf
 	local win = session.view.preview_win
@@ -1140,6 +1167,7 @@ function View.update_preview(session)
 	end
 
 	session:abort_preview()
+	set_preview_title(win, "Preview")
 	local item = session.items[session.index]
 	local preview_seq = session.preview_seq + 1
 	session.preview_seq = preview_seq
@@ -1198,6 +1226,11 @@ function View.update_preview(session)
 		cwd = session.cwd,
 		ns = ns_preview,
 		highlight_position = highlight_position,
+		set_title = function(title)
+			if valid_preview() then
+				set_preview_title(win, title)
+			end
+		end,
 		preview_location = function(location)
 			if valid_preview() then
 				Preview.location(buf, location, ctx)
