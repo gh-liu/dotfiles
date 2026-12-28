@@ -16,27 +16,4 @@ require("liu.config.options")
 require("liu.config.autocmds")
 require("liu.pack")
 require("liu.diagnostics")
-
--- Defer LSP stack until a file is opened or after UI startup settles.
-local lsp_loaded = false
-local function load_lsp()
-	if lsp_loaded then
-		return
-	end
-	lsp_loaded = true
-	require("liu.lsp")
-end
-
-local lsp_boot = vim.api.nvim_create_augroup("liu/lsp_boot", { clear = true })
-vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile", "FileType" }, {
-	group = lsp_boot,
-	once = true,
-	callback = load_lsp,
-})
-vim.api.nvim_create_autocmd("UIEnter", {
-	group = lsp_boot,
-	once = true,
-	callback = function()
-		vim.schedule(load_lsp)
-	end,
-})
+require("liu.lsp")
