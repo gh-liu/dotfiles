@@ -743,11 +743,34 @@ local function run()
 		vim.cmd.cclose()
 
 		vim.cmd.edit(source_file)
+		-- Only normal ("") and acwrite listed buffers appear in <leader>sb; special buftypes are excluded.
+		local keep_acwrite = api.nvim_create_buf(true, false)
+		api.nvim_buf_set_name(keep_acwrite, "acwrite-keep.virtual")
+		vim.bo[keep_acwrite].buftype = "acwrite"
+		local skip_bufs = {}
+		for _, bt in ipairs({ "nofile", "nowrite", "prompt", "help", "quickfix" }) do
+			local b = api.nvim_create_buf(true, false)
+			api.nvim_buf_set_name(b, "skip-" .. bt .. ".virtual")
+			vim.bo[b].buftype = bt
+			skip_bufs[#skip_bufs + 1] = b
+		end
 		interact(" sb", {
-			{ has_results, "target" },
+			{
+				function()
+					local joined = table.concat(results_lines(), "\n")
+					return has_results()
+						and joined:find("acwrite-keep.virtual", 1, true) ~= nil
+						and joined:find("skip-", 1, true) == nil
+				end,
+				"target",
+			},
 			{ cur_has("target.txt"), "<CR>" },
 		})
 		assert_target()
+		api.nvim_buf_delete(keep_acwrite, { force = true })
+		for _, b in ipairs(skip_bufs) do
+			api.nvim_buf_delete(b, { force = true })
+		end
 
 		interact(" sh", {
 			{ has_results, "nvim_open_win" },

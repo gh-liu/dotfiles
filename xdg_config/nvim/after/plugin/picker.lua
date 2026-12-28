@@ -3099,7 +3099,8 @@ function Sources.buffers()
 		local buf_str = line:match("^%s*(%d+)")
 		local name = line:match('"(.*)"')
 		local bufnr = tonumber(buf_str)
-		if bufnr and api.nvim_buf_is_valid(bufnr) then
+		local bt = bufnr and api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].buftype or nil
+		if bt == "" or bt == "acwrite" then
 			local path = Location.buffer_path(bufnr)
 			if path then
 				name = Location.display_path(path, cwd)
