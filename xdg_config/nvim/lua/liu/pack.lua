@@ -690,6 +690,19 @@ augroup liu_sneak
   autocmd ColorScheme * hi! link Sneak Search | hi! link SneakCurrent CurSearch | hi! link SneakScope Visual
 augroup END
 ]])
+-- Sneak highlights use matchadd() rather than hlsearch, so <C-l> does not clear
+-- them; intercept <C-l> via vim.on_key to cancel sneak without shadowing the
+-- default <C-l> mapping.
+vim.on_key(function(_, typed)
+	if
+		typed ~= ""
+		and vim.api.nvim_get_mode().mode == "n"
+		and vim.fn.keytrans(typed):lower() == "<c-l>"
+		and vim.fn["sneak#is_sneaking"]() == 1
+	then
+		vim.fn["sneak#cancel"]()
+	end
+end, vim.api.nvim_create_namespace("liu_sneak_clear"))
 
 vim.pack.add({ "https://github.com/tpope/vim-abolish" })
 vim.g.abolish_save_file = vim.fn.stdpath("config") .. "/after/plugin/abolish.vim"
