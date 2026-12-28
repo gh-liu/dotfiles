@@ -151,7 +151,7 @@ TODO: diffopt, diffanchors(Mark,Pattern,Visual,line)
 - `[b` / `]b` / `[B` / `]B`、`[a` / `]a` / `[A` / `]A`（`yA` 增删当前文件）、`[t` / `]t` / `[T` / `]T`：buffer / arglist / tag 导航
 - `<leader><leader>`：切回 alternate buffer（`<C-^>`）；`<leader>1`..`7`：`Ngt` 切 tab
 - `<leader>aa` / `as` / `ac`：`vim-projectionist` 切换源码与测试文件（`:A`/`:AS`/`:AV`）
-- `<leader>sf` / `sb` / `so` / `sg` / `sh` / `sm`：Picker 找文件 / buffer / 近期文件 / live grep / help / marks；`\e` / `\s` / `\v`：`:edit/split/vsplit **/`；`gf` / `gx`
+- `<leader>sf` / `sb` / `so` / `sg` / `sh` / `sm` / `sj` / `sr`：Picker 找文件 / buffer / 近期文件 / live grep / help / marks / jumplist / registers；`\e` / `\s` / `\v`：`:edit/split/vsplit **/`；`gf` / `gx`
 
 ### 屏内 / 搜索 / 历史 / Mark
 

@@ -2520,6 +2520,43 @@ local function run()
 		vim.notify = orig_notify
 		assert(qf_ok, qf_err)
 	end
+
+	-- 20. Jumplist (<leader>sj): newest first, loaded line text, jump to position, and <M-CR> to quickfix.
+	do
+		vim.cmd("clearjumps")
+		vim.cmd.edit(target_file)
+		api.nvim_win_set_cursor(0, { 3, 2 })
+		vim.cmd("normal! m'")
+		vim.cmd.edit(source_file)
+		api.nvim_win_set_cursor(0, { 2, 0 })
+		vim.cmd("normal! m'")
+		api.nvim_win_set_cursor(0, { 1, 0 })
+
+		interact(" sj", {
+			{
+				function()
+					local lines = results_lines()
+					return ready()
+						and #lines >= 2
+						and lines[1]:find("source.txt:2:1", 1, true) ~= nil
+						and lines[1]:find("a+b literal", 1, true) ~= nil
+						and lines[2]:find("target.txt:3:3", 1, true) ~= nil
+				end,
+				"target.txt",
+			},
+			{
+				function()
+					return query_is("target.txt")() and cur_has("target.txt:3:3")()
+				end,
+				"<CR>",
+			},
+		})
+		assert(vim.wait(200, function()
+			return api.nvim_buf_get_name(0) == target_file
+				and api.nvim_win_get_cursor(0)[1] == 3
+				and api.nvim_win_get_cursor(0)[2] == 2
+		end), "Jumplist <leader>sj confirm must jump to target_file:3:3")
+	end
 end
 
 vim.defer_fn(function()

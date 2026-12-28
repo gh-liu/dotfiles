@@ -3551,6 +3551,82 @@ do
 	end
 end
 
+-- Jumplist (<leader>sj) — newest first, preserve_order
+do
+	local function present_jump(item, width)
+		local loc = (":%d:%d"):format(item.lnum or 1, item.col or 1)
+		local text = sanitize_line(item.line or "")
+		local suffix = text ~= "" and (loc .. " │ ") or loc
+		local chunks = {}
+		append_file_path(chunks, item.display_path or item.path or "", width, display_width(suffix))
+		chunks[#chunks + 1] = { suffix, "PickerLine" }
+		if text ~= "" then
+			local used = chunks_width(chunks)
+			chunks[#chunks + 1] = { width and fit_text(text, math.max(0, width - used)) or text }
+		end
+		return chunks
+	end
+
+	function Sources.jumplist()
+		local cwd = vim.fn.getcwd()
+		local jumps = vim.fn.getjumplist()[1] or {}
+		local items = {}
+		for i = #jumps, 1, -1 do
+			local j = jumps[i]
+			local bufnr = Location.valid_buffer(j.bufnr) and j.bufnr or nil
+			local abs_path = bufnr and Location.buffer_path(bufnr) or nil
+			local buf_name = bufnr and api.nvim_buf_get_name(bufnr) or ""
+			local uri = Location.uri_scheme(buf_name) and buf_name or nil
+			if not abs_path and not uri and type(j.filename) == "string" and j.filename ~= "" then
+				abs_path = vim.fs.abspath(j.filename, { cwd = cwd })
+			end
+			if abs_path or uri then
+				local real_path = uri and Location.resolve_scheme_real(uri) or nil
+				local real_file = real_path and vim.fn.isdirectory(real_path) == 0 and real_path or nil
+				local display_path = abs_path and Location.display_path(abs_path, cwd)
+					or (real_file and Location.display_path(real_file, cwd))
+					or uri
+				local lnum = math.max(1, tonumber(j.lnum) or 1)
+				local col = math.max(1, (tonumber(j.col) or 0) + 1)
+				local line = ""
+				if bufnr and api.nvim_buf_is_loaded(bufnr) then
+					line = sanitize_line(vim.trim(api.nvim_buf_get_lines(bufnr, lnum - 1, lnum, false)[1] or ""))
+				end
+				local ordinal = ("%s:%d:%d%s"):format(display_path, lnum, col, line ~= "" and (" │ " .. line) or "")
+				items[#items + 1] = {
+					bufnr = bufnr,
+					uri = uri,
+					path = abs_path,
+					real_path = real_file,
+					display_path = display_path,
+					lnum = lnum,
+					col = col,
+					line = line,
+					ordinal = ordinal,
+				}
+			end
+		end
+		if #items == 0 then
+			vim.notify("Jumplist is empty", vim.log.levels.INFO)
+			return
+		end
+
+		_G._my_picker.open({
+			cwd = cwd,
+			history = "jumplist",
+			source = {
+				name = "Jumplist",
+				allow_marked = true,
+				preserve_order = true,
+				items = items,
+				show = present_jump,
+				preview = Preview.location,
+				choose = EditorActions.open_location,
+			},
+		})
+	end
+end
+
 -- Project picker mappings & vim.ui.select
 local maps = {
 	{ "h", Sources.help, "Help tags" },
@@ -3559,6 +3635,7 @@ local maps = {
 	{ "g", Sources.grep, "Live grep" },
 	{ "o", Sources.oldfiles, "Recent files in current directory" },
 	{ "m", Sources.marks, "Marks" },
+	{ "j", Sources.jumplist, "Jumplist" },
 	{ "r", Sources.registers, "Paste register" },
 }
 for _, mapping in ipairs(maps) do
