@@ -657,10 +657,31 @@ function Location.valid_buffer(bufnr)
 	return type(bufnr) == "number" and bufnr > 0 and api.nvim_buf_is_valid(bufnr)
 end
 
+function Location.uri_scheme(value)
+	if type(value) == "string" then
+		return value:match("^(%w[%w+.-]*)://")
+	end
+end
+
 function Location.buffer_path(bufnr)
 	local path = api.nvim_buf_get_name(bufnr)
-	if path ~= "" and vim.bo[bufnr].buftype == "" and not path:match("^%w[%w+.-]*://") then
+	if path ~= "" and vim.bo[bufnr].buftype == "" and not Location.uri_scheme(path) then
 		return path
+	end
+end
+
+function Location.resolve_scheme_real(uri)
+	local scheme = type(uri) == "string" and uri:match("^(%a%a+)://")
+	if not scheme then
+		return nil
+	end
+	local fn_name = scheme:sub(1, 1):upper() .. scheme:sub(2):lower() .. "Real"
+	if vim.fn.exists("*" .. fn_name) ~= 1 then
+		return nil
+	end
+	local ok, real = pcall(vim.fn[fn_name], uri)
+	if ok and type(real) == "string" and real ~= "" and not Location.uri_scheme(real) then
+		return real
 	end
 end
 
@@ -773,15 +794,112 @@ function Preview.message(buf, message)
 	replace_buffer_lines(buf, { sanitize_line(message) })
 end
 
+local function autocmd_pattern_matches(pattern, target)
+	local base = target:match("([^/]+)$") or target
+	local idx = 1
+	local len = #pattern
+	while idx <= len do
+		local part_start = idx
+		while idx <= len do
+			local ch = pattern:sub(idx, idx)
+			if ch == "\\" and idx < len then
+				idx = idx + 2
+			elseif ch == "," then
+				break
+			else
+				idx = idx + 1
+			end
+		end
+		local part = pattern:sub(part_start, idx - 1):gsub("\\,", ",")
+		idx = idx + 1
+		if part ~= "" then
+			local reg = vim.fn.glob2regpat(part):gsub("%[%^/%]%*", ".*")
+			local ok, re = pcall(vim.regex, reg)
+			if ok and re then
+				local subject = part:find("/", 1, true) and target or base
+				if re:match_str(subject) ~= nil then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+local function has_file_read_cmd(uri)
+	local scheme = Location.uri_scheme(uri)
+	if scheme and vim.fn.exists("#FileReadCmd#" .. scheme .. "://*") == 1 then
+		return true
+	end
+	for _, ac in ipairs(api.nvim_get_autocmds({ event = "FileReadCmd" })) do
+		if ac.pattern and ac.pattern ~= "" and autocmd_pattern_matches(ac.pattern, uri) then
+			return true
+		end
+	end
+	return false
+end
+
+local function read_preview_uri(uri, limit)
+	if not has_file_read_cmd(uri) then
+		return nil, "none"
+	end
+	local tmp = api.nvim_create_buf(false, true)
+	local ok, lines, err_prefix = pcall(function()
+		vim.bo[tmp].buftype = "nofile"
+		vim.bo[tmp].bufhidden = "wipe"
+		vim.bo[tmp].swapfile = false
+		api.nvim_buf_call(tmp, function()
+			vim.cmd("silent keepalt 1read " .. vim.fn.fnameescape(uri))
+		end)
+		local total = api.nvim_buf_line_count(tmp)
+		local bytes = api.nvim_buf_get_offset(tmp, total)
+		if bytes > 2 * 1024 * 1024 then
+			return nil, "File too large to preview: "
+		end
+		local result = {}
+		if total > 1 then
+			local last = limit and math.min(total, 1 + limit) or total
+			result = api.nvim_buf_get_lines(tmp, 1, last, false)
+		end
+		for _, line in ipairs(result) do
+			if line:find("\0", 1, true) then
+				return nil, "[Binary file] "
+			end
+		end
+		return result
+	end)
+	if api.nvim_buf_is_valid(tmp) then
+		pcall(api.nvim_buf_delete, tmp, { force = true })
+	end
+	if not ok then
+		return nil, "error", "Cannot preview: "
+	end
+	if err_prefix then
+		return nil, "error", err_prefix
+	end
+	return lines, "ok"
+end
+
 function Preview.location(buf, item, ctx, find_line)
 	if type(item) == "string" then
 		item = { path = item }
 	end
 	local bufnr = Location.valid_buffer(item.bufnr) and item.bufnr or nil
 	local buffer_path = bufnr and Location.buffer_path(bufnr)
+	local raw_name = bufnr and api.nvim_buf_get_name(bufnr) or ""
+	local uri = (Location.uri_scheme(raw_name) and raw_name)
+		or (Location.uri_scheme(item.uri) and item.uri)
+		or (Location.uri_scheme(item.path) and item.path)
+		or nil
+	local real_path = item.real_path or (uri and Location.resolve_scheme_real(uri)) or nil
+	local real_file = real_path and vim.fn.isdirectory(real_path) == 0 and real_path or nil
 	if bufnr and api.nvim_buf_is_loaded(bufnr) then
-		if buffer_path and ctx.set_title then
-			ctx.set_title(Location.display_path(buffer_path, ctx.cwd))
+		local title = buffer_path and Location.display_path(buffer_path, ctx.cwd)
+			or item.title_path
+			or (real_file and Location.display_path(real_file, ctx.cwd))
+			or (raw_name ~= "" and raw_name or nil)
+		if title and ctx.set_title then
+			ctx.set_title(title)
 		end
 		local limit = math.min(preview_limit(item.lnum), api.nvim_buf_line_count(bufnr))
 		local lines = api.nvim_buf_get_lines(bufnr, 0, limit, false)
@@ -789,7 +907,7 @@ function Preview.location(buf, item, ctx, find_line)
 			buf,
 			ctx,
 			lines,
-			buffer_path,
+			buffer_path or real_file,
 			vim.bo[bufnr].filetype,
 			item.lnum,
 			(item.col or 1) - 1,
@@ -797,15 +915,58 @@ function Preview.location(buf, item, ctx, find_line)
 		)
 		return
 	end
+	-- Help searches the entire document for its tag, within the same size limit.
+	local limit = not find_line and preview_limit(item.lnum) or nil
+	if uri then
+		local display = item.title_path or (real_file and Location.display_path(real_file, ctx.cwd)) or uri
+		if ctx.set_title then
+			ctx.set_title(display)
+		end
+		local function load_uri()
+			if ctx.is_valid and not ctx.is_valid() then
+				return
+			end
+			local lines, status, err_prefix = read_preview_uri(uri, limit)
+			if ctx.is_valid and not ctx.is_valid() then
+				return
+			end
+			if status == "ok" then
+				local lnum = find_line and find_line(lines) or item.lnum
+				render_preview(buf, ctx, lines, real_file, item.filetype, lnum, (item.col or 1) - 1, item.pos_end)
+				return
+			end
+			if status == "error" then
+				Preview.message(buf, (err_prefix or "Cannot preview: ") .. sanitize_line(display))
+				return
+			end
+			-- No FileReadCmd registered for this URI: fall back to <Scheme>Real() when it resolves to a local file.
+			if real_file then
+				local file_lines, file_err = read_preview_file(real_file, limit)
+				if not file_lines then
+					Preview.message(buf, file_err .. sanitize_line(Location.display_path(real_file, ctx.cwd)))
+					return
+				end
+				local lnum = find_line and find_line(file_lines) or item.lnum
+				render_preview(buf, ctx, file_lines, real_file, item.filetype, lnum, (item.col or 1) - 1, item.pos_end)
+				return
+			end
+			Preview.message(buf, "Cannot preview: " .. sanitize_line(display))
+		end
+		-- Schedule URI reads outside non-nested TextChangedI/TextChanged autocmds so FileReadCmd fires reliably.
+		if has_file_read_cmd(uri) then
+			vim.schedule(load_uri)
+		else
+			load_uri()
+		end
+		return
+	end
 	local path = buffer_path or Location.resolve(item.path, ctx.cwd)
 	if not path then
 		return
 	end
 	if ctx.set_title then
-		ctx.set_title(Location.display_path(path, ctx.cwd))
+		ctx.set_title(item.title_path or Location.display_path(path, ctx.cwd))
 	end
-	-- Help searches the entire document for its tag, within the same size limit.
-	local limit = not find_line and preview_limit(item.lnum) or nil
 	local lines, err = read_preview_file(path, limit)
 	if not lines then
 		Preview.message(buf, err .. sanitize_line(Location.display_path(path, ctx.cwd)))
@@ -1298,6 +1459,7 @@ function View.update_preview(session)
 		query = session.query,
 		cwd = session.cwd,
 		ns = ns_preview,
+		is_valid = valid_preview,
 		highlight_position = function(lnum, byte_col, pos_end)
 			if valid_preview() then
 				highlight_position(lnum, byte_col, pos_end)

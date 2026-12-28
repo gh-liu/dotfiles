@@ -2270,6 +2270,123 @@ local function run()
 			assert(vim.fn.getqflist({ nr = "$" }).nr == qf_nr_before_loc, "Loclist cp <M-CR> must not overwrite quickfix list")
 			vim.cmd.lclose()
 
+			-- Scheme URI previews via FileReadCmd (including after TextChangedI filtering) and <Scheme>Real fallback.
+			do
+				local function preview_text()
+					local pwin = find_win_by_ft("picker_preview")
+					if not pwin then
+						return ""
+					end
+					return table.concat(api.nvim_buf_get_lines(api.nvim_win_get_buf(pwin), 0, -1, false), "\n")
+				end
+				local scheme_group = api.nvim_create_augroup("picker_test_scheme", { clear = true })
+				api.nvim_create_autocmd("FileReadCmd", {
+					group = scheme_group,
+					pattern = "virt://*",
+					callback = function(ev)
+						local match = ev.match or ""
+						if match:find("broken", 1, true) then
+							error("simulated reader failure")
+						elseif match:find("empty", 1, true) then
+							return
+						end
+						api.nvim_buf_set_lines(ev.buf, 1, 1, false, { "package virt", "// from FileReadCmd " .. match })
+					end,
+				})
+				vim.cmd(([[
+					function! VirtReal(url) abort
+						if a:url =~# 'broken'
+							return %s
+						endif
+						return %s
+					endfunction
+				]]):format(vim.fn.string(target_file), vim.fn.string(vim.fs.joinpath(project, "api/demo.go"))))
+				local virt_buf = vim.fn.bufadd("virt:///repo/.git//deadbeef/api/demo.go")
+				local broken_buf = vim.fn.bufadd("virt:///repo/.git//deadbeef/broken.txt")
+				local empty_buf = vim.fn.bufadd("virt:///repo/.git//deadbeef/empty.go")
+				local uri_ok, uri_err = pcall(function()
+					vim.fn.setqflist({}, " ", {
+						title = "VirtPreview",
+						items = {
+							{ bufnr = virt_buf, text = "demo" },
+							{ bufnr = broken_buf, text = "broken" },
+							{ bufnr = empty_buf, text = "empty" },
+						},
+					})
+					vim.cmd("botright copen")
+					if vim.bo.filetype ~= "qf" then
+						vim.bo.filetype = "qf"
+					end
+					interact("cp", {
+						{
+							function()
+								return ready()
+									and win_title("picker_preview"):find("api/demo.go", 1, true) ~= nil
+									and preview_text():find("from FileReadCmd", 1, true) ~= nil
+							end,
+							"'demo.go",
+						},
+						{
+							function()
+								return query_is("'demo.go")()
+									and #results_lines() == 1
+									and preview_text():find("from FileReadCmd", 1, true) ~= nil
+							end,
+							"<C-u>'broken.txt",
+						},
+						{
+							function()
+								local pt = preview_text()
+								return query_is("'broken.txt")()
+									and #results_lines() == 1
+									and pt:find("Cannot preview:", 1, true) ~= nil
+									and pt:find("needle", 1, true) == nil
+							end,
+							"<C-u>'empty.go",
+						},
+						{
+							function()
+								return query_is("'empty.go")() and #results_lines() == 1 and preview_text() == ""
+							end,
+							"<Esc>",
+						},
+					})
+					vim.cmd.cclose()
+				end)
+				pcall(api.nvim_del_augroup_by_id, scheme_group)
+				pcall(vim.cmd, "delfunction VirtReal")
+				assert(uri_ok, uri_err)
+
+				-- Custom <Scheme>Real() URI without FileReadCmd falls back to reading the resolved file.
+				vim.cmd(([[
+					function! DemoReal(url) abort
+						return %s
+					endfunction
+				]]):format(vim.fn.string(target_file)))
+				local demo_buf = vim.fn.bufadd("demo:///virtual/target")
+				local demo_ok, demo_err = pcall(function()
+					vim.fn.setqflist({}, " ", {
+						title = "SchemeRealTest",
+						items = { { bufnr = demo_buf, lnum = 2, col = 1, text = "via scheme" } },
+					})
+					vim.cmd("botright copen")
+					if vim.bo.filetype ~= "qf" then
+						vim.bo.filetype = "qf"
+					end
+					interact("cp", {
+						{
+							function()
+								return ready() and preview_text():find("needle", 1, true) ~= nil
+							end,
+							"<Esc>",
+						},
+					})
+					vim.cmd.cclose()
+				end)
+				pcall(vim.cmd, "delfunction DemoReal")
+				assert(demo_ok, demo_err)
+			end
+
 			-- Empty quickfix list notifies and does not open picker.
 			vim.fn.setqflist({}, "r")
 			vim.cmd("botright copen")
