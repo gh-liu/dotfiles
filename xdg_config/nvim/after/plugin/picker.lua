@@ -2311,7 +2311,7 @@ local function bind_input(session, opts)
 	end
 
 	-- Input & lifecycle autocmds
-	api.nvim_create_autocmd({ "TextChangedI", "TextChanged" }, {
+	api.nvim_create_autocmd({ "TextChangedI", "TextChangedP", "TextChanged" }, {
 		group = session.augroup,
 		buffer = input_buf,
 		callback = function()
