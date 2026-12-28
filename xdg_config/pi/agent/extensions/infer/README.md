@@ -7,7 +7,8 @@
 - `prompt`: the extraction instruction.
 - `input`: untrusted data, wrapped in `<INPUT>` delimiters.
 - `schema`: optional JSON Schema. When present, the result is parsed as JSON and checked with TypeBox `Value.Check` before it is returned.
-- `model`: optional `provider/model`; default is local `magpie/hqy-ds/deepseek/deepseek-flash`.
+- `model`: optional `provider/model`; defaults to `infer.model` in `settings.json`, or the current session model when unset.
+- `thinkingLevel` (via `infer.thinkingLevel` in `settings.json`): optional thinking level; defaults to the current session's thinking level when unset.
 - `maxOutputTokens`: 1–32768, default 2048.
 - `timeoutMs`: 100–300000, default 60000.
 

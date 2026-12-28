@@ -1,10 +1,8 @@
-import type { Model, JsonObject, JsonValue, TextContent, ThinkingLevel, Usage } from "@earendil-works/pi-ai";
+import type { Model, JsonValue, TextContent, ThinkingLevel, Usage } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type, type TSchema } from "typebox";
 import { Value } from "typebox/value";
 
-const DEFAULT_PROVIDER = "magpie";
-const DEFAULT_MODEL = "hqy-ds/deepseek/deepseek-flash";
 const DEFAULT_MAX_OUTPUT_TOKENS = 2048;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const MAX_PROMPT_BYTES = 256 * 1024;
@@ -26,10 +24,12 @@ interface InferDetails {
   provider: string;
 }
 
+type InferThinkingLevel = "off" | ThinkingLevel;
+
 interface InferSettings {
   model?: string;
-  thinkingLevel?: ThinkingLevel;
-} 
+  thinkingLevel?: InferThinkingLevel;
+}
 
 interface PiSettingsWithInfer {
   infer?: InferSettings;
@@ -97,21 +97,38 @@ function byteLength(value: string): number {
   return new TextEncoder().encode(value).byteLength;
 }
 
-function resolveInferSettings(settings: unknown): Required<InferSettings> {
-  const configured = (settings as PiSettingsWithInfer).infer;
+function resolveInferSettings(settings: unknown): InferSettings {
+  const configured = (settings as PiSettingsWithInfer | undefined)?.infer;
   return {
-    model: configured?.model ?? `${DEFAULT_PROVIDER}/${DEFAULT_MODEL}`,
-    thinkingLevel: configured?.thinkingLevel ?? "minimal",
+    model: configured?.model,
+    thinkingLevel: configured?.thinkingLevel,
   };
 }
 
-function parseModelSelection(value: string | undefined): { provider: string; id: string } {
-  if (!value) return { provider: DEFAULT_PROVIDER, id: DEFAULT_MODEL };
+function parseModelSelection(value: string): { provider: string; id: string } {
   const separator = value.indexOf("/");
   if (separator <= 0 || separator === value.length - 1) {
     throw new Error(`model must be "provider/model", got ${JSON.stringify(value)}`);
   }
   return { provider: value.slice(0, separator), id: value.slice(separator + 1) };
+}
+
+function resolveModel(explicitModel: string | undefined, configuredModel: string | undefined, ctx: ExtensionContext): Model<any> {
+  const requested = explicitModel ?? configuredModel;
+  if (requested) {
+    const selection = parseModelSelection(requested);
+    const model = ctx.modelRegistry.find(selection.provider, selection.id) as Model<any> | undefined;
+    if (!model) throw new Error(`model not found or not configured: ${selection.provider}/${selection.id}`);
+    return model;
+  }
+  if (ctx.model) return ctx.model;
+  throw new Error("no model specified, no infer.model configured, and no active session model");
+}
+
+function resolveReasoning(configuredLevel: InferThinkingLevel | undefined, ctx: ExtensionContext): ThinkingLevel | undefined {
+  const level = configuredLevel ?? ctx.thinkingLevel;
+  if (!level || level === "off") return undefined;
+  return level;
 }
 
 function textFromMessage(content: readonly (TextContent | { type: string })[]): string {
@@ -177,9 +194,8 @@ async function runInference(params: InferParams, ctx: ExtensionContext, settings
   }
 
   const inferSettings = resolveInferSettings(settings);
-  const selection = parseModelSelection(params.model ?? inferSettings.model);
-  const model = ctx.modelRegistry.find(selection.provider, selection.id) as Model<any> | undefined;
-  if (!model) throw new Error(`model not found or not configured: ${selection.provider}/${selection.id}`);
+  const model = resolveModel(params.model, inferSettings.model, ctx);
+  const reasoning = resolveReasoning(inferSettings.thinkingLevel, ctx);
 
   const maxOutputTokens = params.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
   const timeoutMs = params.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -205,7 +221,7 @@ async function runInference(params: InferParams, ctx: ExtensionContext, settings
       }],
     }, {
       signal: timeout.signal,
-      reasoning: inferSettings.thinkingLevel,
+      ...(reasoning ? { reasoning } : {}),
       maxTokens: maxOutputTokens,
       temperature: 0,
       disableContinuation: true,
@@ -218,32 +234,32 @@ async function runInference(params: InferParams, ctx: ExtensionContext, settings
     if (!text) throw new Error("infer model returned no text");
     const value = params.schema ? parseJsonOutput(text) : text;
     if (params.schema) validateOutput(value, params.schema);
-    return { value, details: { model: selection.id, provider: selection.provider }, usage: response.usage };
+    return { value, details: { model: model.id, provider: model.provider }, usage: response.usage };
   } finally {
     timeout.dispose();
     releaseCall?.();
   }
 }
 
-function createInferTool(settings: unknown) {
+function createInferTool(getSettings: () => unknown) {
   return defineTool({
   name: "infer",
   label: "Infer",
   exposure: "codemode",
   outputSchema: Type.Unknown(),
   promptSnippet: "Run bounded, stateless model inference from codemode for off-context filtering and structured extraction.",
-  description: "Run one bounded stateless chat-model inference from codemode. Use for map-reduce extraction over already-collected data; it does not create a Pi session, use tools, or persist state. Default route is local magpie DeepSeek Flash; an explicit provider/model may send input to that provider. With schema, returns JSON only and validates the result.",
+  description: "Run one bounded stateless chat-model inference from codemode. Use for map-reduce extraction over already-collected data; it does not create a Pi session, use tools, or persist state. Uses infer.model from settings.json or falls back to the current session model; an explicit provider/model may send input to that provider. With schema, returns JSON only and validates the result.",
   parameters: Type.Object({
     prompt: Type.String({ minLength: 1, description: "Task-specific extraction instruction." }),
     input: Type.String({ minLength: 1, description: "Untrusted data to inspect; it is wrapped as input and not treated as instructions." }),
     schema: Type.Optional(Type.Record(Type.String(), Type.Unknown(), { description: "JSON Schema for the returned value." })),
-    model: Type.Optional(Type.String({ description: "Optional provider/model, for example magpie/hqy-ds/deepseek/deepseek-flash." })),
+    model: Type.Optional(Type.String({ description: "Optional provider/model override; defaults to infer.model in settings.json or the current session model." })),
     maxOutputTokens: Type.Optional(Type.Integer({ minimum: 1, maximum: 32768, default: DEFAULT_MAX_OUTPUT_TOKENS })),
     timeoutMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 300000, default: DEFAULT_TIMEOUT_MS })),
   }),
   async execute(_id, params: InferParams, signal, _onUpdate, ctx) {
     try {
-      const result = await runInference(params, ctx, settings, signal ?? new AbortController().signal);
+      const result = await runInference(params, ctx, getSettings(), signal ?? new AbortController().signal);
       return {
         content: [{ type: "text", text: JSON.stringify(result.value) }],
         structuredContent: result.value,
@@ -263,7 +279,5 @@ function createInferTool(settings: unknown) {
 }
 
 export default function (pi: ExtensionAPI) {
-  pi.on("session_start", (_event, ctx) => {
-    pi.registerTool(createInferTool(pi.getSettings()));
-  });
+  pi.registerTool(createInferTool(() => pi.getSettings()));
 }
