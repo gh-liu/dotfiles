@@ -1166,11 +1166,9 @@ function View.update_preview(session)
 		return
 	end
 
-	session:abort_preview()
+	local preview_seq, preview_token = session:begin_preview()
 	set_preview_title(win, "Preview")
 	local item = session.items[session.index]
-	local preview_seq = session.preview_seq + 1
-	session.preview_seq = preview_seq
 	vim.bo[buf].modifiable = true
 	api.nvim_buf_clear_namespace(buf, ns_preview, 0, -1)
 	pcall(vim.treesitter.stop, buf)
@@ -1210,12 +1208,8 @@ function View.update_preview(session)
 		end)
 	end
 
-	local preview_token = session.generation
 	local function valid_preview()
-		return not session.finished
-			and session.preview_seq == preview_seq
-			and session.generation == preview_token
-			and session.items[session.index] == item
+		return session:is_preview_current(preview_seq, preview_token, item)
 			and api.nvim_buf_is_valid(buf)
 			and api.nvim_win_is_valid(win)
 	end
@@ -1225,7 +1219,11 @@ function View.update_preview(session)
 		query = session.query,
 		cwd = session.cwd,
 		ns = ns_preview,
-		highlight_position = highlight_position,
+		highlight_position = function(lnum, byte_col, pos_end)
+			if valid_preview() then
+				highlight_position(lnum, byte_col, pos_end)
+			end
+		end,
 		set_title = function(title)
 			if valid_preview() then
 				set_preview_title(win, title)
@@ -1252,7 +1250,7 @@ function View.update_preview(session)
 	if not ok then
 		Preview.message(buf, "Preview error: " .. tostring(result))
 	elseif type(result) == "function" and valid_preview() then
-		session.preview_abort = result
+		session:set_preview_abort(preview_seq, preview_token, result)
 	end
 	vim.bo[buf].modifiable = false
 end
@@ -1385,6 +1383,25 @@ function Session:abort_preview()
 	self.preview_seq = self.preview_seq + 1
 	if abort_fn then
 		pcall(abort_fn)
+	end
+end
+
+function Session:begin_preview()
+	self:abort_preview()
+	self.preview_seq = self.preview_seq + 1
+	return self.preview_seq, self.generation
+end
+
+function Session:is_preview_current(seq, gen, item)
+	return not self.finished
+		and self.preview_seq == seq
+		and self.generation == gen
+		and self.items[self.index] == item
+end
+
+function Session:set_preview_abort(seq, gen, abort_fn)
+	if not self.finished and self.preview_seq == seq and self.generation == gen then
+		self.preview_abort = abort_fn
 	end
 end
 
@@ -1681,10 +1698,19 @@ function Session:finish(outcome)
 		action = outcome and outcome.action or nil,
 	}
 
+	local is_action = outcome and (outcome.kind == "confirm" or outcome.kind == "marked")
 	if replaced then
+		-- Still deliver cancellation to callers (e.g. vim.ui.select) when replaced.
+		if not is_action and self.on_cancel then
+			self.on_cancel(ctx)
+		end
 		return
 	end
+	local finish_open_seq = open_seq
 	local function dispatch()
+		if is_action and (open_seq ~= finish_open_seq or active_session ~= nil) then
+			return
+		end
 		if outcome and outcome.kind == "confirm" then
 			local handler = self.on_confirm or self.source.choose
 			if handler then
@@ -1699,8 +1725,9 @@ function Session:finish(outcome)
 	end
 	-- stopinsert() is deferred until the current input callback returns. Opening a
 	-- file while mode() is still insert makes Neovim skip fold cache updates, so
-	-- run the chosen action from normal mode when the picker was confirmed there.
-	if was_insert then
+	-- run confirm/marked actions from normal mode; cancel runs synchronously so
+	-- open() replacement and on_cancel re-entrancy stay deterministic.
+	if was_insert and is_action then
 		api.nvim_create_autocmd("InsertLeave", { once = true, nested = true, callback = dispatch })
 	else
 		dispatch()
@@ -2275,7 +2302,7 @@ do
 			end
 			all_files = list
 		else
-			proc = vim.system(cmd, { cwd = cwd, text = true }, function(res)
+			local ok, started = pcall(vim.system, cmd, { cwd = cwd, text = true }, function(res)
 				proc = nil
 				if closed then
 					return
@@ -2285,6 +2312,15 @@ do
 					for line in res.stdout:gmatch("[^\r\n]+") do
 						list[#list + 1] = line
 					end
+				elseif res.code ~= 0 then
+					vim.schedule(function()
+						if not closed then
+							vim.notify(
+								("%s failed: %s"):format(tool, sanitize_line(res.stderr or "unknown error")),
+								vim.log.levels.WARN
+							)
+						end
+					end)
 				end
 				all_files = list
 				if pending then
@@ -2297,6 +2333,16 @@ do
 					end)
 				end
 			end)
+			if ok then
+				proc = started
+			else
+				all_files = {}
+				vim.schedule(function()
+					if not closed then
+						vim.notify(("%s failed: %s"):format(tool, sanitize_line(started)), vim.log.levels.WARN)
+					end
+				end)
+			end
 		end
 
 		_G._my_picker.open({
@@ -2385,11 +2431,11 @@ function Sources.grep(opts)
 				local aborted = false
 				local proc
 				local timer
-						local function run()
+				local function run()
 					if aborted then
 						return
 					end
-					proc = vim.system(cmd, { cwd = filter.cwd, text = true, timeout = 5000 }, function(res)
+					local ok, started = pcall(vim.system, cmd, { cwd = filter.cwd, text = true, timeout = 5000 }, function(res)
 						proc = nil
 						if aborted then
 							return
@@ -2438,6 +2484,16 @@ function Sources.grep(opts)
 						end
 						done(items)
 					end)
+					if ok then
+						proc = started
+					else
+						vim.schedule(function()
+							if not aborted then
+								vim.notify("rg failed: " .. sanitize_line(started), vim.log.levels.WARN)
+							end
+						end)
+						done({})
+					end
 				end
 
 				-- Avoid spawning rg for every keypress. The previous request is still

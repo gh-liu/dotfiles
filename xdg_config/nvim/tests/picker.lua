@@ -474,8 +474,9 @@ local function run()
 		assert(cancel_calls == 1, "Idempotent finish must fire on_cancel once, got " .. cancel_calls)
 		-- The newest task already completed; finish must not abort a completed search.
 		assert((aborted["new"] or 0) == 0, "Completed search must not be aborted")
-		-- Delivering stale async callback after close must be a harmless no-op.
+		-- Delivering stale async callbacks (both completed and pending) after close must be harmless no-ops.
 		pending_done["new"]({ "after_close" })
+		pending_done.pending({ "after_close_pending" })
 		assert(not picker.is_active())
 	end
 
@@ -1587,6 +1588,158 @@ local function run()
 		})
 		vim.o.ignorecase, vim.o.smartcase = old_ignorecase, old_smartcase
 		vim.bo.iskeyword = old_iskeyword
+	end
+
+	-- 17. Session replacement/re-entrancy, out-of-order async preview guards, and deferred grep spawn failure.
+	do
+		-- 17a. Replacing an insert-mode session fires old on_cancel synchronously and keeps the new session active.
+		local a_cancelled = 0
+		interact(function()
+			picker.open({
+				source = { name = "Session A", items = { "item_a" } },
+				on_cancel = function()
+					a_cancelled = a_cancelled + 1
+				end,
+			})
+		end, {
+			{
+				function()
+					return ready() and cur_has("item_a")()
+				end,
+				function()
+					picker.open({ source = { name = "Session B", items = { "item_b" } } })
+					assert(a_cancelled == 1, "Replacing session A must fire on_cancel synchronously once, got " .. a_cancelled)
+					assert(picker.is_active(), "Session B must remain active")
+				end,
+			},
+			{
+				function()
+					return cur_has("item_b")() and current_input_title():find("Session B", 1, true) ~= nil
+				end,
+				"<Esc>",
+			},
+		})
+		assert(a_cancelled == 1, "Replaced session A must not fire on_cancel a second time")
+
+		-- on_cancel synchronously opening session C must win over the outer open(B) call.
+		interact(function()
+			picker.open({
+				source = { name = "Outer A", items = { "outer_a" } },
+				on_cancel = function()
+					picker.open({ source = { name = "Winner C", items = { "winner_c" } } })
+				end,
+			})
+		end, {
+			{
+				function()
+					return ready() and cur_has("outer_a")()
+				end,
+				function()
+					picker.open({ source = { name = "Loser B", items = { "loser_b" } } })
+				end,
+			},
+			{
+				function()
+					return cur_has("winner_c")() and current_input_title():find("Winner C", 1, true) ~= nil
+				end,
+				"<Esc>",
+			},
+		})
+
+		-- 17b. Out-of-order async preview callbacks (including ctx.highlight_position) cannot corrupt current preview.
+		local saved_ctx = {}
+		local preview_aborts = {}
+		interact(function()
+			picker.open({
+				source = {
+					name = "Async Preview Guard",
+					items = { "first", "second" },
+					preview = function(_buf, item, ctx)
+						saved_ctx[item] = ctx
+						return function()
+							preview_aborts[item] = (preview_aborts[item] or 0) + 1
+						end
+					end,
+				},
+			})
+		end, {
+			{
+				function()
+					return ready() and saved_ctx.first ~= nil
+				end,
+				"<Down>",
+			},
+			{
+				function()
+					return cur_has("second")() and saved_ctx.second ~= nil
+				end,
+				function()
+					assert(preview_aborts.first == 1, "Moving selection must abort first preview once")
+					local pwin, pbuf = find_win_by_ft("picker_preview")
+					assert(pwin and pbuf, "Preview window/buffer missing")
+					saved_ctx.second.set_title("second-title")
+					vim.bo[pbuf].modifiable = true
+					api.nvim_buf_set_lines(pbuf, 0, -1, false, { "line 1", "line 2", "line 3" })
+					vim.bo[pbuf].modifiable = false
+					saved_ctx.second.highlight_position(2, 0)
+
+					-- Now deliver stale callbacks from first's ctx; all must be ignored.
+					saved_ctx.first.preview_message("stale message")
+					saved_ctx.first.set_title("stale-title")
+					saved_ctx.first.highlight_position(1, 0)
+					saved_ctx.first.highlight_line(1)
+
+					assert(
+						api.nvim_buf_get_lines(pbuf, 0, -1, false)[2] == "line 2",
+						"Stale preview_message overwrote current preview"
+					)
+					assert(vim.trim(win_title("picker_preview")) == "second-title", "Stale set_title overwrote preview title")
+					assert(api.nvim_win_get_cursor(pwin)[1] == 2, "Stale highlight_position moved preview cursor")
+					api.nvim_input("<Esc>")
+				end,
+			},
+		})
+		assert(preview_aborts.second == 1, "Closing picker must abort active preview once")
+
+		-- 17c. Deferred rg spawn error in Live Grep must settle loading state instead of hanging.
+		local orig_system, orig_notify = vim.system, vim.notify
+		local warnings = {}
+		vim.system = function(cmd, ...)
+			if type(cmd) == "table" and cmd[1] == "rg" then
+				error("simulated spawn failure")
+			end
+			return orig_system(cmd, ...)
+		end
+		vim.notify = function(msg, level)
+			if level == vim.log.levels.WARN then
+				warnings[#warnings + 1] = msg
+			end
+		end
+		local grep_ok, grep_err = pcall(function()
+			interact(" sg", {
+				{ ready, "needle" },
+				{
+					function()
+						local win = find_win_by_ft("picker_input")
+						if not (query_is("needle")() and win) then
+							return false
+						end
+						local footer = api.nvim_win_get_config(win).footer
+						if type(footer) == "table" then
+							local parts = {}
+							for _, chunk in ipairs(footer) do
+								parts[#parts + 1] = type(chunk) == "table" and chunk[1] or tostring(chunk)
+							end
+							footer = table.concat(parts)
+						end
+						return type(footer) == "string" and footer:find("0/0", 1, true) ~= nil and #warnings > 0
+					end,
+					"<Esc>",
+				},
+			})
+		end)
+		vim.system, vim.notify = orig_system, orig_notify
+		assert(grep_ok, grep_err)
 	end
 end
 
