@@ -1,6 +1,6 @@
 # 工程技能的判断依据与参考资料
 
-从扣款案例看不同技能怎样配合，或按问题查阅对应章节。每节标题链接到实际的 `SKILL.md`，正文链接到支持判断的资料。技能分组与用途见[资源目录](README.md)，编写规则见[维护指南](skills/README.md)。
+从扣款案例看不同技能怎样配合，或按问题查阅对应章节。每节标题链接到实际的 `SKILL.md`，正文链接到支持判断的资料。技能分组与用途见[资源目录](README.md)，编写规则见[维护指南](../../agents/skills/README.md)。
 
 ## 同一笔扣款，六种不同的判断
 
@@ -25,7 +25,7 @@
 
 这组的对象是现有代码和已发生的故障（涵盖代码、日志、监控、链路与运行环境）。
 
-### [`code-reading`](skills/code-reading/SKILL.md) · 摸清模块边界并沿调用解释行为
+### [`code-reading`](../../agents/skills/code-reading/SKILL.md) · 摸清模块边界并沿调用解释行为
 
 读代码时，先用 [Sillito 等人的研究][questions-programmers-ask-during-software-evolution] 的问题分类确定要解释的是“谁调用它”“值从哪来”还是“改动会影响谁”。[Hermans][the-programmer-s-brain] 和 [Goedecke][how-to-read-code] 帮助缩小一次阅读需要记住的上下文，[Spinellis][code-reading-the-open-source-perspective] 和 [Naur][programming-as-theory-building] 则提醒读者重建实现背后的设计理由与归属边界。把设计理由暂列为解释，直到契约、测试或历史记录能支持它。
 
@@ -33,7 +33,7 @@
 
 **检验场景**　用两个同名实现和一次运行轨迹，检查解释能否指出实际调用的是哪一个。
 
-### [`debugging`](skills/debugging/SKILL.md) · 跨代码与运行环境定位首次偏离
+### [`debugging`](../../agents/skills/debugging/SKILL.md) · 跨代码与运行环境定位首次偏离
 
 [Zeller《Why Programs Fail》][why-programs-fail]、[Agans][about-the-book-debugging-rules] 和 [Google SRE 排障指南][google-sre-effective-troubleshooting] 都把排障建立在可观察差异上。动手猜代码前，先查看日志、监控指标、链路追踪、告警时间线与近期发布或配置变更，并在本地与线上表现不同时比对环境变量、配置、依赖版本、数据状态与网络/TLS，先区分代码缺陷与配置、环境、数据或外部依赖故障。先写出互相竞争的解释，以及能让它们产生不同预测的最小检查。[Fowler 的差异调试][diff-debugging] 与 [git bisect][git-git-bisect-documentation] 适合把回归缩到版本区间，前提是同一判据在候选版本上都有意义。构建不了的中间版本应记为无法判断。
 
@@ -45,7 +45,7 @@
 
 这组的对象是要解决的问题、完成标准和候选方案。
 
-### [`problem-definition`](skills/problem-definition/SKILL.md) · 界定真实问题与可观察通过条件
+### [`problem-definition`](../../agents/skills/problem-definition/SKILL.md) · 界定真实问题与可观察通过条件
 
 [Problem Frames][problem-frames-analysing-and-structuring-software] 和 [Zave 与 Jackson][four-dark-corners-of-requirements-engineering] 把环境事实、希望取得的结果和系统能控制的行为分开，[IREB 术语表][cpre-online-glossary-cpre] 可用于核对需求术语。用户提出缓存时，先确认当前发生了什么、谁受影响，以及外部系统能提供什么保证。若“必须使用现有缓存”已经是硬约束，就保留它。
 
@@ -57,7 +57,7 @@
 
 **检验场景**　删除“加锁”后，读者还能否复现两次提交导致重复扣款的现象？“至多扣一次”允许永远不扣款——合法请求应在什么条件下完成？
 
-### [`solution-design`](skills/solution-design/SKILL.md) · 在约束下设计并比较候选方案
+### [`solution-design`](../../agents/skills/solution-design/SKILL.md) · 在约束下设计并比较候选方案
 
 [QOC][questions-options-and-criteria] 把问题、选项和标准分开。用 [The Hard Parts 第七章][software-architecture-the-hard-parts-7] 和 [ATAM][the-architecture-tradeoff-analysis-method] 挑出能改变取舍的场景，再用 [YAGNI][yagni]、[Shape Up 的风险分析][risks-and-rabbit-holes] 检查额外复杂度解决的是当前需要还是未来猜测。保留能满足目标的最小方案作为比较基线。
 
@@ -69,7 +69,7 @@
 
 这组的对象是代码实现结构和可观察软件行为。
 
-### [`code-implementation`](skills/code-implementation/SKILL.md) · 围绕变化组织实现与安全边界
+### [`code-implementation`](../../agents/skills/code-implementation/SKILL.md) · 围绕变化组织实现与安全边界
 
 [Parnas][on-the-criteria-to-be-used] 按需要隐藏的设计决定分解模块，[Ousterhout][a-philosophy-of-software-design] 强调接口替调用方承担多少复杂性。将两者合用，先问下一次变化会迫使哪些调用方一起改，再考虑 [Extract Function][refactoring-extract-function] 的函数提取。仅把一段长流程拆成多次跳转，可能增加阅读成本。
 
@@ -77,7 +77,7 @@
 
 **检验场景**　替换输入格式时，哪些业务调用点还要重复判断字段是否合法？提取函数后是否真的减少了这种依赖？
 
-### [`behavior-testing`](skills/behavior-testing/SKILL.md) · 设计能捕获错误的测试
+### [`behavior-testing`](../../agents/skills/behavior-testing/SKILL.md) · 设计能捕获错误的测试
 
 用 [Feathers][working-effectively-with-legacy-code] 的替换点控制难以构造的依赖，按 [Google 的测试替身章节][software-engineering-at-google] 与 [测试保真度指南][google-testing-blog-increase-test-fidelity] 考虑替身偏差。[Google 的行为测试建议][test-behaviors-not-methods] 和 [Playwright 指南][playwright-best-practices] 共同指向调用方可观察的断言。若行为依赖数据库事务或文件权限，在获授权的环境中用真实组件验证该契约。若只能使用替身，说明还缺少哪些证据。
 
@@ -89,7 +89,7 @@
 
 这组的对象是可独立核查的提交。
 
-### [`git-commit`](skills/git-commit/SKILL.md) · 保持提交可单独核查
+### [`git-commit`](../../agents/skills/git-commit/SKILL.md) · 保持提交可单独核查
 
 [Pro Git][pro-git-contributing-to-a-project]、[Herzig 与 Zeller][the-impact-of-tangled-code-changes] 与 [Linux 补丁指南][submitting-patches-the-essential-guide-to] 共同支持按可解释的变化拆分。[Chris Beams][how-to-write-a-git-commit] 说明如何把目的写进提交说明。若更改契约时必须同步迁移调用方与测试，就一起交付。一个文件也可能包含两个可独立回退的目的。
 
@@ -101,7 +101,7 @@
 
 以下专项技能保留源码与参考资料，不参与默认全局加载，按需启用。
 
-### [`performance-profiling`](optional-skills/performance-profiling/SKILL.md) · 识别测量偏差
+### [`performance-profiling`](../../xdg_config/agents/optional-skills/performance-profiling/SKILL.md) · 识别测量偏差
 
 [SRE 黄金信号][google-sre-sre-responsibilities-and-management] 和 [The Tail at Scale][the-tail-at-scale] 从用户看到的延迟、流量与错误出发，[Gregg《Systems Performance》][systems-performance] 和 [USE 检查表][use-method-linux-checklist] 从资源使用、排队与错误查找原因。先定位端到端关键路径，再用 [Gregg 的 Off-CPU 分析][linux-perf-events-off-cpu-time] 检查等待与阻塞。仅看 CPU 火焰图会遗漏线程未运行时的耗时。
 
@@ -109,7 +109,7 @@
 
 **检验场景**　服务停顿时记录计划到达量与实际发出量。两次压测负载不同，就不能只凭 p99 判断当前慢在哪里。
 
-### [`domain-driven-design`](optional-skills/domain-driven-design/SKILL.md) · 围绕不变量划分一致性边界
+### [`domain-driven-design`](../../xdg_config/agents/optional-skills/domain-driven-design/SKILL.md) · 围绕不变量划分一致性边界
 
 [Evans][domain-driven-design-eric-evans]、[Ubiquitous Language][ubiquitous-language] 和 [Bounded Context][bounded-context] 先解决术语归属，[Vernon 的实现指南][implementing-domain-driven-design]、[Effective Aggregate Design][effective-aggregate-design-part-i-modeling] 和 [微软的战术 DDD 指南][microsoft-tactical-ddd] 再解决哪些变化必须共同提交。拿一个具体命令问领域专家，假如系统在两次写入之间停机，什么状态绝对不能对外出现？由答案决定一致性边界。
 
@@ -117,13 +117,13 @@
 
 **检验场景**　订单已提交但库存消息重复到达时，哪个边界拥有去重责任？何时允许短暂不一致？
 
-### [`design-review`](optional-skills/design-review/SKILL.md) · 审查设计产物
+### [`design-review`](../../xdg_config/agents/optional-skills/design-review/SKILL.md) · 审查设计产物
 
 设计评审的对象是提案、规格或计划。先看问题是否成立、假设是否站得住、通过条件能否拒绝近似反例。早期提案不能用代码路径或测试结果来证明。
 
 **检验场景**　一份还没有实现细节的提案，是否被误要求提供文件级证据？
 
-### [`code-review`](optional-skills/code-review/SKILL.md) · 审查代码改动
+### [`code-review`](../../xdg_config/agents/optional-skills/code-review/SKILL.md) · 审查代码改动
 
 [Wiegers][peer-reviews-in-software-a-practical]、[Software Engineering at Google][software-engineering-at-google-code-review] 和 [Google 评审指南][google-what-to-look-for-in] 说明评审目标和检查范围，[微软的评审研究][expectations-outcomes-and-challenges-of-modern] 和 [Google 的评审研究][modern-code-review-a-case-study] 还强调理解变更和知识传递。代码评审的对象是 diff、提交或实现。先从调用方契约复述变化，检查基线，用可达触发条件证明具体后果。论文中的团队观察不能决定本项目的阻塞等级。
 
@@ -131,7 +131,7 @@
 
 **检验场景**　基线也能触发的异常，是否被误报成当前 diff 引入的回归？可选建议是否被当作阻塞项？
 
-### [`verifier-building`](optional-skills/verifier-building/SKILL.md) · 校准可复用判定器
+### [`verifier-building`](../../xdg_config/agents/optional-skills/verifier-building/SKILL.md) · 校准可复用判定器
 
 [Test Oracle 综述][the-oracle-problem-in-software-testing] 和 [The Debugging Book][asserting-expectations-the-debugging-book] 要求解释正确答案如何得知。结合 [Jason Wei 的验证成本分析][asymmetry-of-verification-and-verifier-s]，先判断验证是否比生成更可靠、更便宜。只能检查部分性质时，在判定结果中明确覆盖范围。例如一条 SQL 查询能执行，并不能证明返回了正确的行。
 
@@ -139,7 +139,7 @@
 
 **检验场景**　准备一个格式正确但结论错误的输出，以及一个表达不同但语义正确的输出，分别测误放和误拒。
 
-### [`ablation-study`](optional-skills/ablation-study/SKILL.md) · 限定因果结论
+### [`ablation-study`](../../xdg_config/agents/optional-skills/ablation-study/SKILL.md) · 限定因果结论
 
 [Cohen][empirical-methods-for-artificial-intelligence]、[Trustworthy Online Controlled Experiments][trustworthy-online-controlled-experiments] 和 [Lipton 与 Steinhardt][troubling-trends-in-machine-learning-scholarship] 支持在动手前写出想归因的变化、主要指标与反证。依据 [Bouthillier 等人的研究][accounting-for-variance-in-machine-learning] 控制任务采样、初始化和调参。先按任务配对，重复运行估计同一任务的噪声。十次重复同一任务不能代替十个独立任务。
 
@@ -147,7 +147,7 @@
 
 **检验场景**　若 A 只在启用 B 时有效，比较基线、A、B、A+B 四组。报告 A 在两种 B 状态下分别带来多少变化。
 
-### [`technical-writing`](optional-skills/technical-writing/SKILL.md) · 按读者任务组织内容
+### [`technical-writing`](../../xdg_config/agents/optional-skills/technical-writing/SKILL.md) · 按读者任务组织内容
 
 [Diátaxis][di-taxis-the-compass] 用读者的目标区分文档类型，[Google 的读者分析][audience]、[Defra][how-to-improve-user-needs-defra] 和 [Google 工程文档实践][software-engineering-at-google-documentation] 帮助根据读者已有知识和维护成本取舍内容。要执行操作的读者先看前提和步骤，要决定是否采纳的人先看结论、代价与关键证据。把详细背景链接出去。
 
@@ -155,7 +155,7 @@
 
 **检验场景**　交给值班工程师一份操作说明。读者能否在执行前判断适用范围，执行后识别成功、失败和恢复条件？
 
-### [`agents-md-authoring`](optional-skills/agents-md-authoring/SKILL.md) · 检验仓库指令的净效果
+### [`agents-md-authoring`](../../xdg_config/agents/optional-skills/agents-md-authoring/SKILL.md) · 检验仓库指令的净效果
 
 [Google 的文档实践][software-engineering-at-google-documentation]、[Anthropic 的上下文工程][effective-context-engineering-for-ai-agents] 和 [Agent Skills][equipping-agents-with-agent-skills-anthropic] 提供常驻说明与按需加载的取舍。先查 [Codex][codex-custom-instructions-with-agents-md]、[Copilot][adding-repository-custom-instructions-for-github]、[Claude Code][how-claude-remembers-your-project-claude] 支持的文件名与作用范围，再核实目标工具实际加载了什么。[Agent READMEs][agent-readmes-an-empirical-study-of] 是仓库文件使用情况的观察研究，常见写法未必提高任务成功率。
 

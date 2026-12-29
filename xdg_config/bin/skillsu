@@ -2,7 +2,7 @@
 _sync_local_skills() {
         local script_path source_dir managed_dir target_dir skill name source target
         script_path=$(realpath "${BASH_SOURCE[0]}") || return
-        source_dir="$(dirname "$script_path")/../agents/skills"
+        source_dir="$(dirname "$script_path")/../../agents/skills"
         source_dir=$(realpath "$source_dir") || return
         managed_dir="${SKILLSU_HOME:-$HOME}/.local/share/skillsu/skills"
         target_dir="${SKILLSU_HOME:-$HOME}/.agents/skills"

@@ -46,7 +46,7 @@ Agent 的能力与行为按**触发方式**、**职责边界**和**上下文成�
 1. **能消除错误来源吗？** 优先让默认路径安全、输入无歧义。固定步骤用脚本完成。能机械判定的约束交给类型、Schema、测试或运行时检查。失败信息应指出违反了什么、在哪里核实、怎样复查。不可逆操作需要在执行前控制权限，事后测试只能发现问题。
 2. **缺少操作能力吗？** 复用现有工具。需要新的服务接口、隔离环境或权限控制时再扩展 L1。只对某个工具有效的调用说明随工具维护，见 [Pi 扩展规范](../pi/README.md#extensions)。
 3. **哪些判断需要常驻？** L0 只留跨任务的协作约定、工程原则和默认推进方式。跨工具共识写进 `AGENTS.md`，宿主专属规则写进对应的系统配置。每条处理一个决策，条件和例外放在一起。用删掉后会改变的决策评审规则，不设行数上限。
-4. **哪些方法需要按需加载？** 离开特定入口仍有用、模型又难以可靠推断的方法放 L2。方法可以组合，具体路由和反例见 [Skill 编写规范](skills/README.md)。
+4. **哪些方法需要按需加载？** 离开特定入口仍有用、模型又难以可靠推断的方法放 L2。方法可以组合，具体路由和反例见 [Skill 编写规范](../../agents/skills/README.md)。
 5. **用户需要显式指定任务边界吗？** L3 声明目标、交付物、读写权限和决定权。某个步骤、工具或降级策略直接影响入口承诺时才写入模板，见 [Pi Prompt 规范](../pi/README.md#prompts)。
 
 L2 与 L3 独立选用。两者都不重复 L0 的通用纪律。入口不能假定某个 Skill 一定加载，必要的判断可以在模板中重述，修改时核对两处。各层都使用目标语言的自然工程表达，保留能消除歧义的原始术语。
@@ -108,10 +108,10 @@ xdg_config/
 │   ├── README.md                  # 本文档
 │   ├── AGENTS.md                  # L0 通用协作协议
 │   ├── skills.md                  # 各 Skill 的判断依据与参考资料（供人阅读，不加载）
-│   ├── skills/                    # L2 自建核心工程方法论（全局默认加载）
-│   │   ├── README.md              # Skill 编写与路由规范
-│   │   └── <skill-name>/SKILL.md
 │   └── optional-skills/           # 按需保留的非默认 Skills（不参与 skillsu 自动同步）
+├── agents/skills/                 # L2 自建核心工程方法论（全局默认加载）
+│   ├── README.md                  # Skill 编写与路由规范
+│   └── <skill-name>/SKILL.md
 ├── amp/
 │   └── AGENTS.md -> <dotfiles>/xdg_config/agents/AGENTS.md
 ├── bin/agyprompts                 # Pi 入口转换与同步
@@ -133,11 +133,12 @@ xdg_config/
 
 所有 Agent harness 的安装和同步统一从仓库根目录执行 `make agent`；链接清单只维护在 [Makefile](../../Makefile)，使用绝对路径，仓库位置变化后重新执行即可。它会依次链接共享 `AGENTS.md`、同步 Skills，并配置 Antigravity CLI 和 Prompt。底层实现目标以 `_` 开头，不作为日常入口。仓库内链接为 `xdg_config/amp/AGENTS.md` 与 `xdg_config/pi/agent/AGENTS.md`；home 下另有 `~/.config/AGENT.md`、`~/.codex/AGENTS.md`、`~/.gemini/config/AGENTS.md`。文件名按各 harness 的约定取 `AGENTS.md` 或 `AGENT.md`。
 
-各层编写规范单一入口：**L0** 见本文档第 2 节、**L1（Extensions）** 见 [pi/README.md](../pi/README.md#extensions)、**L2（Skills）** 见 [skills/README.md](skills/README.md)、**L3（Prompts）** 见 [pi/README.md](../pi/README.md#prompts)。
+各层编写规范单一入口：**L0** 见本文档第 2 节、**L1（Extensions）** 见 [pi/README.md](../pi/README.md#extensions)、**L2（Skills）** 见 [agents/skills/README.md](../../agents/skills/README.md)、**L3（Prompts）** 见 [pi/README.md](../pi/README.md#prompts)。
 
 ### 归口原则
 
-- **`xdg_config/agents/`**：工具无关的个人资产（协作协议、自建方法论 Skills）。
+- **`xdg_config/agents/`**：工具无关的个人资产（协作协议与专项 Skills 说明）。
+- **`agents/skills/`**：自建方法论 Skills 的唯一源码。
 - **`~/.agents/skills/`**：存放指向 `skillsu` managed copy 的自建 Skill 软链、第三方 Skills 和本地业务项目链接。修改自建 Skills 时只编辑仓库源码，再运行 `make agent` 更新副本。
 - **`xdg_config/<harness>/`**：依赖特定运行时的配置、扩展、MCP 与快捷键。
   - `prompts/` 的任务语义工具无关，但语法依赖 pi：frontmatter 的 `argument-hint` 与正文的 `${@:-...}` 参数展开是 pi 模板语法；Antigravity CLI 通过 [`agyprompts`](../bin/agyprompts) 默认在 `~/.gemini/config/skills/` 生成带 `disable-model-invocation: true` 的纯 `/` 命令，避免与 L2 Skills 竞争自动路由。
@@ -158,7 +159,7 @@ node --test script/skill/lint.test.mjs
 xdg_config/bin/agyprompts --dry-run
 ```
 
-第一项检查资源契约和模板转换，第二项离线验证语义 lint 的判定逻辑，第三项预览本机 Prompt 同步差异。在线语义检查会发送 Skill 内容，按 [Semantic lint](skills/README.md#semantic-lint) 单独决定是否运行。
+第一项检查资源契约和模板转换，第二项离线验证语义 lint 的判定逻辑，第三项预览本机 Prompt 同步差异。在线语义检查会发送 Skill 内容，按 [Semantic lint](../../agents/skills/README.md#semantic-lint) 单独决定是否运行。
 
 `make agent` 还会从远端安装第三方 Skills 并更新 Antigravity 配置链接。只同步 Prompt 时可单独运行 `xdg_config/bin/agyprompts`，先检查同名目标是否有本地内容，完成后再次预览应显示 `up to date`。
 
@@ -166,7 +167,7 @@ xdg_config/bin/agyprompts --dry-run
 
 ## 6. 自建 Skills 清单
 
-按高频工程工作流盘点为四组（共 7 个默认全局加载的 Skill），其余暂不常用的专项 Skill 与厂商手册收纳在 [optional-skills/](optional-skills/) 中保留源码、不进入默认路由。这只是给人看的目录，真正加载仍看各 skill 的名称和描述；不同组的 skill 可以在一次任务里组合使用，没有固定先后。
+按高频工程工作流盘点为四组（共 7 个默认全局加载的 Skill），其余暂不常用的专项 Skill 与厂商手册收纳在 [xdg_config/agents/optional-skills/](optional-skills/) 中保留源码、不进入默认路由。这只是给人看的目录，真正加载仍看各 skill 的名称和描述；不同组的 skill 可以在一次任务里组合使用，没有固定先后。
 
 - **理解现状与排障**
   - 对象是现有代码：`code-reading`（改代码或解释前，摸清模块边界、归属、调用链与 diff 对调用方的可见影响）
@@ -180,7 +181,7 @@ xdg_config/bin/agyprompts --dry-run
 - **交付提交**
   - 对象是提交：`git-commit`（把改动拆成可独立核查的原子提交并撰写清晰提交说明）
 
-分类只在本节维护。`metadata.kind` 仍只标注写法：判断方法（`strategy`）、具体操作（`tactic`），或需要一起使用的判断与操作（`practice`）。它不参与上面的分组。详见 [Skill 编写规范](skills/README.md)和[各 Skill 的判断依据](skills.md)。
+分类只在本节维护。`metadata.kind` 仍只标注写法：判断方法（`strategy`）、具体操作（`tactic`），或需要一起使用的判断与操作（`practice`）。它不参与上面的分组。详见 [Skill 编写规范](../../agents/skills/README.md)和[各 Skill 的判断依据](skills.md)。
 
 ## 附录
 
@@ -192,7 +193,7 @@ xdg_config/bin/agyprompts --dry-run
 - **判断**。先看能否消除重复读取。若两种方案都能达标，我倾向于省掉缓存和失效逻辑。若仍需缓存，先确认业务允许数据滞后多久。
 - **实践**。在已授权的优化任务中，先测基线，再用相同负载复测。引入缓存后，还要验证数据更新时读者能否在约定时间内看到新值。
 
-个人 `AGENTS.md` 记录通用实践，Skills 展开专项方法。例如，同条件复测是通用要求，如何选择测试层和真实入口见[行为测试 Skill](skills/behavior-testing/SKILL.md)。
+个人 `AGENTS.md` 记录通用实践，Skills 展开专项方法。例如，同条件复测是通用要求，如何选择测试层和真实入口见[行为测试 Skill](../../agents/skills/behavior-testing/SKILL.md)。
 
 ### 工程原则参考的设计法则
 

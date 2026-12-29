@@ -12,7 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS_MD = ROOT / "xdg_config/agents/AGENTS.md"
 AGENTS_README = ROOT / "xdg_config/agents/README.md"
-SKILLS_DIR = ROOT / "xdg_config/agents/skills"
+SKILLS_DIR = ROOT / "agents/skills"
 PROMPTS_DOC = ROOT / "xdg_config/pi/agent/prompts.md"
 PROMPTS_DIR = ROOT / "xdg_config/pi/agent/prompts"
 EXTENSIONS_DIR = ROOT / "xdg_config/pi/agent/extensions"

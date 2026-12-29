@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL("../../xdg_config/agents/skills/", import.meta.url));
+const root = fileURLToPath(new URL("../../agents/skills/", import.meta.url));
 const model = { provider: "google", id: "gemini-decision-2" };
 
 export const fit = {
