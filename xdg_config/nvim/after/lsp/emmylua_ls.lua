@@ -5,6 +5,7 @@ return {
 	---@type lspconfig.settings.emmylua_ls
 	settings = {
 		emmylua = {
+			codeLens = { enable = false },
 			workspace = {
 				library = {
 					"$VIMRUNTIME/lua",
