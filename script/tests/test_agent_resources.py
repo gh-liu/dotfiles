@@ -13,10 +13,12 @@ ROOT = Path(__file__).resolve().parents[2]
 AGENTS_MD = ROOT / "xdg_config/agents/AGENTS.md"
 AGENTS_README = ROOT / "xdg_config/agents/README.md"
 SKILLS_DIR = ROOT / "agents/skills"
+OPTIONAL_SKILLS_DIR = ROOT / "xdg_config/agents/optional-skills"
 PROMPTS_DOC = ROOT / "xdg_config/pi/agent/prompts.md"
 PROMPTS_DIR = ROOT / "xdg_config/pi/agent/prompts"
 EXTENSIONS_DIR = ROOT / "xdg_config/pi/agent/extensions"
 AGYPROMPTS = ROOT / "xdg_config/bin/agyprompts"
+SKILLSU = ROOT / "xdg_config/bin/skillsu"
 
 VALID_KINDS = {"strategy", "tactic", "practice"}
 VALID_EXPOSURES = {"codemode", "direct", "deferred", "model-only"}
@@ -174,11 +176,22 @@ class SkillContractTests(unittest.TestCase):
                 if ref_indices:
                     self.assertEqual(ref_indices, [len(body_lines) - 1], f"{name} References: must be final line")
 
+                linked_paths: set[Path] = set()
                 for rel_target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", body):
                     if re.match(r"^[a-z]+://", rel_target) or rel_target.startswith("#"):
                         continue
                     target_path = (skill_dir / rel_target.split("#", 1)[0]).resolve()
                     self.assertTrue(target_path.exists(), f"{name} broken relative link: {rel_target}")
+                    linked_paths.add(target_path)
+
+                refs_dir = skill_dir / "references"
+                if refs_dir.is_dir():
+                    for ref_file in sorted(refs_dir.glob("*.md")):
+                        self.assertIn(
+                            ref_file.resolve(),
+                            linked_paths,
+                            f"{name} reference {ref_file.name} must be linked from SKILL.md",
+                        )
 
     def test_agents_readme_skill_inventory_matches_directory(self) -> None:
         readme = AGENTS_README.read_text(encoding="utf-8")
@@ -190,6 +203,47 @@ class SkillContractTests(unittest.TestCase):
         self.assertEqual(len(documented_list), len(set(documented_list)), "duplicate skill in agents/README.md")
         actual = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir()}
         self.assertEqual(set(documented_list), actual)
+
+    def test_optional_skills_do_not_collide_with_default_skills(self) -> None:
+        if not OPTIONAL_SKILLS_DIR.is_dir():
+            return
+        default_names = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir()}
+        optional_dirs = sorted(p for p in OPTIONAL_SKILLS_DIR.iterdir() if p.is_dir())
+        optional_names = {p.name for p in optional_dirs}
+        self.assertTrue(
+            default_names.isdisjoint(optional_names),
+            f"duplicate skill in default and optional dirs: {default_names & optional_names}",
+        )
+        for skill_dir in optional_dirs:
+            with self.subTest(optional_skill=skill_dir.name):
+                skill_file = skill_dir / "SKILL.md"
+                self.assertTrue(skill_file.is_file())
+                fields, body = parse_frontmatter(skill_file.read_text(encoding="utf-8"))
+                self.assertEqual(fields.get("name"), skill_dir.name)
+                for rel_target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", body):
+                    if re.match(r"^[a-z]+://", rel_target) or rel_target.startswith("#"):
+                        continue
+                    target_path = (skill_dir / rel_target.split("#", 1)[0]).resolve()
+                    self.assertTrue(target_path.exists(), f"{skill_dir.name} broken relative link: {rel_target}")
+
+    def test_skillsu_local_only_syncs_default_skills_and_references(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            xdg_data = home / ".local/share"
+            env = {"HOME": str(home), "XDG_DATA_HOME": str(xdg_data), "PATH": "/usr/bin:/bin"}
+            subprocess.run([str(SKILLSU), "--local-only"], cwd=ROOT, env=env, check=True, stdout=subprocess.PIPE)
+            installed_dir = home / ".agents/skills"
+            expected_names = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir()}
+            installed_names = {p.name for p in installed_dir.iterdir()}
+            self.assertEqual(installed_names, expected_names)
+            for src in SKILLS_DIR.iterdir():
+                if not src.is_dir():
+                    continue
+                refs = src / "references"
+                if refs.is_dir():
+                    for ref in refs.glob("*.md"):
+                        self.assertTrue((installed_dir / src.name / "references" / ref.name).is_file())
+            subprocess.run([str(SKILLSU), "--local-only"], cwd=ROOT, env=env, check=True, stdout=subprocess.PIPE)
 
 
 class PromptContractTests(unittest.TestCase):
@@ -233,6 +287,12 @@ class PromptContractTests(unittest.TestCase):
         templates = sorted(PROMPTS_DIR.glob("*.md"))
         self.assertTrue(templates, "expected at least one prompt template")
         prompt_names = {p.stem for p in templates}
+        default_skill_names = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir()}
+        rendered_command_names = {"implementation-plan" if n == "plan" else n for n in prompt_names}
+        self.assertTrue(
+            rendered_command_names.isdisjoint(default_skill_names),
+            f"command names collide with default skills: {rendered_command_names & default_skill_names}",
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             dst = Path(tmp)
@@ -297,6 +357,11 @@ class PromptContractTests(unittest.TestCase):
                             body,
                             rf"(?<![\w/])/{re.escape(other)}\b",
                             f"{name}.md must not hardcode /{other}",
+                        )
+                    for skill_name in default_skill_names:
+                        self.assertFalse(
+                            names_skill(body, skill_name),
+                            f"{name}.md must stay decoupled and not name skill {skill_name!r}",
                         )
 
                     output_name = "implementation-plan" if name == "plan" else name

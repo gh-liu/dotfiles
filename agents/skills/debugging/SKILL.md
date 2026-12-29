@@ -1,6 +1,6 @@
 ---
 name: debugging
-description: Diagnose the root cause of a software failure or regression. Use when investigating an observed failure across code, logs, metrics, traces, or runtime environments, isolating failure triggers, or falsifying competing hypotheses with evidence. Skip explaining normal code behavior or defining requirements.
+description: Diagnose the root cause of a software failure or regression. Use when isolating a failure trigger or testing competing causes against code, logs, traces, or runtime conditions. Skip explaining normal behavior.
 metadata:
   kind: strategy
 ---

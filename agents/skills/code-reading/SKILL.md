@@ -1,13 +1,13 @@
 ---
 name: code-reading
-description: Trace execution paths and explain code behavior or edit impact. Use when mapping a module's boundaries, ownership, and indirect callers before an edit, walking through concrete inputs and outputs, following direct or indirect calls, or comparing effects on callers before and after a diff. Skip requests for a file location or line number alone.
+description: Explain how code behaves and who a change affects. Use when tracing execution, ownership, indirect callers, or the observable effects of a diff. Skip defect reviews and symbol lookups.
 metadata:
   kind: strategy
 ---
 
 # Code reading
 
-Read existing code to map its boundaries and ownership, assess caller impact before an edit, trace how a concrete input produces an observable result, and explain behavior or diff effects to a reader. For a walkthrough, trace the execution path; for a diff, explain the observable change for callers. Skip this work for symbol-location lookups alone.
+Read existing code to map its boundaries and ownership, assess caller impact before an edit, trace how a concrete input produces an observable result, and explain behavior or diff effects to a reader. For a walkthrough, trace the execution path; for a diff, explain the observable change for callers. Skip symbol-location lookups alone, defect reviews, and failure root-cause diagnosis.
 
 ## Map boundaries and ownership
 
@@ -32,10 +32,8 @@ Read existing code to map its boundaries and ownership, assess caller impact bef
 
 ## Examples
 
-**Walk through one request.** For “What does the export endpoint return?”, trace the HTTP handler into the queue and back. A successful enqueue returns a job ID, not a PDF; the worker renders the file later.
+**Walk through one request.** For "What does the export endpoint return?", trace the HTTP handler into the queue and back: a successful enqueue returns a job ID, not a PDF; the worker renders the file later.
 
-**Explain the effect of a diff.** Instead of “The worker now reads `deadline` instead of `timeout`”, say “Child jobs now inherit the export's deadline, so page rendering stops when the export times out. Previously the worker ignored the deadline under the old field name.”
-
-**Name ownership, not just the symptom.** The renderer now frees the tab's frame buffer after the last callback reads it. Previously, closing the tab freed the buffer while a callback could still use it.
+**Explain the effect of a diff.** Instead of "The worker now reads `deadline` instead of `timeout`", say "Child jobs now inherit the export's deadline, so page rendering stops when the export times out. Previously the worker ignored the deadline under the old field name."
 
 References: Peter Naur, *Programming as Theory Building* (Microprocessing and Microprogramming 1985); Sean Goedecke, *How to read code*; Felienne Hermans, *The Programmer's Brain*; Jonathan Sillito et al., *Questions Programmers Ask During Software Evolution Tasks*.

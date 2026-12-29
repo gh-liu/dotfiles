@@ -41,9 +41,9 @@
 
 **检验场景**　若坏版本同时换了依赖和配置，单独回退其中一项能否改变同一个失败结果？
 
-## 定义问题与方案
+## 定义问题与选择方案
 
-这组的对象是要解决的问题、完成标准和候选方案。
+这组的对象是要解决的问题、完成标准、候选方案与量化比较。
 
 ### [`problem-definition`](../../agents/skills/problem-definition/SKILL.md) · 界定真实问题与可观察通过条件
 
@@ -65,9 +65,21 @@
 
 **检验场景**　缓存位置与失效策略通常可以组合。哪种部署条件会使其中某个组合不可行？
 
-## 实现与验证
+### [`decision-analysis`](../../agents/skills/decision-analysis/SKILL.md) · 量化比较与稳定性检验
 
-这组的对象是代码实现结构和可观察软件行为。
+[NASA 决策分析][nasa-6-8-decision-analysis]、[GOV.UK MCDA 指南][gov-uk-mcda] 与 [Keeney 和 Raiffa][decisions-with-multiple-objectives] 指出，加权评分只在资格明确、指标尺度可比且满足可加性时成立。先排除确定违反硬约束的候选；若有候选资格未明或合格不足两个，就停在筛选阶段。为每项指标定义 0–1 尺度与单位后，再按这段改善对用户的价值确定权重；串联瓶颈或互补能力会破坏可加性，此时应停止加权汇总并转向直接可测结果。借助模型做判断性评分时，参考 [MT-Bench 与 Chatbot Arena][judging-llm-as-a-judge] 保持证据呈现对称、成对比较交换顺序、区分评分与置信度，并逐次核对返回状态与答案类型。输入完整后用代码复算并做权重/评分敏感性分析，只有唯一领先且结论稳定时才推荐。
+
+**检验场景**　A 得分为 (1, 0)、B 为 (0, 1)；权重在 0.6/0.4 与 0.4/0.6 之间翻转领先者时，是否报告 0.5 分界点并保留推荐？
+
+## 规划与实现
+
+这组的对象是已定方案的实施步骤与代码实现结构。
+
+### [`implementation-planning`](../../agents/skills/implementation-planning/SKILL.md) · 将已定方案拆成可验证的实施步骤
+
+结合 [Specification by Example][specification-by-example]、[Given–When–Then][given-when-then]、[Example Mapping][cucumber-example-mapping] 与 [NASA 需求验证矩阵][nasa-appendix-d-rvm]，从已选定方案出发检查代码、契约与测试，将每条重要规则落成带起始条件、动作、预期结果和禁止副作用的具体用例，映射到已有检查与待补用例，并按依赖顺序给出影响文件与验证方法。遇到局部未决决策时只标出受阻步骤，继续规划独立部分；简单局部修复保持轻量。
+
+**检验场景**　首次扣款成功但响应丢失后重试，计划是否覆盖最终扣款次数核对，并将未决的重试返回值语义单独标出？
 
 ### [`code-implementation`](../../agents/skills/code-implementation/SKILL.md) · 围绕变化组织实现与安全边界
 
@@ -77,6 +89,10 @@
 
 **检验场景**　替换输入格式时，哪些业务调用点还要重复判断字段是否合法？提取函数后是否真的减少了这种依赖？
 
+## 测试、评审与验证
+
+这组的对象是测试设计、观点/产物评审与结果验收判定。
+
 ### [`behavior-testing`](../../agents/skills/behavior-testing/SKILL.md) · 设计能捕获错误的测试
 
 用 [Feathers][working-effectively-with-legacy-code] 的替换点控制难以构造的依赖，按 [Google 的测试替身章节][software-engineering-at-google] 与 [测试保真度指南][google-testing-blog-increase-test-fidelity] 考虑替身偏差。[Google 的行为测试建议][test-behaviors-not-methods] 和 [Playwright 指南][playwright-best-practices] 共同指向调用方可观察的断言。若行为依赖数据库事务或文件权限，在获授权的环境中用真实组件验证该契约。若只能使用替身，说明还缺少哪些证据。
@@ -84,6 +100,18 @@
 [Yuan 等人的研究][simple-testing-can-prevent-most-critical] 说明在所研究的系统中，简单的错误处理测试也能发现严重缺陷，[Luo 等人的研究][an-empirical-analysis-of-flaky-tests] 和 [Fowler][eradicating-non-determinism-in-tests] 补充不稳定测试的成因。注入写失败时同时看返回值、残留状态和重试。遇到偶发失败先隔离时间、顺序与共享状态，保留首次失败证据。
 
 **检验场景**　模拟写入失败后，检查调用方收到的错误、持久化状态和重试效果。只断言 mock 调用次数会漏掉什么？
+
+### [`critical-review`](../../agents/skills/critical-review/SKILL.md) · 审查观点、设计产物与代码改动
+
+[Wiegers][peer-reviews-in-software-a-practical]、[Software Engineering at Google][software-engineering-at-google-code-review] 与 [Google 评审指南][google-what-to-look-for-in] 界定了评审目标与检查范围，[微软的评审研究][expectations-outcomes-and-challenges-of-modern] 与 [Google 的反馈建议][better-feedback-makes-for-faster-reviews]、[尊重式评审实践][google-testing-blog-code-health-respectful] 强调可回应性与影响排序。按产物成熟度匹配证据：观点与结论看前提和推理，提案看问题与假设，规格看契约能否拒绝近似错误，计划看依赖与可验证性，代码或配置看可达触发条件、基线对比与不变量。每条重要发现先尝试反证，撤销被推翻的项，区分确认缺陷、未核实风险和可选建议。
+
+**检验场景**　看到可空字段被解引用时，是否先查入口校验和调用路径，并在基线已有该问题时避免误报为新增回归？
+
+### [`verification`](../../agents/skills/verification/SKILL.md) · 对照既定要求收集证据并做三态判定
+
+参考 [Software Engineering at Google · 测试概览][software-engineering-at-google-testing]、[Google 偶发测试治理][google-flaky-tests]、[NASA 验证计划大纲][nasa-appendix-i-vv]、[ETSI 判定规则][etsi-verdict-rules] 与 [Test Oracle 综述][the-oracle-problem-in-software-testing]，逐项核对预期结果来源、最小充分检查与适用版本条件。独立观察最终状态；对禁止发生的副作用，必要时核查操作记录以防事后还原掩盖违规。原检查受阻时仅用能证明同一主张的替代检查并公开缺口；冲突观察全部保留，单次重试通过不能抹去已确认违规。总判定遵循严格优先级：任一要求确认违反判 `Fail`，否则任一要求未决判 `Inconclusive`，全部有充分证据通过才判 `Pass`。
+
+**检验场景**　一项检查因环境缺失受阻、另一项证实重复扣款时，分项是否为 `Inconclusive` 与 `Fail`，总判定是否为 `Fail`？
 
 ## 交付提交
 
@@ -101,7 +129,7 @@
 
 以下专项技能保留源码与参考资料，不参与默认全局加载，按需启用。
 
-### [`performance-profiling`](../../xdg_config/agents/optional-skills/performance-profiling/SKILL.md) · 识别测量偏差
+### [`performance-profiling`](optional-skills/performance-profiling/SKILL.md) · 识别测量偏差
 
 [SRE 黄金信号][google-sre-sre-responsibilities-and-management] 和 [The Tail at Scale][the-tail-at-scale] 从用户看到的延迟、流量与错误出发，[Gregg《Systems Performance》][systems-performance] 和 [USE 检查表][use-method-linux-checklist] 从资源使用、排队与错误查找原因。先定位端到端关键路径，再用 [Gregg 的 Off-CPU 分析][linux-perf-events-off-cpu-time] 检查等待与阻塞。仅看 CPU 火焰图会遗漏线程未运行时的耗时。
 
@@ -116,20 +144,6 @@
 [Helland][life-beyond-distributed-transactions] 讨论跨实体事务不可依赖时的设计，[AWS 的幂等 API 实践][making-retries-safe-with-idempotent-apis] 补充重试时怎样辨认同一意图。两个请求载荷相同也可能是两次购买。定义请求身份、冲突参数的处理和去重期限，再决定跨边界采用同步协调、异步收敛还是补偿。
 
 **检验场景**　订单已提交但库存消息重复到达时，哪个边界拥有去重责任？何时允许短暂不一致？
-
-### [`design-review`](optional-skills/design-review/SKILL.md) · 审查设计产物
-
-设计评审的对象是提案、规格或计划。先看问题是否成立、假设是否站得住、通过条件能否拒绝近似反例。早期提案不能用代码路径或测试结果来证明。
-
-**检验场景**　一份还没有实现细节的提案，是否被误要求提供文件级证据？
-
-### [`code-review`](optional-skills/code-review/SKILL.md) · 审查代码改动
-
-[Wiegers][peer-reviews-in-software-a-practical]、[Software Engineering at Google][software-engineering-at-google-code-review] 和 [Google 评审指南][google-what-to-look-for-in] 说明评审目标和检查范围，[微软的评审研究][expectations-outcomes-and-challenges-of-modern] 和 [Google 的评审研究][modern-code-review-a-case-study] 还强调理解变更和知识传递。代码评审的对象是 diff、提交或实现。先从调用方契约复述变化，检查基线，用可达触发条件证明具体后果。论文中的团队观察不能决定本项目的阻塞等级。
-
-[Google 的小变更指南][small-cls] 让评审对象便于理解，[Google 的反馈建议][better-feedback-makes-for-faster-reviews] 和 [尊重式评审实践][google-testing-blog-code-health-respectful] 让意见便于回应。较大的原子变更也可能合理。若拆分会让任一阶段破坏接口，应优先解释迁移顺序。报告里把确认缺陷、待核实风险和偏好分开。
-
-**检验场景**　基线也能触发的异常，是否被误报成当前 diff 引入的回归？可选建议是否被当作阻塞项？
 
 ### [`verifier-building`](optional-skills/verifier-building/SKILL.md) · 校准可复用判定器
 
@@ -298,3 +312,11 @@
 [c4-model-review-checklist]: <https://c4model.com/diagrams/checklist> "C4 Model · Review Checklist"
 [what-to-consider-when-visualizing-data]: <https://www.datawrapper.de/blog/colorblindness-part2> "What to consider when visualizing data for colorblind readers"
 [complex-images]: <https://www.w3.org/WAI/tutorials/images/complex/> "Complex Images"
+[gov-uk-mcda]: <https://analysisfunction.civilservice.gov.uk/policy-store/an-introductory-guide-to-mcda/> "An Introductory Guide to Multi-Criteria Decision Analysis (MCDA)"
+[decisions-with-multiple-objectives]: <https://www.cambridge.org/core/books/decisions-with-multiple-objectives/DEF338459C327778C3F8C4C4A682032F> "Decisions with Multiple Objectives"
+[judging-llm-as-a-judge]: <https://arxiv.org/abs/2306.05685> "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena"
+[nasa-appendix-d-rvm]: <https://www.nasa.gov/reference/appendix-d-requirements-verification-matrix/> "Appendix D: Requirements Verification Matrix - NASA"
+[software-engineering-at-google-testing]: <https://abseil.io/resources/swe-book/html/ch11.html> "Software Engineering at Google · Testing Overview"
+[google-flaky-tests]: <https://testing.googleblog.com/2016/05/flaky-tests-at-google-and-how-we.html> "Flaky Tests at Google and How We Mitigate Them"
+[nasa-appendix-i-vv]: <https://www.nasa.gov/reference/appendix-i-verification-and-validation-plan-outline/> "Appendix I: Verification and Validation Plan Outline - NASA"
+[etsi-verdict-rules]: <https://www.etsi.org/deliver/etsi_es/201800_201899/20187301/04.17.01_60/es_20187301v041701p.pdf> "ETSI ES 201 873-1 V4.17.1 §24.1"
