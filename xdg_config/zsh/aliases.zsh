@@ -66,7 +66,7 @@ extract() {
 }
 # }}}
 
-# 2. Git (g, gco, gcb, gst, glog/glogp, fzf: fo/fro) {{{
+# 2. Git (g, gco, gcb, gst, glog/glogp, fzf: gcof/gcorf) {{{
 alias g='git'
 alias gco='git checkout'
 alias gcb='git checkout -b'
@@ -91,17 +91,25 @@ glogp() {
 		less -XRS --quit-if-one-screen
 }
 
-fo() { # [f]uzzy check[o]ut local branch
+gcof() { # [g]it [c]heck[o]ut [f]uzzy local branch
 	local branch
 	branch=$(git branch --no-color --sort=-committerdate --format='%(refname:short)' |
-		fzf --header 'git checkout' --preview 'git log --oneline --graph --color=always -n 30 {}')
+		fzf --header 'git checkout' \
+			--preview 'git log --oneline --graph --color=always -n 30 {}' \
+			--preview2 'git show --no-patch --format=fuller {} 2>/dev/null' \
+			--preview-window='right:65%:border-left' \
+			--preview2-window='35%' )
 	[[ -n "$branch" ]] && git checkout "$branch"
 }
 
-fro() { # [f]uzzy [r]emote check[o]ut
+gcorf() { # [g]it [c]heck[o]ut [r]emote [f]uzzy branch
 	local branch
 	branch=$(git branch --no-color --sort=-committerdate --format='%(refname:short)' --remote |
-		fzf --header 'git checkout remote' --preview 'git log --oneline --graph --color=always -n 30 {}')
+		fzf --header 'git checkout remote' \
+			--preview 'git log --oneline --graph --color=always -n 30 {}' \
+			--preview2 'git show --no-patch --format=fuller {} 2>/dev/null' \
+			--preview-window='right:65%:border-left' \
+			--preview2-window='35%' )
 	[[ -n "$branch" ]] && git checkout -t "$branch"
 }
 # }}}
