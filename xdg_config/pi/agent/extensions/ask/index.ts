@@ -75,7 +75,7 @@ export const askQuestion = defineTool({
   renderShell: "self",
   promptSnippet: "Ask the user structured questions when requirements or decisions need clarification.",
   promptGuidelines: [
-    "Use ask_question when requirements, scope, or trade-offs are ambiguous and a user decision is needed; do not use it for trivial yes/no questions or when the answer is already established.",
+    "Use ask_question when requirements, scope, or trade-offs are ambiguous and a user decision is needed; do not use it for trivial yes/no questions or when the answer is already established. Call it separately from actions that depend on the answer: a skipped or cancelled question grants no approval.",
     "When using ask_question, mark a single-select option as `(Recommended)` only when clear objective engineering evidence or constraints support that default; keep personal preferences, symmetric trade-offs, and multi-select choices neutral. Do not require a recommendation.",
     "In ask_question, set `multiSelect` to true whenever options are not mutually exclusive; do not add 'select all that apply' because the interaction supplies that guidance.",
   ],

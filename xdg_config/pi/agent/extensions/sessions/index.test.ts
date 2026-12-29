@@ -35,6 +35,7 @@ test("lists only session metadata across projects, with readable paths and direc
   const readme = fileURLToPath(new URL("./README.md", import.meta.url));
   expect(listSessions.exposure).toBe("direct");
   expect(listSessions.promptSnippet).toContain("Pi sessions");
+  expect(listSessions.promptGuidelines?.[0]).toContain("authorized scope");
   expect(listSessions.description).toContain(readme);
   expect(listSessions.description).not.toMatch(/before first use/i);
   expect(listSessions.description.replace(readme, "").length).toBeLessThan(350);
