@@ -54,7 +54,9 @@ local function attach_ts(buf, caps)
 			local wo = vim.wo[win][0]
 			if
 				not vim.wo[win].diff
-				and (wo.foldmethod == "manual" or (wo.foldmethod == "expr" and wo.foldexpr == "v:lua.vim.lsp.foldexpr()"))
+				and (
+					wo.foldmethod == "manual" or (wo.foldmethod == "expr" and wo.foldexpr == "v:lua.vim.lsp.foldexpr()")
+				)
 			then
 				wo.foldmethod, wo.foldexpr, wo.foldtext = "expr", "v:lua.vim.treesitter.foldexpr()", ""
 			end
@@ -137,14 +139,12 @@ api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
 
 --====== mini.nvim {{{
 vim.pack.add({ "https://github.com/nvim-mini/mini.nvim" })
--- mini.files is lazy-loaded by after/plugin/mini_files.lua (implementation in lua/liu/mini_files.lua).
 
 package.preload["nvim-web-devicons"] = function()
 	require("mini.icons").mock_nvim_web_devicons()
 	return package.loaded["nvim-web-devicons"]
 end
 
--- Project-local .nvim.lua may configure vim.g.minihipatterns_highlighters.
 require("mini.hipatterns").setup({})
 require("mini.pairs").setup({ modes = { insert = true, command = true, terminal = false } })
 
