@@ -482,7 +482,7 @@ test("subagent exposes plain enum schema, parallel mode, and model-only exposure
   expect(subagent.promptGuidelines?.[1]).toContain("separate git worktree cwd values");
   expect(subagent.promptGuidelines?.[1]).toContain("read-only calls may share the parent directory");
   expect(subagent.description).toContain(readme);
-  expect(subagent.description).toContain("user approvals are never bypassed");
+  expect(subagent.description).toContain("Parent permission hooks are not inherited");
   expect(subagent.description).toContain("one bounded task");
   expect(subagent.description).toContain("separate git worktree cwd values");
   expect(subagent.description).not.toContain("Before first use");
@@ -672,7 +672,7 @@ test("Scout never falls back to the parent when unconfigured or unresolvable", a
   const unconfigured = await scout.execute("scan", { description: "Trace", task: "Locate fixture" }, undefined, undefined, ctx);
   expect(unconfigured.isError).toBe(true);
   expect(unconfigured.details).toMatchObject({ status: "error", writeBoundary: "advisory-readonly", uiBadge: "Read-only" });
-  expect(unconfigured.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("scout.model") });
+  expect(unconfigured.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("subagent.scout.model") });
 
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({ subagent: { scout: { model: "fixture/missing" } } }));
   const unresolvable = await scout.execute("scan-missing", { description: "Trace", task: "Locate fixture" }, undefined, undefined, ctx);
@@ -736,8 +736,11 @@ test("readOnly mode restricts child tools to read/grep/find/ls/codemode and rend
   expect(result.details.writeBoundary).toBe("strict-readonly");
   expect(result.details.uiBadge).toBe("Read-only");
   expect(result.content).toEqual([{ type: "text", text: "Read-only inspection complete." }]);
+  expect(result.details.entries).toContainEqual(expect.objectContaining({ kind: "tool", name: "codemode", status: "ok" }));
   expect(requests[0].tools.map((entry: any) => entry.function.name).sort()).toEqual(["codemode", "find", "grep", "ls", "read"]);
+  expect(JSON.stringify(requests[1]?.messages ?? [])).toContain("READ_ONLY_SENTINEL");
   expect(JSON.stringify(requests[0])).toContain("write/edit/bash tools");
+  expect(JSON.stringify(requests[0])).toContain("parent or agent session transcripts");
   initTheme("dark", false);
   const theme = { fg: (_color: string, text: string) => text } as any;
   // Self-contained: Read-only renders from details.uiBadge even without ctx.args.

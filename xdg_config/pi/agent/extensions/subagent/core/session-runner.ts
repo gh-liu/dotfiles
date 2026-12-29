@@ -197,7 +197,7 @@ export async function runChildSession(
     childStarted = true;
 
     // prompt() awaits retries, compaction, and continuation, unlike a single agent_end event.
-    await session.prompt(spec.promptText);
+    await session.prompt(spec.promptText, { expandPromptTemplates: false });
     await session.waitForIdle();
     cancellation.check();
 

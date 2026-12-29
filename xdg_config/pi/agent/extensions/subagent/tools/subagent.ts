@@ -5,7 +5,7 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { createCodemodeExtension, defineTool, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { MAX_HANDOFF_BYTES } from "../core/bounds.ts";
 import { resolveRoleConfig } from "../core/role-settings.ts";
-import { runChildSession } from "../core/session-runner.ts";
+import { failureResult, runChildSession } from "../core/session-runner.ts";
 import {
   THINKING_LEVELS,
   type ChildAgentSpec,
@@ -26,7 +26,7 @@ const readmePath = fileURLToPath(new URL("../README.md", import.meta.url));
 export function handoffPrompt(readOnly: boolean): string {
   const intro = readOnly
     ? "You are a fresh, one-shot strict-readonly child agent. Complete only the assigned task in the working directory without modifying files or running shell commands. You cannot see the parent conversation. Unless the task explicitly names a session file to inspect, do not search for or read parent or agent session transcripts. Follow applicable project guidance and skills, but do not delegate or launch other agents. This is context isolation, not an OS sandbox."
-    : "You are a fresh, one-shot child agent. Complete only the assigned task in the working directory. You cannot see the parent conversation. Follow applicable project guidance and skills, but do not delegate or launch other agents. This is context isolation, not a sandbox. Do not make unrelated changes or revert other people's work.";
+    : "You are a fresh, one-shot child agent. Complete only the assigned task in the working directory. You cannot see the parent conversation. Do not search for or read parent or agent session transcripts unless the task explicitly names a session file to inspect. Follow applicable project guidance and skills, but do not delegate or launch other agents. Execute only work already authorized by the parent brief; parent permission hooks are not inherited, and this is not an OS sandbox. If a requested operation needs additional approval, is destructive, or causes an external side effect outside the brief, stop and report the blocker instead of proceeding. Do not make unrelated changes or revert other people's work.";
   const tools = readOnly
     ? "You have only read, grep, find, ls, and codemode tools. Prefer a single codemode script when batching multiple reads or searches. Parent extensions, MCP tools, write/edit/bash tools, and extension-registered dynamic providers (such as classifier or image models not in static config) are unavailable even if mentioned in inherited guidance or skills."
     : "You have only read, write, edit, bash, and codemode tools. Prefer a single codemode script when batching multiple reads, searches, or tool calls. Parent extensions, MCP tools, and extension-registered dynamic providers (such as classifier or image models not in static config) are unavailable even if mentioned in inherited guidance or skills.";
@@ -64,13 +64,33 @@ export function runSubagent(
   onUpdate: ((result: Result) => void) | undefined,
   ctx: RunnerContext,
 ): Promise<Result> {
-  const config = resolveRoleConfig("subagent", ctx.cwd, getAgentDir(), ctx.isProjectTrusted());
-  const request = {
-    ...params,
-    model: params.model ?? config.model,
-    thinking: params.thinking ?? config.thinkingLevel,
-  };
-  return runChildSession(buildSubagentSpec(request), request, signal, onUpdate, ctx);
+  const startedAt = Date.now();
+  const writeBoundary = params.readOnly === true ? "strict-readonly" : "writable";
+  const uiBadge = params.readOnly === true ? "Read-only" : undefined;
+  if (signal?.aborted) {
+    return Promise.resolve(failureResult("cancelled", "Subagent cancelled.", ctx, {
+      startedAt,
+      writeBoundary,
+      uiBadge,
+    }));
+  }
+
+  try {
+    const config = resolveRoleConfig("subagent", ctx.cwd, getAgentDir(), ctx.isProjectTrusted());
+    const request = {
+      ...params,
+      model: params.model ?? config.model,
+      thinking: params.thinking ?? config.thinkingLevel,
+    };
+    return runChildSession(buildSubagentSpec(request), request, signal, onUpdate, ctx);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return Promise.resolve(failureResult("error", `Subagent failed: ${message}`, ctx, {
+      startedAt,
+      writeBoundary,
+      uiBadge,
+    }));
+  }
 }
 
 export const delegationParameters = Type.Object({
@@ -111,7 +131,7 @@ export const delegationParameters = Type.Object({
 export const subagent = defineTool({
   name: "subagent",
   label: "Subagent",
-  description: `Delegate one bounded task to a fresh Pi session with isolated context, not an OS sandbox. Use for independent work, fresh-context execution, or strict read-only analysis; edits may persist after cancellation and user approvals are never bypassed. Parallel writable children require separate git worktree cwd values. Reference: ${readmePath} (isolation, permissions, cancellation, and handoff semantics).`,
+  description: `Delegate one bounded task to a fresh Pi session with isolated context, not an OS sandbox. Use for independent work, fresh-context execution, or strict read-only analysis; edits may persist after cancellation. Parent permission hooks are not inherited; delegate only authorized work. Parallel writable children require separate git worktree cwd values. Reference: ${readmePath}.`,
   promptSnippet: "Delegate bounded work to a fresh Pi session with explicit read-only or writable boundaries.",
   promptGuidelines: [
     "Use subagent for independent tasks, long or noisy build/test/debug loops, fresh-context implementation, or strict read-only analysis when the result is more useful than inline work.",

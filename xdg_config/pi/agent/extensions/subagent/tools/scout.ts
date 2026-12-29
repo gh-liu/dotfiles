@@ -72,7 +72,7 @@ export const scout = defineTool({
     let config;
     try {
       config = resolveRoleConfig("scout", ctx.cwd, agentDir, ctx.isProjectTrusted());
-      if (!config.model) throw new Error("Missing scout.model in settings.json.");
+      if (!config.model) throw new Error("Missing subagent.scout.model in settings.json.");
     } catch (error) {
       const message = bounded(error instanceof Error ? error.message : String(error), MAX_ERROR_BODY_BYTES);
       return failureResult("error", `Scout failed: ${message}`, ctx, meta);
