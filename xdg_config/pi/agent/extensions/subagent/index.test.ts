@@ -52,6 +52,20 @@ async function context() {
   return { cwd: root, model: runtime.getModel("fixture", "test")!, thinkingLevel: "off", isProjectTrusted: () => false } as ExtensionToolContext;
 }
 
+test("expanded subagent output renders Mermaid diagrams", () => {
+  initTheme("dark", false);
+  const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text } as any;
+  const result = {
+    content: [{ type: "text", text: "```mermaid\\nflowchart TD\\n  A[Start] --> B[End]\\n```" }],
+    details: { entries: [] },
+  } as any;
+  const rendered = renderResult(result, { expanded: true, isPartial: false }, theme, { isError: false } as any)
+    .render(120).join("\\n");
+  expect(rendered).not.toContain("```mermaid");
+  expect(rendered).toContain("Start");
+  expect(rendered).toContain("End");
+});
+
 test("usage aggregates persisted entries including retries, tool results and compactions without counting summaries twice", () => {
   const usage = { input: 10, output: 5, cacheRead: 2, cacheWrite: 3, cacheWrite1h: 1, reasoning: 4,
     totalTokens: 20, cost: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, total: 10 } };

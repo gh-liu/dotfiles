@@ -7,7 +7,8 @@ import {
   type ThemeColor,
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
-import { Container, Markdown, Spacer, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
+import { Container, Marked, Markdown, Spacer, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
+import { render as renderMermaid } from "lovely-mermaid";
 import { ARGS_TRUNCATED_SUFFIX } from "../core/bounds.ts";
 import type {
   Details,
@@ -130,6 +131,19 @@ function reuseContainer(lastComponent: Component | undefined): Container {
     return lastComponent;
   }
   return new Container();
+}
+
+const markdownParser = new Marked();
+
+function renderMermaidBlocks(markdown: string): string {
+  return markdownParser.lexer(markdown).map((token) => {
+    if (token.type !== "code" || token.lang?.trim().split(/\s+/, 1)[0]?.toLowerCase() !== "mermaid") {
+      return token.raw;
+    }
+    const art = renderMermaid(token.text);
+    if (!art || art.warnings.length > 0) return token.raw;
+    return `${art.plain.map((line) => `\`${line || " "}\`  `).join("\n")}\n`;
+  }).join("");
 }
 
 function resolveMarkdownTheme(): ReturnType<typeof getMarkdownTheme> | undefined {
@@ -429,7 +443,9 @@ function renderOutput(
   if (expanded && !isError) {
     const markdownTheme = resolveMarkdownTheme();
     if (markdownTheme) {
-      component.addChild(new Markdown(output, 0, 0, markdownTheme));
+      component.addChild(new Markdown(output, 0, 0, markdownTheme, undefined, {
+        transform: renderMermaidBlocks,
+      }));
     } else {
       component.addChild(new Text(theme.fg("toolOutput", output), 0, 0));
     }
@@ -627,7 +643,9 @@ export function createRenderCall(title: string) {
           if (state && state.task === task && state.taskMarkdown) {
             component.addChild(state.taskMarkdown);
           } else {
-            const md = new Markdown(task, 0, 0, markdownTheme);
+            const md = new Markdown(task, 0, 0, markdownTheme, undefined, {
+              transform: renderMermaidBlocks,
+            });
             if (state) {
               state.task = task;
               state.taskMarkdown = md;
