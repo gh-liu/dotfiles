@@ -153,6 +153,25 @@ TODO: diffopt, diffanchors(Mark,Pattern,Visual,line)
 - `<leader>aa` / `as` / `ac`：`vim-projectionist` 切换源码与测试文件（`:A`/`:AS`/`:AV`）
 - `<leader>sf` / `sb` / `so` / `sg` / `sh` / `sm` / `sj` / `sr`：Picker 找文件 / buffer / 近期文件 / live grep / help / marks / jumplist / registers；`\e` / `\s` / `\v`：`:edit/split/vsplit **/`；`gf` / `gx`
 
+### Picker 路径过滤
+
+支持路径字段的 picker source 可以使用统一的 path glob 过滤语法。过滤条件写在查询左侧，用 ` -- ` 与 source 原有查询分隔：
+
+```text
+{path}=*.lua -- TODO
+{path}=src/**/*.go {path}!=vendor/** -- func
+{path}=my\ project/**/*.lua -- require
+```
+
+- `{path}=GLOB`：正向路径条件；多个正向条件取并集。
+- `{path}!=GLOB`：排除路径；命中的条目会被移除。
+- glob 使用 Neovim `vim.glob.to_lpeg()` 的路径语义：`*` 匹配当前路径段，`**` 匹配多级路径；不含 `/` 时匹配 basename，含 `/` 时匹配相对当前 `cwd` 的路径。
+- 当前不支持 `?`、`[]`、`{a,b}`、regex、shell quoting 或任意 `rg` 参数。
+- ` -- ` 右侧保持 source 原有查询语义：Live Grep 继续使用 `rg regex` / `rg plain`，其他静态 source 继续使用 fzf-like 查询。
+- 支持该语法的 source：Files、Live Grep、Buffers、Oldfiles、Marks、Quickfix/Loclist、Jumplist；Help 和 Registers 不解析 `{path}`。
+
+例如，`<leader>sg` 输入 `{path}=*.go {path}!=*_test.go -- func`，表示只在 Go 文件中查找 `func`，并排除测试文件。
+
 ### 屏内 / 搜索 / 历史 / Mark
 
 - `s` / `S`（Operator 模式 `z` / `Z`）：`vim-sneak` 两字符跳转；`f` / `F` / `t` / `T`：行内单字符跳转

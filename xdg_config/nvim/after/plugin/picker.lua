@@ -19,6 +19,16 @@
 --     Preview callbacks may complete asynchronously through ctx helpers. A
 --     returned function is called when that preview is replaced or closed.
 --   source.allow_marked = true (opt-in to <M-CR> quickfix export)
+--   source.path_filter = true (enable `{path}=GLOB` / `{path}!=GLOB` filters)
+--
+-- Path filters use Neovim's path glob matcher and are separated from the
+-- source query by ` -- `:
+--   {path}=*.lua -- TODO
+--   {path}=src/**/*.go {path}!=vendor/** -- func
+-- Positive filters are OR-ed; negative filters exclude matches. A glob without
+-- `/` matches the basename; one with `/` matches the cwd-relative path. The
+-- right-hand query keeps the source's normal semantics: static sources use the
+-- fzf-like matcher, while Live Grep keeps rg regex/plain mode.
 --
 -- Session owns the current query, selection, marks, and completion.
 -- View owns the floats, scratch buffers, and where to show the current item.
@@ -204,6 +214,97 @@ end
 -- ----------------------------------------------------------------------------
 
 local Matcher = {}
+
+-- Source-local path filtering. The DSL is opt-in and separate from the
+-- existing fzf-like matcher and Live Grep's raw regex/plain query.
+local PathFilter = {}
+
+function PathFilter.parse(query, enabled)
+	if not enabled then
+		return query, nil, nil
+	end
+	local raw = query or ""
+	local head, body = raw:match("^(.-)%s+%-%-%s?(.*)$")
+	if not head then
+		head = raw:match("^(%{path%}!?=.+)$")
+		if not head then
+			return query, nil, nil
+		end
+		body = ""
+	end
+	local filters = {}
+	for token in head:gmatch("[^%s]+") do
+		local op, glob = token:match("^%{path%}(!?=)(.+)$")
+		if not op then
+			return nil, nil, "invalid path filter: " .. token
+		end
+		filters[#filters + 1] = { exclude = op == "!=", glob = glob }
+	end
+	if #filters == 0 then
+		return nil, nil, "path filter is empty"
+	end
+	local compiled = {}
+	for _, filter in ipairs(filters) do
+		local ok, matcher = pcall(vim.glob.to_lpeg, filter.glob)
+		if not ok or not matcher then
+			return nil, nil, "invalid path glob: " .. filter.glob
+		end
+		compiled[#compiled + 1] = { exclude = filter.exclude, glob = filter.glob, matcher = matcher }
+	end
+	return body, compiled, nil
+end
+
+function PathFilter.matches(path, filters)
+	if not filters then
+		return true
+	end
+	if type(path) ~= "string" or path == "" then
+		return false
+	end
+	local base = path:match("([^/]+)$") or path
+	local included = false
+	local has_include = false
+	for _, filter in ipairs(filters) do
+		local subject = filter.glob:find("/", 1, true) and path or base
+		local matched = vim.lpeg.match(filter.matcher, subject) ~= nil
+		if filter.exclude and matched then
+			return false
+		elseif not filter.exclude then
+			has_include = true
+			included = included or matched
+		end
+	end
+	return not has_include or included
+end
+
+function PathFilter.item_path(item, cwd)
+	if type(item) == "string" then
+		return item
+	end
+	if type(item) ~= "table" then
+		return nil
+	end
+	local path = item.path or item.display_path or item.filename
+	if not path and item.bufnr and api.nvim_buf_is_valid(item.bufnr) then
+		path = api.nvim_buf_get_name(item.bufnr)
+	end
+	if type(path) ~= "string" or path == "" then
+		return nil
+	end
+	if path:match("^%a[%w+.-]*://") then
+		return path
+	end
+	if cwd and path:sub(1, 1) == "/" then
+		local normalized_cwd = vim.fs.normalize(cwd, { expand_env = false }):gsub("/+$", "")
+		local normalized_path = vim.fs.normalize(path, { expand_env = false })
+		local prefix = normalized_cwd .. "/"
+		if normalized_path:sub(1, #prefix) == prefix then
+			return normalized_path:sub(#prefix + 1)
+		end
+	end
+	return path
+end
+
 local last_query, last_parsed
 
 local tokenize_query, parse_term_raw
@@ -526,11 +627,23 @@ function Matcher.make_static_search(source)
 				ordinals[i] = Matcher.ordinal(source, raw_items[i])
 			end
 		end
-		local query = source.match_query and source.match_query(filter.query) or filter.query
-		local inds = Matcher.match_indices(ordinals, query, { preserve_order = source.preserve_order })
+		local query, path_filters, path_err = PathFilter.parse(filter.query, source.path_filter)
+		if path_err then
+			done({})
+			return nil
+		end
+		local candidates, candidate_ordinals = {}, {}
+		for i, item in ipairs(raw_items) do
+			if PathFilter.matches(PathFilter.item_path(item, filter.cwd), path_filters) then
+				candidates[#candidates + 1] = item
+				candidate_ordinals[#candidate_ordinals + 1] = ordinals[i]
+			end
+		end
+		query = source.match_query and source.match_query(query) or query
+		local inds = Matcher.match_indices(candidate_ordinals, query, { preserve_order = source.preserve_order })
 		local matched = {}
 		for i = 1, #inds do
-			matched[i] = raw_items[inds[i]]
+			matched[i] = candidates[inds[i]]
 		end
 		done(matched)
 		return nil
@@ -1017,20 +1130,28 @@ function View.compute_layout(has_preview)
 	local left_col = math.max(0, math.floor((columns - total_w) / 2))
 	local top_row = math.max(0, math.floor((avail_lines - total_h) / 2))
 
-	local input_w = math.max(10, total_w - 2)
+	local input_w
 	local body_row = top_row + 3
 
 	local show_preview = has_preview and total_w >= 60
+	local results_h = body_h
 	local results_w, preview_cfg
 	if show_preview then
-		results_w = math.max(10, math.floor((total_w - 4) * 0.5))
+		-- Keep the query aligned with the results pane; give code previews the wider pane.
+		-- Results start below the input, so reclaim the two input-border rows to
+		-- make their bottom edge align with the full-height preview.
+		results_h = math.max(3, total_h - 3)
+		results_w = math.max(10, math.floor((total_w - 4) * 0.50))
+		input_w = results_w
 		local preview_w = math.max(10, total_w - 4 - results_w)
 		preview_cfg = {
 			relative = "editor",
-			row = body_row,
+			-- The preview occupies the full right column, including the input row;
+			-- only the results pane starts below the input.
+			row = top_row,
 			col = left_col + results_w + 2,
 			width = preview_w,
-			height = body_h,
+			height = results_h + 3,
 			border = "single",
 			title = " Preview ",
 			title_pos = "left",
@@ -1039,6 +1160,7 @@ function View.compute_layout(has_preview)
 			zindex = 50,
 		}
 	else
+		input_w = math.max(10, total_w - 2)
 		results_w = input_w
 	end
 
@@ -1058,7 +1180,7 @@ function View.compute_layout(has_preview)
 		row = body_row,
 		col = left_col,
 		width = results_w,
-		height = body_h,
+		height = results_h,
 		border = "single",
 		style = "minimal",
 		focusable = false,
@@ -2751,13 +2873,20 @@ do
 		local closed = false
 
 		local function filter_files(query)
-			local path_query, line = split_file_query(query)
-			local inds = Matcher.match_indices(all_files, path_query or query)
+			local body, path_filters, path_err = PathFilter.parse(query, true)
+			if path_err then
+				return {}
+			end
+			local path_query, line = split_file_query(body)
+			local filtered_files = vim.tbl_filter(function(path)
+				return PathFilter.matches(path, path_filters)
+			end, all_files)
+			local inds = Matcher.match_indices(filtered_files, path_query or body)
 			local lnum = tonumber(line)
 			lnum = lnum and lnum > 0 and lnum or nil
 			local out = {}
 			for i = 1, #inds do
-				local path = all_files[inds[i]]
+				local path = filtered_files[inds[i]]
 				out[i] = lnum and { path = path, lnum = lnum } or path
 			end
 			return out
@@ -2820,11 +2949,13 @@ do
 			history = opts.history or "files",
 			source = {
 				name = ("Files (%s)"):format(tool),
+				path_filter = true,
 				highlight_matches = true,
 				allow_marked = true,
 				show = ItemPresenters.file,
 				highlight_query = function(query)
-					return split_file_query(query) or query
+					local body = PathFilter.parse(query, true) or query
+					return split_file_query(body) or body
 				end,
 				search = function(filter, done)
 					if all_files ~= nil then
@@ -2878,8 +3009,14 @@ function Sources.grep(opts)
 			highlight_matches = false,
 			allow_marked = true,
 			show = ItemPresenters.grep,
+			path_filter = true,
 			search = function(filter, done, stream)
-				if filter.query == "" then
+				local body, path_filters, path_err = PathFilter.parse(filter.query, true)
+				if path_err then
+					done({})
+					return nil
+				end
+				if body == "" then
 					done({})
 					return nil
 				end
@@ -2898,7 +3035,7 @@ function Sources.grep(opts)
 					mode == "regex" and "--no-fixed-strings" or "--fixed-strings",
 					case_flag,
 					"--",
-					filter.query,
+					body,
 				}
 				local max_results = math.max(1, math.floor(tonumber(opts.max_results) or 2000))
 				local max_record_bytes = opts.max_record_bytes or (256 * 1024)
@@ -2966,6 +3103,9 @@ function Sources.grep(opts)
 							pending_chunks, pending_bytes = {}, 0
 							local item = parse_record(tail)
 							if item then
+								if not PathFilter.matches(item.path, path_filters) then
+									return
+								end
 								accepted = accepted + 1
 								stream.push({ item })
 								if accepted >= max_results then
@@ -3019,8 +3159,10 @@ function Sources.grep(opts)
 							stop_proc()
 							break
 						end
-						accepted = accepted + 1
-						batch[#batch + 1] = item
+						if PathFilter.matches(item.path, path_filters) then
+							accepted = accepted + 1
+							batch[#batch + 1] = item
+						end
 						if accepted >= max_results then
 							capped = true
 							break
@@ -3203,6 +3345,7 @@ do
 			history = "buffers",
 			source = {
 				name = "Buffers",
+				path_filter = true,
 				allow_marked = true,
 				items = items,
 				show = ItemPresenters.buffer,
@@ -3311,6 +3454,7 @@ function Sources.oldfiles()
 		history = "recent",
 		source = {
 			name = "Old files",
+			path_filter = true,
 			allow_marked = true,
 			items = items,
 			preserve_order = true,
@@ -3363,6 +3507,7 @@ function Sources.marks()
 		history = "marks",
 		source = {
 			name = "Marks (all)",
+			path_filter = true,
 			allow_marked = true,
 			items = collect_marks(),
 			show = ItemPresenters.mark,
@@ -3636,6 +3781,7 @@ do
 			history = is_loclist and "loclist" or "quickfix",
 			source = {
 				name = title,
+				path_filter = true,
 				allow_marked = true,
 				items = items,
 				show = function(item, width)
@@ -3829,6 +3975,7 @@ do
 			history = "jumplist",
 			source = {
 				name = "Jumplist",
+				path_filter = true,
 				allow_marked = true,
 				preserve_order = true,
 				items = items,

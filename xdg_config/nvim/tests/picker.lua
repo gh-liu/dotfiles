@@ -818,6 +818,30 @@ local function run()
 		})
 		assert(vim.fn.expand("%:p") == source_file and vim.fn.line(".") == 2, "Plain grep should match literal a+b")
 
+		-- Live grep path filters are removed from the rg body and applied before streaming cap.
+		interact(" sg", {
+			{ ready, "{path}=source.txt -- needle" },
+			{
+				function()
+					return query_is("{path}=source.txt -- needle")()
+						and #results_lines() == 1
+						and cur_has("source.txt")()
+				end,
+				"<Esc>",
+			},
+		})
+		interact(" sg", {
+			{ ready, "{path}=*.txt {path}!=source.txt -- needle" },
+			{
+				function()
+					return query_is("{path}=*.txt {path}!=source.txt -- needle")()
+						and #results_lines() == 2
+						and cur_has("target.txt")()
+				end,
+				"<Esc>",
+			},
+		})
+
 		-- <M-a> + <M-CR> sends all grep matches to quickfix.
 		vim.fn.setqflist({}, "r")
 		interact(" sg", {
@@ -1587,6 +1611,30 @@ local function run()
 		assert(vim.wait(200, function()
 			return api.nvim_buf_get_name(0) == source_file and api.nvim_win_get_cursor(0)[1] == 1
 		end), "source.txt !target.txt:2 must not jump source.txt to line 2")
+
+		-- Path filter DSL: filters paths before the existing static matcher.
+		vim.cmd.edit(outside_file)
+		interact(" sf", {
+			{ has_results, "{path}=*.txt -- source" },
+			{
+				function()
+					return query_is("{path}=*.txt -- source")() and #results_lines() == 1 and cur_has("source.txt")()
+				end,
+				"<Esc>",
+			},
+		})
+		vim.cmd.edit(outside_file)
+		interact(" sf", {
+			{ has_results, "{path}=*.txt {path}!=source.txt -- target" },
+			{
+				function()
+					return query_is("{path}=*.txt {path}!=source.txt -- target")()
+						and #results_lines() == 1
+						and cur_has("target.txt")()
+				end,
+				"<Esc>",
+			},
+		})
 
 		-- Static matching is independent of editor case/word options.
 		local old_ignorecase, old_smartcase, old_iskeyword = vim.o.ignorecase, vim.o.smartcase, vim.bo.iskeyword
