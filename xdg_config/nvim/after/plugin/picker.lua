@@ -28,7 +28,8 @@
 -- Positive filters are OR-ed; negative filters exclude matches. A glob without
 -- `/` matches the basename; one with `/` matches the cwd-relative path. The
 -- right-hand query keeps the source's normal semantics: static sources use the
--- fzf-like matcher, while Live Grep keeps rg regex/plain mode.
+-- fzf-like matcher, while Live Grep keeps rg regex/plain mode. In insert mode,
+-- <C-g><C-f> completes `{path}=` / `{path}!=` on path-filter sources only.
 --
 -- Session owns the current query, selection, marks, and completion.
 -- View owns the floats, scratch buffers, and where to show the current item.
@@ -2415,8 +2416,59 @@ local function bind_input(session, opts)
 	bind("<PageDown>", View.scroll_preview, 1)
 	bind("<PageUp>", View.scroll_preview, -1)
 
-	-- <C-g> prefix for picker controls: <C-p> toggles the preview.
+	-- <C-g> prefix for picker controls: <C-p> toggles preview. Path-filter
+	-- sources also get insert-mode <C-f> to complete `{path}=` / `{path}!=`.
 	bind("<C-g><C-p>", Session.toggle_preview)
+	if session.source.path_filter then
+		map("i", "<C-g><C-f>", function()
+			local line = api.nvim_buf_get_lines(input_buf, 0, 1, false)[1] or ""
+			local col = api.nvim_win_get_cursor(input_win)[2]
+			local prefix = line:sub(1, col)
+			if prefix:find("%s+%-%-") then
+				return
+			end
+			local replacement
+			local token_start
+			local rest = line:sub(col + 1)
+			if rest:match("^[^%s]") then
+				return
+			end
+			if line == "" then
+				replacement = "{path}="
+				token_start = 1
+			else
+				local fragment
+				for _, candidate in ipairs({ "{path}!=", "{path}=", "{path}!", "{path}", "{path", "{pat", "{pa", "{p", "{" }) do
+					if prefix:sub(-#candidate) == candidate then
+						fragment = candidate
+						break
+					end
+				end
+				if fragment == "{path}=" then
+					replacement = "{path}!="
+					token_start = #prefix - #fragment + 1
+				elseif fragment == "{path}!=" or fragment == "{path}!" then
+					replacement = fragment == "{path}!=" and "{path}=" or "{path}!="
+					token_start = #prefix - #fragment + 1
+				elseif fragment then
+					replacement = "{path}="
+					token_start = #prefix - #fragment + 1
+				elseif prefix:match("%s$") then
+					local prev = prefix:match("([^%s]+)%s+$")
+					if prev and (prev:match("^%{path%}=.+") or prev:match("^%{path%}!=.+")) then
+						replacement = "{path}="
+						token_start = col + 1
+					end
+				end
+			end
+			if not replacement then
+				return
+			end
+			local new_line = line:sub(1, token_start - 1) .. replacement .. line:sub(col + 1)
+			session:write_input(new_line, token_start - 1 + #replacement)
+			session:request_search(false)
+		end)
+	end
 
 	-- Extra mappings from the source or this invocation. Use pairs so a missing
 	-- source table does not skip the invocation's mappings.

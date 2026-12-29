@@ -1636,6 +1636,181 @@ local function run()
 			},
 		})
 
+		-- Path-filter operator completion: every input state, cursor, isolation, and key compatibility.
+		do
+			local function input_buf()
+				local _, buf = find_win_by_ft("picker_input")
+				return buf
+			end
+			local function has_complete_map()
+				local buf = input_buf()
+				if not buf then
+					return false
+				end
+				for _, mode in ipairs({ "i", "n" }) do
+					for _, map in ipairs(api.nvim_buf_get_keymap(buf, mode)) do
+						if map.lhs == "<C-G><C-F>" then
+							return true
+						end
+					end
+				end
+				return false
+			end
+			local function completed(expected)
+				return function()
+					return query_is(expected)() and current_input_col() == #expected
+				end
+			end
+
+			interact(function()
+				picker.open({
+					source = {
+						name = "Path Completion",
+						path_filter = true,
+						items = {
+							{ path = "src/main.lua", text = "src/main.lua" },
+							{ path = "src/util.lua", text = "src/util.lua" },
+						},
+					},
+				})
+			end, {
+				{
+					function()
+						local buf = input_buf()
+						return ready()
+							and has_complete_map()
+							and buf ~= nil
+							and vim.b[buf].completion == false
+					end,
+					"<C-g><C-f>",
+				},
+				{ completed("{path}="), "<C-g><C-f>" },
+				{ completed("{path}!="), "<C-g><C-f>" },
+				{ completed("{path}="), "<C-u>{<C-g><C-f>" },
+				{ completed("{path}="), "<C-u>{p<C-g><C-f>" },
+				{ completed("{path}="), "<C-u>{path<C-g><C-f>" },
+				{ completed("{path}="), "<C-u>{path}<C-g><C-f>" },
+				{ completed("{path}="), "<C-u>{path}!<C-g><C-f>" },
+				{ completed("{path}!="), "<C-u>{path}=src/** <C-g><C-f>" },
+				{ completed("{path}=src/** {path}="), "<C-u>{path}!=vendor/** <C-g><C-f>" },
+				{ completed("{path}!=vendor/** {path}="), "<C-u>{path}=src/** -- TODO" },
+				{
+					function()
+						return query_is("{path}=src/** -- TODO")()
+					end,
+					"<C-g><C-f>",
+				},
+				{
+					function()
+						return query_is("{path}=src/** -- TODO")()
+					end,
+					"<C-u>plain",
+				},
+				{
+					function()
+						return query_is("plain")()
+					end,
+					"<C-g><C-f>",
+				},
+				{
+					function()
+						return query_is("plain")()
+					end,
+					"<C-u>{path}=src",
+				},
+				{
+					function()
+						return query_is("{path}=src")()
+					end,
+					"<C-g><C-f>",
+				},
+				{
+					function()
+						return query_is("{path}=src")()
+					end,
+					"<C-u>{path}= -- body",
+				},
+				{
+					function()
+						return query_is("{path}= -- body")() and current_input_col() == #"{path}= -- body"
+					end,
+					"<C-a><C-g><C-f>",
+				},
+				{
+					function()
+						return query_is("{path}= -- body")() and current_input_col() == 0
+					end,
+					"<C-e><C-u>xx{path}",
+				},
+				{
+					function()
+						return query_is("xx{path}")()
+					end,
+					"<Left><Left><C-g><C-f>",
+				},
+				{
+					function()
+						return query_is("xx{path}")()
+					end,
+					"<End><C-g><C-f>",
+				},
+				{
+					function()
+						return query_is("xx{path}=")() and current_input_col() == #"xx{path}="
+					end,
+					"<C-e><C-u>{path}=",
+				},
+				{
+					function()
+						return query_is("{path}=")() and vim.fn.pumvisible() == 0
+					end,
+					"<C-n>",
+				},
+				{
+					function()
+						return query_is("{path}=")()
+					end,
+					"<Esc>",
+				},
+			})
+
+			-- Sources without path_filter must not install the completion mapping.
+			for _, open_spec in ipairs({
+				" sh",
+				" sr",
+				function()
+					picker.select({ "alpha", "beta" }, { prompt = "Pick" }, function() end)
+				end,
+			}) do
+				interact(open_spec, {
+					{
+						function()
+							return ready() and not has_complete_map()
+						end,
+						"<Esc>",
+					},
+				})
+			end
+
+			-- Built-in path-filter sources install the mapping.
+			for _, keys in ipairs({ " sf", " sg", " sb" }) do
+				interact(keys, {
+					{
+						function()
+							return ready() and has_complete_map()
+						end,
+						"<C-g><C-f>",
+					},
+					{
+						function()
+							return query_is("{path}=")()
+						end,
+						"<Esc>",
+					},
+				})
+			end
+		end
+
 		-- Static matching is independent of editor case/word options.
 		local old_ignorecase, old_smartcase, old_iskeyword = vim.o.ignorecase, vim.o.smartcase, vim.bo.iskeyword
 		vim.o.ignorecase, vim.o.smartcase = false, false

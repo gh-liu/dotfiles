@@ -169,6 +169,7 @@ TODO: diffopt, diffanchors(Mark,Pattern,Visual,line)
 - 当前不支持 `?`、`[]`、`{a,b}`、regex、shell quoting 或任意 `rg` 参数。
 - ` -- ` 右侧保持 source 原有查询语义：Live Grep 继续使用 `rg regex` / `rg plain`，其他静态 source 继续使用 fzf-like 查询。
 - 支持该语法的 source：Files、Live Grep、Buffers、Oldfiles、Marks、Quickfix/Loclist、Jumplist；Help 和 Registers 不解析 `{path}`。
+- 在这些 source 的输入框里，插入模式按 `<C-g><C-f>` 补全或切换 `{path}=` / `{path}!=`；普通查询和 ` -- ` 后的正文不会被改写。
 
 例如，`<leader>sg` 输入 `{path}=*.go {path}!=*_test.go -- func`，表示只在 Go 文件中查找 `func`，并排除测试文件。
 
