@@ -19,7 +19,7 @@ EXTENSIONS_DIR = ROOT / "xdg_config/pi/agent/extensions"
 AGYPROMPTS = ROOT / "xdg_config/bin/agyprompts"
 
 VALID_KINDS = {"strategy", "tactic", "practice"}
-VALID_EXPOSURES = {"direct", "deferred", "model-only"}
+VALID_EXPOSURES = {"codemode", "direct", "deferred", "model-only"}
 BANNED_SLOGANS = ("keep it concise", "reason from first principles")
 
 
