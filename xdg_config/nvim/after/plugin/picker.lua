@@ -43,9 +43,9 @@ end
 vim.g.loaded_picker = true
 
 local api = vim.api
-local picker_display_limit = 2000
 local stream_flush_ms = 24
 local stream_flush_batch = 256
+local stream_drain_budget_ns = 8 * 1e6
 
 local function close_timer(timer)
 	if timer and not timer:is_closing() then
@@ -1537,6 +1537,11 @@ local function results_width(view)
 	return api.nvim_win_is_valid(view.results_win) and math.max(1, api.nvim_win_get_width(view.results_win) - 2) or 80
 end
 
+function View.render_limit(view)
+	local h = api.nvim_win_is_valid(view.results_win) and api.nvim_win_get_height(view.results_win) or 20
+	return math.max(40, h * 4)
+end
+
 local function set_current_row(session, buf)
 	local view = session.view
 	api.nvim_buf_clear_namespace(buf, ns_current, 0, -1)
@@ -1558,7 +1563,7 @@ function View.render_results(session)
 		return
 	end
 	local items = session.items
-	local limit = session.display_limit or picker_display_limit
+	local limit = View.render_limit(session.view)
 	local render_start = 1
 	if #items > limit then
 		render_start = math.max(1, math.min(session.index - math.floor(limit / 2), #items - limit + 1))
@@ -1579,6 +1584,7 @@ function View.render_results(session)
 	session.view.render_start = render_start
 	session.view.render_end = render_end
 	session.view.render_width = result_width
+	session.view.render_limit = limit
 	session.view.render_has_marks = has_marks
 	set_current_row(session, buf)
 end
@@ -1589,10 +1595,15 @@ function View.append_results(session)
 	if session.finished or not api.nvim_buf_is_valid(buf) then
 		return
 	end
-	local limit = session.display_limit or picker_display_limit
+	local limit = View.render_limit(view)
 	local result_width = results_width(view)
 	local has_marks = next(session.marked) ~= nil
-	if view.render_start ~= 1 or view.render_width ~= result_width or view.render_has_marks ~= has_marks then
+	if
+		view.render_start ~= 1
+		or view.render_width ~= result_width
+		or view.render_limit ~= limit
+		or view.render_has_marks ~= has_marks
+	then
 		return View.render_results(session)
 	end
 	local prev_end = view.render_end or 0
@@ -1841,7 +1852,6 @@ function Session.new(opts, view, augroup)
 		history_draft = nil,
 		view = view,
 		preview_enabled = opts.has_preview,
-		display_limit = opts.display_limit or source.display_limit,
 		query = "",
 		generation = 0,
 		task = nil,
@@ -2047,10 +2057,26 @@ function Session:request_search(force)
 		local old_count = #self.items
 		local added = 0
 		local pending = task.pending
-		while task.head <= task.tail and added < stream_flush_batch do
+		local render_cap = View.render_limit(self.view)
+		local deadline = nil
+		while task.head <= task.tail do
 			local batch = pending[task.head]
 			local start_i = task.offset
-			local take = math.min(#batch - start_i + 1, stream_flush_batch - added)
+			local rem = #batch - start_i + 1
+			local take
+			if old_count == 0 or #self.items < render_cap then
+				if added >= stream_flush_batch then
+					break
+				end
+				take = math.min(rem, stream_flush_batch - added)
+			else
+				if not deadline then
+					deadline = vim.uv.hrtime() + stream_drain_budget_ns
+				elseif vim.uv.hrtime() >= deadline then
+					break
+				end
+				take = rem
+			end
 			vim.list_extend(self.items, batch, start_i, start_i + take - 1)
 			added = added + take
 			task.offset = start_i + take
@@ -2080,7 +2106,7 @@ function Session:request_search(force)
 		end
 
 		if task.head <= task.tail then
-			arm_flush(false)
+			arm_flush(#self.items >= render_cap)
 		elseif task.terminal then
 			settle_stream()
 		end
@@ -2657,7 +2683,6 @@ local function open(opts)
 		cwd = cwd,
 		title = title,
 		history_id = history_id,
-		display_limit = opts.display_limit,
 		has_preview = has_preview,
 		on_confirm = opts.on_confirm,
 		on_cancel = opts.on_cancel,
@@ -3175,15 +3200,16 @@ function Sources.grep(opts)
 				"--field-match-separator",
 				"\\x00",
 				"--color=never",
+				"--max-columns=4096",
+				"--no-max-columns-preview",
 				mode == "regex" and "--no-fixed-strings" or "--fixed-strings",
 				case_flag,
 				"--",
 				body,
 			}
-			local max_results = math.max(1, math.floor(tonumber(opts.max_results) or 10000))
 			local max_record_bytes = opts.max_record_bytes or (256 * 1024)
 			local max_stderr_bytes = 8192
-			local aborted, capped, killed = false, false, false
+			local aborted, killed = false, false
 			local accepted = 0
 			local read_error = nil
 			local stderr_buf = ""
@@ -3242,7 +3268,7 @@ function Sources.grep(opts)
 			end
 
 			local function on_stdout(err, data)
-				if aborted or capped or read_error then
+				if aborted or read_error then
 					return
 				end
 				if err then
@@ -3261,9 +3287,6 @@ function Sources.grep(opts)
 						elseif PathFilter.matches(item.path, path_filters) then
 							accepted = accepted + 1
 							stream.push({ item })
-							if accepted >= max_results then
-								capped = true
-							end
 						end
 					end
 					return
@@ -3303,17 +3326,10 @@ function Sources.grep(opts)
 					if PathFilter.matches(item.path, path_filters) then
 						accepted = accepted + 1
 						batch[#batch + 1] = item
-						if accepted >= max_results then
-							capped = true
-							break
-						end
 					end
 				end
 				if #batch > 0 then
 					stream.push(batch)
-				end
-				if capped then
-					stop_proc()
 				end
 			end
 
@@ -3344,8 +3360,6 @@ function Sources.grep(opts)
 						stream.fail("rg failed: " .. sanitize_line(read_error))
 					elseif res.code == 124 then
 						stream.fail("rg timed out")
-					elseif capped and (res.code == 0 or res.signal == 9 or res.signal == 15) then
-						stream.finish({ truncated = true })
 					elseif (res.signal == nil or res.signal == 0) and (res.code == 0 or (res.code == 1 and accepted == 0)) then
 						stream.finish()
 					else

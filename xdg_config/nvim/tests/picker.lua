@@ -151,6 +151,25 @@ local function marked_count()
 	return count
 end
 
+local function input_footer()
+	local win = find_win_by_ft("picker_input")
+	if not win then
+		return ""
+	end
+	local footer = api.nvim_win_get_config(win).footer
+	if type(footer) == "string" then
+		return footer
+	end
+	if type(footer) == "table" then
+		local parts = {}
+		for _, chunk in ipairs(footer) do
+			parts[#parts + 1] = type(chunk) == "table" and chunk[1] or tostring(chunk)
+		end
+		return table.concat(parts)
+	end
+	return ""
+end
+
 local function interact(open_fn, actions)
 	local index = 1
 	local runner = coroutine.running()
@@ -1094,13 +1113,12 @@ local function run()
 		assert(current_bg and current_bg.bg == current_hl.bg, "Current row line highlight must keep the selection background")
 		assert(current_bg.fg == nil, "Current row line highlight must not override icon foregrounds")
 		local items = {}
-		for i = 1, 12 do
-			items[i] = { text = ("item-%02d"):format(i), id = i }
+		for i = 1, 300 do
+			items[i] = { text = ("item-%03d"):format(i), id = i }
 		end
 		local selected
 		interact(function()
 			picker.open({
-				display_limit = 3,
 				source = { name = "Windowed", items = items },
 				on_confirm = function(item)
 					selected = item
@@ -1111,12 +1129,14 @@ local function run()
 			{
 				function()
 					local lines = results_lines()
-					return #lines == 3 and lines[1]:find("item%-10") ~= nil and current_result_line():find("item%-12") ~= nil
+					return #lines < 300
+						and lines[1]:find("item%-001") == nil
+						and current_result_line():find("item%-300") ~= nil
 				end,
 				"<CR>",
 			},
 		})
-		assert(selected and selected.id == 12, "Windowed list must confirm the visible wrapped item")
+		assert(selected and selected.id == 300, "Windowed list must confirm the visible wrapped item")
 
 		vim.cmd.colorscheme("nord")
 		local restored = api.nvim_get_hl(0, { name = "PickerMatch", link = false })
@@ -1990,25 +2010,6 @@ local function run()
 
 	-- 18. End-to-end streaming search: incremental append, mid-stream actions, preview stability, and rg byte-chunk parsing.
 	do
-		local function input_footer()
-			local win = find_win_by_ft("picker_input")
-			if not win then
-				return ""
-			end
-			local footer = api.nvim_win_get_config(win).footer
-			if type(footer) == "string" then
-				return footer
-			end
-			if type(footer) == "table" then
-				local parts = {}
-				for _, chunk in ipairs(footer) do
-					parts[#parts + 1] = type(chunk) == "table" and chunk[1] or tostring(chunk)
-				end
-				return table.concat(parts)
-			end
-			return ""
-		end
-
 		-- 18a. Fake streaming source: incremental show/preview stability, mid-stream mark & confirm, abort on confirm.
 		local streams = {}
 		local aborts = {}
@@ -2224,6 +2225,11 @@ local function run()
 			if type(cmd) == "table" and cmd[1] == "rg" then
 				assert(vim.tbl_contains(cmd, "--line-buffered"), "Live grep must pass --line-buffered")
 				assert(vim.tbl_contains(cmd, "--with-filename"), "Live grep must pass --with-filename")
+				assert(vim.tbl_contains(cmd, "--max-columns=4096"), "Live grep must pass --max-columns=4096")
+				assert(
+					vim.tbl_contains(cmd, "--no-max-columns-preview"),
+					"Live grep must pass --no-max-columns-preview"
+				)
 				assert(sys_opts.text == false and type(sys_opts.stdout) == "function", "Live grep must use raw byte stdout stream")
 				local kills = 0
 				local handle = {
@@ -2284,20 +2290,21 @@ local function run()
 						return query_is("cap")() and active_rg ~= nil
 					end,
 					function()
-						-- Exceed default 10000 cap: must kill rg once and finish as capped.
+						-- Large stream (>10000 matches) is no longer capped; relies on timeout instead.
 						local buf = {}
 						for i = 1, 10005 do
 							buf[#buf + 1] = ("f.lua\0%d\0" .. "1\0line%d\n"):format(i, i)
 						end
 						active_rg.stdout(nil, table.concat(buf))
-						assert(active_rg.kills() == 1, "Capped grep must kill rg once, got " .. active_rg.kills())
+						assert(active_rg.kills() == 0, "Uncapped grep must not kill rg early, got " .. active_rg.kills())
 						active_rg.stdout(nil, nil)
-						active_rg.on_exit({ code = 0, signal = 9 })
+						active_rg.on_exit({ code = 0, signal = 0 })
 					end,
 				},
 				{
 					function()
-						return input_footer():find("1/10000 capped", 1, true) ~= nil
+						return input_footer():find("1/10005", 1, true) ~= nil
+							and input_footer():find("capped", 1, true) == nil
 					end,
 					function()
 						active_rg = nil
@@ -2375,6 +2382,68 @@ local function run()
 		end)
 		vim.system, vim.notify = orig_system, orig_notify
 		assert(rg_ok, rg_err)
+
+		-- 18d. Real rg with >256 KiB matching line: must omit long line cleanly without aborting or warning.
+		if vim.fn.executable("rg") == 1 then
+			local long_dir = root .. "/longline"
+			vim.fn.mkdir(long_dir, "p")
+			local long_file = long_dir .. "/minified.txt"
+			local pad_len = 300000
+			vim.fn.writefile({
+				string.rep("x", pad_len) .. "LONG_LINE_NEEDLE",
+				"after LONG_LINE_NEEDLE",
+			}, long_file)
+			local prev_cwd = vim.fn.getcwd()
+			local long_warns = {}
+			vim.notify = function(msg, level)
+				if level == vim.log.levels.WARN then
+					long_warns[#long_warns + 1] = msg
+				end
+			end
+			local long_ok, long_err = pcall(function()
+				vim.cmd.cd(long_dir)
+				interact(" sg", {
+					{ ready, "LONG_LINE_NEEDLE" },
+					{
+						function()
+							local footer = input_footer()
+							return #results_lines() == 2
+								and footer:find("1/2", 1, true) ~= nil
+								and footer:find("...", 1, true) == nil
+								and footer:find("partial", 1, true) == nil
+						end,
+						function()
+							local lines = results_lines()
+							assert(
+								lines[1]:find("[Omitte", 1, true) ~= nil
+									and lines[1]:find((":1:%d"):format(pad_len + 1), 1, true) ~= nil,
+								"Expected omitted long line with exact 1-based column: " .. vim.inspect(lines)
+							)
+							assert(
+								lines[2]:find(":2:7", 1, true) ~= nil and lines[2]:find("after LONG", 1, true) ~= nil,
+								"Expected subsequent normal line after long line: " .. vim.inspect(lines)
+							)
+							assert(#long_warns == 0, "Expected no warnings for long line: " .. vim.inspect(long_warns))
+							api.nvim_input("<CR>")
+						end,
+					},
+				})
+				local pos = api.nvim_win_get_cursor(0)
+				assert(
+					api.nvim_buf_get_name(0) == long_file and pos[1] == 1 and pos[2] == pad_len,
+					("Expected jump to long line column %d, got %s:%d:%d"):format(
+						pad_len,
+						api.nvim_buf_get_name(0),
+						pos[1],
+						pos[2]
+					)
+				)
+			end)
+			vim.notify = orig_notify
+			pcall(vim.cmd.cd, prev_cwd)
+			vim.fn.delete(long_dir, "rf")
+			assert(long_ok, long_err)
+		end
 	end
 
 	-- 19. Quickfix / Location list -> picker (`cp` buffer-local in qf windows).
@@ -2947,7 +3016,7 @@ local function run()
 			{
 				function()
 					local _, pbuf = find_win_by_ft("picker_preview")
-					if not ready() or #results_lines() ~= 500 or not pbuf then
+					if not ready() or input_footer():find("1/500", 1, true) == nil or not pbuf then
 						return false
 					end
 					if api.nvim_buf_get_lines(pbuf, 0, 1, false)[1] ~= "PREVIEW:entry_0001" then
@@ -3255,7 +3324,7 @@ local function run()
 			end, {
 				{
 					function()
-						if not ready() or #results_lines() ~= 200 then
+						if not ready() or input_footer():find("1/200", 1, true) == nil then
 							return false
 						end
 						vim.cmd("redraw")
