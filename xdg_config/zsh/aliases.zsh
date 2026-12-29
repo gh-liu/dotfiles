@@ -71,13 +71,13 @@ alias g='git'
 alias gco='git checkout'
 alias gcb='git checkout -b'
 alias gcl='git clone '
-alias ggl='git pull '
-alias ggp='git push '
+alias gpl='git pull '
+alias gps='git push '
 alias gst='git status'
-alias gbd='git branch -D '
-alias gbD='git push origin -d'
-alias gccs='git config credential.helper store'
-alias g-repo='git config user.name gh-liu && git config user.email liugh.cs@gmail.com'
+alias gbd='git branch -d '
+alias gbdF='git branch -D '
+alias gbdr='git push origin -d'
+alias gwho='git config user.name gh-liu && git config user.email liugh.cs@gmail.com'
 alias glog='git log --oneline --decorate --graph --pretty=format:"%C(auto)%h%d (%ci) %cn %s"'
 
 glogp() {
@@ -114,8 +114,8 @@ gcorf() { # [g]it [c]heck[o]ut [r]emote [f]uzzy branch
 }
 # }}}
 
-# 3. GitHub CLI / gh (fzf: frc) {{{
-frc() { # [f]uzzy gh [r]epo [c]lone
+# 3. GitHub CLI / gh (fzf: ghcf) {{{
+ghcf() { # [gh] repo [c]lone [f]uzzy
 	local repo
 	repo=$(gh repo list --limit 1000 ${1:+"$1"} |
 		fzf --header 'clone repo' --preview 'gh repo view {1}' |
@@ -124,8 +124,8 @@ frc() { # [f]uzzy gh [r]epo [c]lone
 }
 # }}}
 
-# 4. Tmux (f/ftmux) {{{
-alias f='ftmux'
+# 4. Tmux (ts/ftmux) {{{
+alias ts='ftmux'
 ftmux() {
 	[[ -n "${TMUX:-}" ]] && return 0
 
