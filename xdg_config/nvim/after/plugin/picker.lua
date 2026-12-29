@@ -2926,9 +2926,13 @@ function ItemPresenters.buffer(item, width)
 	return chunks
 end
 
-local function present_location_row(path, suffix, text, width)
+local function present_location_row(path, suffix, text, width, path_ratio)
 	local chunks = {}
-	append_file_path(chunks, path or "", width, display_width(suffix))
+	local suffix_width = display_width(suffix)
+	local field_width = width and math.max(suffix_width + 1, math.floor(width * (path_ratio or 0.5))) or nil
+	-- Short paths keep their natural width so code retains as much room as
+	-- possible. Only long paths are constrained to the shared path column.
+	append_file_path(chunks, path or "", field_width and display_width(sanitize_line(path or "")) > 32 and field_width or nil, suffix_width)
 	if suffix ~= "" then
 		chunks[#chunks + 1] = { suffix, "PickerLine" }
 	end
@@ -2942,7 +2946,7 @@ end
 
 function ItemPresenters.grep(item, width)
 	local loc = (":%s:%s │ "):format(item.lnum or "", item.col or "")
-	return present_location_row(item.path, loc, sanitize_line(item.line or item.text or ""), width)
+	return present_location_row(item.path, loc, sanitize_line(item.line or item.text or ""), width, 0.46)
 end
 
 function ItemPresenters.mark(item, width)
@@ -3729,7 +3733,7 @@ do
 		end
 		local loc = format_qf_loc(item.lnum, item.col)
 		local suffix = text ~= "" and (loc .. " │ ") or loc
-		return present_location_row(shown, suffix, text, width)
+		return present_location_row(shown, suffix, text, width, 0.55)
 	end
 
 	local function loclist_owner(qf_win, filewinid)
@@ -3965,7 +3969,7 @@ do
 		local loc = (":%d:%d"):format(item.lnum or 1, item.col or 1)
 		local text = sanitize_line(item.line or "")
 		local suffix = text ~= "" and (loc .. " │ ") or loc
-		return present_location_row(item.display_path or item.path, suffix, text, width)
+		return present_location_row(item.display_path or item.path, suffix, text, width, 0.55)
 	end
 
 	function Sources.jumplist()

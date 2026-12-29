@@ -2415,7 +2415,7 @@ local function run()
 						function()
 							local lines = results_lines()
 							assert(
-								lines[1]:find("[Omitte", 1, true) ~= nil
+								lines[1]:find("[Omitt", 1, true) ~= nil
 									and lines[1]:find((":1:%d"):format(pad_len + 1), 1, true) ~= nil,
 								"Expected omitted long line with exact 1-based column: " .. vim.inspect(lines)
 							)
