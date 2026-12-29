@@ -1,18 +1,18 @@
 " fudiff.vim - Review Git changes from Fugitive lists
 "
-" Build comparisons: <Plug>(fudiff-commit-difftool) prefills :Git difftool
-" for the commit behind a commit, blob, or tag buffer. <Plug>(fudiff-qf-difftool)
+" Build comparisons: <Plug>(fudifftool-from-object) prefills :Git difftool
+" for the commit behind a commit, blob, or tag buffer. <Plug>(fudifftool-from-list)
 " prefills it from one commit or a Visual range in either list type.
 "
-" Open comparisons: Ud and @:/@@ match the current buffer against the
-" current location-list and quickfix entries. Prefer the local entry on
-" ties, ask for different comparisons, and confirm native diffs explicitly.
+" Open comparisons: <Plug>(fudiff-peer) (and @:/@@) matches the current buffer
+" against the current location-list and quickfix entries. Prefer the local entry
+" on ties, ask for different comparisons, and confirm native diffs explicitly.
 "
 " Read comparisons: Flagship shows Git objects and the current position
 " of a matching list entry. Two-way diffs highlight the comparison base.
 "
-" Public API: FudiffQfDiffTarget([mode]) resolves/opens the current review diff
-" peer; FudiffRepoRefs(dir) returns cached branch/tag/remote/stash ref labels.
+" Public API: <Plug>(fudifftool-from-list), <Plug>(fudifftool-from-object),
+" <Plug>(fudiff-peer), and FudiffRepoRefs(dir) for cached ref labels.
 "
 " See lua/liu/pack.lua for key bindings and review workflows.
 
@@ -96,14 +96,12 @@ endfunction
 " A quickfix window has no filewinid. Keep its results in quickfix so Ud
 " can find them from the file window and [f can return to the input list.
 function! s:DifftoolListPrefix() abort
-  if v:count || (&buftype ==# 'quickfix' && !getloclist(0, {'filewinid': 0}).filewinid)
-    return ''
-  endif
-  return '0'
+  let prefix = v:count || (&buftype ==# 'quickfix' && !getloclist(0, {'filewinid': 0}).filewinid) ? '' : '0'
+  return ":\<C-U>" . prefix . 'Git! difftool --name-status '
 endfunction
 
 function! s:CommitDifftoolCmd() abort
-  let cmd = ":\<C-U>" . s:DifftoolListPrefix() . 'Git! difftool --name-status '
+  let cmd = s:DifftoolListPrefix()
   let [object, dir] = s:ParseFugitive(@%)
   let commit = matchstr(object, s:sha_pat . '\ze\%(:\|$\)')
   if empty(commit) || empty(dir)
@@ -121,7 +119,7 @@ function! s:CommitDifftoolCmd() abort
 endfunction
 
 function! s:QfDifftoolCmd(visual) abort
-  let cmd = ":\<C-U>" . s:DifftoolListPrefix() . 'Git! difftool --name-status '
+  let cmd = s:DifftoolListPrefix()
   let is_loc = getwininfo(win_getid())[0].loclist
   let list = is_loc ? getloclist(0, {'title': 1, 'items': 1}) : getqflist({'title': 1, 'items': 1})
   if s:IsDifftoolTitle(get(list, 'title', ''))
@@ -418,29 +416,44 @@ function! s:ResolveReviewDiff() abort
   return choice.unmerged ? {'action': 'prompt-native'} : {'action': 'open', 'candidate': choice}
 endfunction
 
-" The typeahead queue is shared across windows.
-let s:pending = {}
-let s:repeat_cmd = "call FudiffQfDiffTarget('repeat')"
+let s:selected_choice = {}
+let s:repeat_cmd = 'call ' . s:sid . 'RepeatReview()'
 
-" Only watch for interruption while the queued command is outstanding.
-" SafeState covers discarded typeahead; an aborted command line can be
-" followed by another command before the editor becomes idle.
-function! s:TakePending() abort
-  let pending = s:pending
-  if !empty(pending)
-    let s:pending = {}
-    autocmd! Fudiff SafeState *
-    autocmd! Fudiff CmdlineLeave :
+function! s:OpenPeer(candidate) abort
+  let win = win_getid()
+  execute 'Gvdiffsplit! ' . fnameescape(a:candidate.peer)
+  if getwinvar(win, '&diff')
+    call setwinvar(win, 'fudiff_direction', [a:candidate.bufnr, bufnr(a:candidate.peer)])
+    call s:SyncDiffWinHighlight()
   endif
-  return pending
 endfunction
 
-function! FudiffQfDiffTarget(...) abort
-  if !a:0
-    let choices = s:ReviewChoices()
-    return len(choices) == 1 && !choices[0].unmerged ? fnameescape(choices[0].peer) : ''
+function! s:InvokeReview() abort
+  if &diff
+    diffupdate
+    echo 'diff updated'
+    return
   endif
-  let pending = s:TakePending()
+  let result = s:ResolveReviewDiff()
+  if result.action ==# 'open'
+    " Isolate the synchronous command submission so @: records the repeat
+    " call without reordering or draining unrelated typeahead.
+    let s:selected_choice = {'win': win_getid(), 'choice': result.candidate}
+    call inputsave()
+    try
+      call feedkeys(':' . s:repeat_cmd . "\<CR>", 'ntix')
+    finally
+      call inputrestore()
+      let s:selected_choice = {}
+    endtry
+  elseif result.action ==# 'prompt-native'
+    call feedkeys(':Gvdiffsplit! ', 'ni')
+  endif
+endfunction
+
+function! s:RepeatReview() abort
+  let pending = s:selected_choice
+  let s:selected_choice = {}
   if !empty(pending) && pending.win != win_getid()
     return
   endif
@@ -449,32 +462,11 @@ function! FudiffQfDiffTarget(...) abort
     echo 'diff updated'
     return
   endif
-  if a:1 ==# 'invoke'
-    let result = s:ResolveReviewDiff()
-    if result.action ==# 'open'
-      " Record a dynamic command in @: only after a successful selection.
-      let s:pending = {'win': win_getid(), 'choice': result.candidate}
-      autocmd Fudiff SafeState * call <SID>TakePending()
-      autocmd Fudiff CmdlineLeave : if v:event.abort || getcmdline() !=# s:repeat_cmd | call <SID>TakePending() | endif
-      call feedkeys(':' . s:repeat_cmd . "\<CR>", 'nti')
-    elseif result.action ==# 'prompt-native'
-      call feedkeys(':Gvdiffsplit! ', 'ni')
-    endif
-    return
-  endif
-  if !empty(pending)
-    let choice = pending.choice
-    let result = index(s:ReviewChoices(), choice) >= 0 ? {'action': 'open', 'candidate': choice} : {'action': 'cancel'}
-  else
-    let result = s:ResolveReviewDiff()
-  endif
+  let result = !empty(pending)
+        \ ? (index(s:ReviewChoices(), pending.choice) >= 0 ? {'action': 'open', 'candidate': pending.choice} : {'action': 'cancel'})
+        \ : s:ResolveReviewDiff()
   if result.action ==# 'open'
-    let win = win_getid()
-    execute 'Gvdiffsplit! ' . fnameescape(result.candidate.peer)
-    if getwinvar(win, '&diff')
-      call setwinvar(win, 'fudiff_direction', [result.candidate.bufnr, bufnr(result.candidate.peer)])
-      call s:SyncDiffWinHighlight()
-    endif
+    call s:OpenPeer(result.candidate)
   elseif result.action ==# 'prompt-native'
     call feedkeys(':Gvdiffsplit! ', 'ni')
   endif
@@ -779,9 +771,10 @@ endfunction
 
 " Section: Mappings and autocommands
 
-nnoremap <expr> <Plug>(fudiff-qf-difftool) <SID>QfDifftoolCmd(0)
-xnoremap <expr> <Plug>(fudiff-qf-difftool) <SID>QfDifftoolCmd(1)
-nnoremap <expr> <Plug>(fudiff-commit-difftool) <SID>CommitDifftoolCmd()
+nnoremap <expr> <Plug>(fudifftool-from-list) <SID>QfDifftoolCmd(0)
+xnoremap <expr> <Plug>(fudifftool-from-list) <SID>QfDifftoolCmd(1)
+nnoremap <expr> <Plug>(fudifftool-from-object) <SID>CommitDifftoolCmd()
+nnoremap <Plug>(fudiff-peer) <Cmd>call <SID>InvokeReview()<CR>
 
 augroup Fudiff
   autocmd!

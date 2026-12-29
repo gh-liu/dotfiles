@@ -335,20 +335,20 @@ augroup liu_fugitive
   autocmd User FugitiveIndex,FugitiveObject,FugitiveStageBlob setlocal winhighlight=StatusLine:StatusLineFugitive
   autocmd VimLeavePre * for s:b in filter(range(1, bufnr('$')), 'getbufvar(v:val, "fugitive_type", "") ==# "index"') | execute 'bwipe!' s:b | endfor
   autocmd VimEnter * if &diff | exe 'windo set foldmethod=manual' | endif
-  autocmd FileType qf nmap <buffer> Us <Plug>(fudiff-qf-difftool)
-	\| xmap <buffer> Us <Plug>(fudiff-qf-difftool)
+  autocmd FileType qf nmap <buffer> Us <Plug>(fudifftool-from-list)
+	\| xmap <buffer> Us <Plug>(fudifftool-from-list)
 	\| xmap <buffer> US Us
 	\| call <SID>UndoBufferMaps(['n:Us', 'x:Us', 'x:US'])
-  autocmd User FugitiveCommit,FugitiveBlob,FugitiveTag nmap <buffer> Us <Plug>(fudiff-commit-difftool)
+  autocmd User FugitiveCommit,FugitiveBlob,FugitiveTag nmap <buffer> Us <Plug>(fudifftool-from-object)
 augroup END
 
 let g:fugitive_summary_format = '%as %<(10,trunc)%an %s%d'
 
 " Diff, review, history, blame, file & commit mappings
-nnoremap <expr> Ud !v:count && &diff
-      \ ? '<Cmd>diffupdate<Bar>echo "diff updated"<CR>'
-      \ : v:count ? ':<C-U>Gvdiffsplit! @~' . v:count
-      \ : exists('*FudiffQfDiffTarget') ? '<Cmd>call FudiffQfDiffTarget("invoke")<CR>' : ':<C-U>Gvdiffsplit! '
+nmap <expr> Ud v:count
+      \ ? ':<C-U>Gvdiffsplit! @~' . v:count
+      \ : !empty(maparg('<lt>Plug>(fudiff-peer)', 'n')) ? "\<Plug>(fudiff-peer)"
+      \ : &diff ? '<Cmd>diffupdate<Bar>echo "diff updated"<CR>' : ':<C-U>Gvdiffsplit! '
 nnoremap <silent> Uq <cmd>call fugitive#DiffClose()<cr>
 nnoremap <expr> Us ':<C-U>' . (v:count ? '' : '0') . 'Git! difftool --name-status '
 nnoremap Ux :<C-U>G! mergetool --name-status<Space>

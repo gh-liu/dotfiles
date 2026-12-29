@@ -119,7 +119,7 @@ autoload/dispatch/rex.vim          dispatch#rex#handle(request)
 
 映射和事件同样有两层名字。本仓库的 [after/plugin/fudiff.vim](../after/plugin/fudiff.vim#L782-L797) 同时展示了两种边界。
 
-- 用户映射到 `<Plug>(fudiff-qf-difftool)`。映射内部的 `<SID>QfDifftoolCmd()` 指向当前脚本的 `s:QfDifftoolCmd()`。`:command` 和 `:autocmd` 保留脚本上下文，可以直接调用 `s:`；映射在脚本外展开，必须用 `<SID>`。改私有函数名时保留 `<Plug>`，用户的按键就不用跟着改。
+- 用户映射到 `<Plug>(fudifftool-from-list)`。映射内部的 `<SID>QfDifftoolCmd()` 指向当前脚本的 `s:QfDifftoolCmd()`。`:command` 和 `:autocmd` 保留脚本上下文，可以直接调用 `s:`；映射在脚本外展开，必须用 `<SID>`。改私有函数名时保留 `<Plug>`，用户的按键就不用跟着改。
 - `augroup Fudiff` 管理本插件的监听器。`User FugitiveChanged` 是上游发出的事件。清理时只清自己的组。若同一组为多个 buffer 分别注册监听器，在组内用 `autocmd! * <buffer>` 只清当前 buffer 的规则。直接 `autocmd!` 会把组内其他 buffer 的规则也删掉。
 
 如果插件提供默认按键，分开检查两件事：`hasmapto('<Plug>(quotelines-toggle)', 'n')` 检查用户是否已为动作绑键，`empty(maparg('<Leader>q', 'n'))` 检查候选按键在普通模式下是否为空（`maparg()` 返回字符串，不能写成 `!maparg(...)`，否则非数字字符串会被当作 `0` 导致误判）。绑定到 `<Plug>` 必须用递归映射（如 `nmap` 而非 `nnoremap`），否则 `<Plug>` 不会被展开。若希望冲突时报错而非静默跳过，可用 `<unique>`。参见 `:help using-<Plug>`、`:help hasmapto()`、`:help maparg()` 和 `:help autocmd-buflocal`。
