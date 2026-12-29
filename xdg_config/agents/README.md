@@ -131,7 +131,7 @@ xdg_config/
 ~/.agents/skills/                  # L2 全局加载目录（Pi、Amp、Antigravity CLI 共用）
 ```
 
-所有 Agent harness 的安装和同步统一从仓库根目录执行 `make agent`；链接清单只维护在 [Makefile](../../Makefile)，使用绝对路径，仓库位置变化后重新执行即可。它会依次链接共享 `AGENTS.md`、同步 Skills，并配置 Antigravity CLI 和 Prompt。底层实现目标以 `_` 开头，不作为日常入口。仓库内链接为 `xdg_config/amp/AGENTS.md` 与 `xdg_config/pi/agent/AGENTS.md`；home 下另有 `~/.config/AGENT.md`、`~/.codex/AGENTS.md`、`~/.gemini/config/AGENTS.md`。文件名按各 harness 的约定取 `AGENTS.md` 或 `AGENT.md`。
+所有 Agent harness 的安装和同步统一从仓库根目录执行 `make agent`；链接清单只维护在 [Makefile](../../Makefile)，使用绝对路径，仓库位置变化后重新执行即可。它会配置 Antigravity CLI、同步 Prompt、链接共享 `AGENTS.md` 并同步 Skills。仓库内链接为 `xdg_config/amp/AGENTS.md` 与 `xdg_config/pi/agent/AGENTS.md`；home 下另有 `~/.config/AGENT.md`、`~/.codex/AGENTS.md`、`~/.gemini/config/AGENTS.md`。文件名按各 harness 的约定取 `AGENTS.md` 或 `AGENT.md`。
 
 各层编写规范单一入口：**L0** 见本文档第 2 节、**L1（Extensions）** 见 [pi/README.md](../pi/README.md#extensions)、**L2（Skills）** 见 [agents/skills/README.md](../../agents/skills/README.md)、**L3（Prompts）** 见 [pi/README.md](../pi/README.md#prompts)。
 
@@ -161,7 +161,7 @@ xdg_config/bin/agyprompts --dry-run
 
 第一项检查资源契约和模板转换，第二项离线验证语义 lint 的判定逻辑，第三项预览本机 Prompt 同步差异。在线语义检查会发送 Skill 内容，按 [Semantic lint](../../agents/skills/README.md#semantic-lint) 单独决定是否运行。
 
-`make agent` 还会从远端安装第三方 Skills 并更新 Antigravity 配置链接。只同步 Prompt 时可单独运行 `xdg_config/bin/agyprompts`，先检查同名目标是否有本地内容，完成后再次预览应显示 `up to date`。
+`make agent` 还会从远端安装第三方 Skills 并更新 Antigravity 配置链接。只同步设置和快捷键时运行 `make agy-settings`。只同步 Prompt 时运行 `make agy-prompts`，先检查同名目标是否有本地内容，完成后再次预览应显示 `up to date`。
 
 自建 Skills 通过 `skillsu` 的 managed copy 软链接入共享目录。managed copy 位于 `~/.local/share/skillsu/skills`，因此 agent package manager 删除 `~/.agents/skills` 时不会沿链接删除仓库源码。`skillsu` 只会删除自己创建的失效软链和 managed copy，不会删除普通目录或其他来源的软链。第三方和业务项目 Skills 仍由各自来源管理。重新加载或开启新会话，确认实际可见的名称和触发行为。
 

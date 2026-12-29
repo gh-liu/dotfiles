@@ -5,7 +5,7 @@ XDG_CONFIG_DIR := $(DOTFILES_DIR)/xdg_config
 BREWFILE := $(XDG_CONFIG_DIR)/Brewfile
 DEVLANGS := ./xdg_config/bin/devlangs
 
-.PHONY: help zsh starship ghostty hammerspoon brew brewdump langs rex agent agents _agent-links _agent-skills _agy-config
+.PHONY: help zsh starship ghostty hammerspoon brew brewdump langs rex agent agy-settings agy-prompts
 
 help: ## Print available targets
 	@echo "$$(grep -hE '^[[:alnum:]_%-]+:.*##' $(MAKEFILE_LIST) | sed -e 's/:.*##\s*/:/' -e 's/^\(.\+\):\(.*\)/\\033[36m\1\\033[m:\2/' | column -c2 -t -s :)"
@@ -30,14 +30,7 @@ rex: ## Link Rex config
 	@ln -sfn $(XDG_CONFIG_DIR)/rex ~/.config/rex
 	@rex config reload
 
-agent: ## Set up all agent harnesses, prompts, and skills
-	@$(MAKE) _agent-links _agent-skills _agy-config
-
-# Compatibility target for the resource contract test; use `make agent` for setup.
-agents: _agent-links
-
-# Internal implementation targets. Use `make agent` for the complete setup.
-_agent-links:
+agent: agy-settings agy-prompts ## Set up all agent harnesses, prompts, and skills
 	@mkdir -p ~/.config ~/.codex $(XDG_CONFIG_DIR)/amp $(XDG_CONFIG_DIR)/pi/agent ~/.gemini/config
 	@ln -svf $(XDG_CONFIG_DIR)/agents/AGENTS.md ~/.config/AGENT.md
 	@# https://developers.openai.com/codex/guides/agents-md
@@ -48,14 +41,14 @@ _agent-links:
 	@ln -svf $(XDG_CONFIG_DIR)/agents/AGENTS.md $(XDG_CONFIG_DIR)/pi/agent/AGENTS.md
 	@# https://antigravity.google/docs/rules
 	@ln -svf $(XDG_CONFIG_DIR)/agents/AGENTS.md ~/.gemini/config/AGENTS.md
-
-_agent-skills:
 	@$(XDG_CONFIG_DIR)/bin/skillsu
 
-_agy-config:
+agy-settings: ## Sync Antigravity CLI settings and keybindings
 	@mkdir -p ~/.gemini/antigravity-cli
 	@ln -svf $(XDG_CONFIG_DIR)/antigravity-cli/settings.json ~/.gemini/antigravity-cli/settings.json
 	@ln -svf $(XDG_CONFIG_DIR)/antigravity-cli/keybindings.json ~/.gemini/antigravity-cli/keybindings.json
+
+agy-prompts: ## Sync Pi prompts as Antigravity CLI commands
 	@$(XDG_CONFIG_DIR)/bin/agyprompts
 
 brew: ## Install packages from Brewfile

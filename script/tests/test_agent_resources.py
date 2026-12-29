@@ -81,22 +81,24 @@ class AgentsLayoutTests(unittest.TestCase):
         self.assertTrue(AGENTS_MD.read_text(encoding="utf-8").strip(), "AGENTS.md must not be empty")
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp).resolve()
-            config = home / "xdg_config"
-            source = config / "agents/AGENTS.md"
-            source.parent.mkdir(parents=True)
-            source.write_bytes(AGENTS_MD.read_bytes())
+            source = AGENTS_MD.resolve()
+            stub_bin = home / "bin"
+            stub_bin.mkdir()
+            skills_stub = stub_bin / "skills"
+            skills_stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            skills_stub.chmod(0o755)
             subprocess.run(
-                ["make", "-f", str(ROOT / "Makefile"), "agents"],
-                cwd=home,
-                env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
+                ["make", "-f", str(ROOT / "Makefile"), "agent"],
+                cwd=ROOT,
+                env={"HOME": str(home), "PATH": f"{stub_bin}:/usr/bin:/bin"},
                 check=True,
                 stdout=subprocess.PIPE,
             )
             for target in (
                 home / ".config/AGENT.md",
                 home / ".codex/AGENTS.md",
-                config / "amp/AGENTS.md",
-                config / "pi/agent/AGENTS.md",
+                ROOT / "xdg_config/amp/AGENTS.md",
+                ROOT / "xdg_config/pi/agent/AGENTS.md",
                 home / ".gemini/config/AGENTS.md",
             ):
                 with self.subTest(target=target):
