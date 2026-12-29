@@ -2981,6 +2981,54 @@ local function run()
 			},
 		})
 	end
+
+	-- 23. Streaming re-entrancy: preview synchronously starting a new search must not be clobbered by old settle_stream
+	do
+		local triggered = false
+		local v2_stream = nil
+		interact(function()
+			picker.open({
+				source = {
+					name = "Stream Reentrant Preview",
+					search = function(filter, _, stream)
+						if filter.query == "" then
+							stream.push({ "first" })
+							stream.finish()
+						elseif filter.query == "v2" then
+							v2_stream = stream
+							vim.defer_fn(function()
+								stream.push({ "second" })
+								stream.finish()
+							end, 30)
+						end
+					end,
+					preview = function(buf, item)
+						api.nvim_buf_set_lines(buf, 0, -1, false, { "P:" .. item })
+						if item == "first" and not triggered then
+							triggered = true
+							local _, ibuf = find_win_by_ft("picker_input")
+							if ibuf then
+								api.nvim_buf_set_lines(ibuf, 0, -1, false, { "v2" })
+								api.nvim_exec_autocmds("TextChangedI", { buffer = ibuf })
+							end
+						end
+					end,
+				},
+			})
+		end, {
+			{
+				function()
+					return v2_stream ~= nil and ready() and cur_has("second")()
+				end,
+				function()
+					local lines = results_lines()
+					assert(#lines == 1 and lines[1]:find("second", 1, true) ~= nil,
+						"Re-entrant v2 stream must not be cleared by old stream settlement: " .. vim.inspect(lines))
+					api.nvim_input("<Esc>")
+				end,
+			},
+		})
+	end
 end
 
 vim.defer_fn(function()

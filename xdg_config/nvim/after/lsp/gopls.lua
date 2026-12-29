@@ -182,7 +182,15 @@ local function pick_interface(client, bufnr)
 					local start = range.start
 					local finish = range["end"] or range.end_
 					local path = vim.uri_to_fname(uri)
-					local lines = vim.fn.readfile(path, "", math.max(start.line, finish and finish.line or start.line) + 1)
+					local ok_read, lines = pcall(
+						vim.fn.readfile,
+						path,
+						"",
+						math.max(start.line, finish and finish.line or start.line) + 1
+					)
+					if not ok_read or type(lines) ~= "table" then
+						lines = {}
+					end
 					local start_line = lines[start.line + 1] or ""
 					local finish_line = finish and (lines[finish.line + 1] or "") or nil
 					local use_utf16 = client.offset_encoding == "utf-16"
