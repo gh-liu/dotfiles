@@ -109,7 +109,7 @@
 
 **检验场景**　服务停顿时记录计划到达量与实际发出量。两次压测负载不同，就不能只凭 p99 判断当前慢在哪里。
 
-### [`domain-driven-design`](../../xdg_config/agents/optional-skills/domain-driven-design/SKILL.md) · 围绕不变量划分一致性边界
+### [`domain-driven-design`](optional-skills/domain-driven-design/SKILL.md) · 围绕不变量划分一致性边界
 
 [Evans][domain-driven-design-eric-evans]、[Ubiquitous Language][ubiquitous-language] 和 [Bounded Context][bounded-context] 先解决术语归属，[Vernon 的实现指南][implementing-domain-driven-design]、[Effective Aggregate Design][effective-aggregate-design-part-i-modeling] 和 [微软的战术 DDD 指南][microsoft-tactical-ddd] 再解决哪些变化必须共同提交。拿一个具体命令问领域专家，假如系统在两次写入之间停机，什么状态绝对不能对外出现？由答案决定一致性边界。
 
@@ -117,13 +117,13 @@
 
 **检验场景**　订单已提交但库存消息重复到达时，哪个边界拥有去重责任？何时允许短暂不一致？
 
-### [`design-review`](../../xdg_config/agents/optional-skills/design-review/SKILL.md) · 审查设计产物
+### [`design-review`](optional-skills/design-review/SKILL.md) · 审查设计产物
 
 设计评审的对象是提案、规格或计划。先看问题是否成立、假设是否站得住、通过条件能否拒绝近似反例。早期提案不能用代码路径或测试结果来证明。
 
 **检验场景**　一份还没有实现细节的提案，是否被误要求提供文件级证据？
 
-### [`code-review`](../../xdg_config/agents/optional-skills/code-review/SKILL.md) · 审查代码改动
+### [`code-review`](optional-skills/code-review/SKILL.md) · 审查代码改动
 
 [Wiegers][peer-reviews-in-software-a-practical]、[Software Engineering at Google][software-engineering-at-google-code-review] 和 [Google 评审指南][google-what-to-look-for-in] 说明评审目标和检查范围，[微软的评审研究][expectations-outcomes-and-challenges-of-modern] 和 [Google 的评审研究][modern-code-review-a-case-study] 还强调理解变更和知识传递。代码评审的对象是 diff、提交或实现。先从调用方契约复述变化，检查基线，用可达触发条件证明具体后果。论文中的团队观察不能决定本项目的阻塞等级。
 
@@ -131,7 +131,7 @@
 
 **检验场景**　基线也能触发的异常，是否被误报成当前 diff 引入的回归？可选建议是否被当作阻塞项？
 
-### [`verifier-building`](../../xdg_config/agents/optional-skills/verifier-building/SKILL.md) · 校准可复用判定器
+### [`verifier-building`](optional-skills/verifier-building/SKILL.md) · 校准可复用判定器
 
 [Test Oracle 综述][the-oracle-problem-in-software-testing] 和 [The Debugging Book][asserting-expectations-the-debugging-book] 要求解释正确答案如何得知。结合 [Jason Wei 的验证成本分析][asymmetry-of-verification-and-verifier-s]，先判断验证是否比生成更可靠、更便宜。只能检查部分性质时，在判定结果中明确覆盖范围。例如一条 SQL 查询能执行，并不能证明返回了正确的行。
 
@@ -139,7 +139,7 @@
 
 **检验场景**　准备一个格式正确但结论错误的输出，以及一个表达不同但语义正确的输出，分别测误放和误拒。
 
-### [`ablation-study`](../../xdg_config/agents/optional-skills/ablation-study/SKILL.md) · 限定因果结论
+### [`ablation-study`](optional-skills/ablation-study/SKILL.md) · 限定因果结论
 
 [Cohen][empirical-methods-for-artificial-intelligence]、[Trustworthy Online Controlled Experiments][trustworthy-online-controlled-experiments] 和 [Lipton 与 Steinhardt][troubling-trends-in-machine-learning-scholarship] 支持在动手前写出想归因的变化、主要指标与反证。依据 [Bouthillier 等人的研究][accounting-for-variance-in-machine-learning] 控制任务采样、初始化和调参。先按任务配对，重复运行估计同一任务的噪声。十次重复同一任务不能代替十个独立任务。
 
@@ -147,7 +147,7 @@
 
 **检验场景**　若 A 只在启用 B 时有效，比较基线、A、B、A+B 四组。报告 A 在两种 B 状态下分别带来多少变化。
 
-### [`technical-writing`](../../xdg_config/agents/optional-skills/technical-writing/SKILL.md) · 按读者任务组织内容
+### [`technical-writing`](optional-skills/technical-writing/SKILL.md) · 按读者任务组织内容
 
 [Diátaxis][di-taxis-the-compass] 用读者的目标区分文档类型，[Google 的读者分析][audience]、[Defra][how-to-improve-user-needs-defra] 和 [Google 工程文档实践][software-engineering-at-google-documentation] 帮助根据读者已有知识和维护成本取舍内容。要执行操作的读者先看前提和步骤，要决定是否采纳的人先看结论、代价与关键证据。把详细背景链接出去。
 
@@ -155,7 +155,7 @@
 
 **检验场景**　交给值班工程师一份操作说明。读者能否在执行前判断适用范围，执行后识别成功、失败和恢复条件？
 
-### [`agents-md-authoring`](../../xdg_config/agents/optional-skills/agents-md-authoring/SKILL.md) · 检验仓库指令的净效果
+### [`agents-md-authoring`](optional-skills/agents-md-authoring/SKILL.md) · 检验仓库指令的净效果
 
 [Google 的文档实践][software-engineering-at-google-documentation]、[Anthropic 的上下文工程][effective-context-engineering-for-ai-agents] 和 [Agent Skills][equipping-agents-with-agent-skills-anthropic] 提供常驻说明与按需加载的取舍。先查 [Codex][codex-custom-instructions-with-agents-md]、[Copilot][adding-repository-custom-instructions-for-github]、[Claude Code][how-claude-remembers-your-project-claude] 支持的文件名与作用范围，再核实目标工具实际加载了什么。[Agent READMEs][agent-readmes-an-empirical-study-of] 是仓库文件使用情况的观察研究，常见写法未必提高任务成功率。
 

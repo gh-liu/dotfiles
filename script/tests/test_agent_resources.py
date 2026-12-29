@@ -85,7 +85,22 @@ class AgentsLayoutTests(unittest.TestCase):
             stub_bin = home / "bin"
             stub_bin.mkdir()
             skills_stub = stub_bin / "skills"
-            skills_stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            skills_stub.write_text(
+                "#!/bin/sh\n"
+                "case \"$1\" in\n"
+                "add)\n"
+                "  name=\"\"\n"
+                "  while [ $# -gt 0 ]; do\n"
+                "    [ \"$1\" = \"--skill\" ] && { name=$2; shift 2; continue; }\n"
+                "    shift\n"
+                "  done\n"
+                "  mkdir -p \"$HOME/.agents/skills/$name\"\n"
+                "  printf '#!/bin/sh\\n' > \"$HOME/.agents/skills/$name/SKILL.md\"\n"
+                "  printf '[{\\\"name\\\":\\\"%s\\\",\\\"status\\\":\\\"installed\\\"}]\\n' \"$name\"\n"
+                "  ;;\n"
+                "esac\n",
+                encoding="utf-8",
+            )
             skills_stub.chmod(0o755)
             subprocess.run(
                 ["make", "-f", str(ROOT / "Makefile"), "agent"],
@@ -284,13 +299,14 @@ class PromptContractTests(unittest.TestCase):
                             f"{name}.md must not hardcode /{other}",
                         )
 
-                    rendered_meta, rendered_body = parse_frontmatter(
-                        (dst / name / "SKILL.md").read_text(encoding="utf-8")
-                    )
+                    output_name = "implementation-plan" if name == "plan" else name
+                    rendered_path = dst / output_name / "SKILL.md"
+                    rendered_text = rendered_path.read_text(encoding="utf-8")
+                    rendered_meta, rendered_body = parse_frontmatter(rendered_text)
                     self.assertEqual(
                         rendered_meta,
                         {
-                            "name": name,
+                            "name": output_name,
                             "description": fields["description"],
                             "disable-model-invocation": "true",
                         },

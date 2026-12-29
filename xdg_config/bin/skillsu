@@ -1,73 +1,228 @@
 #!/usr/bin/env bash
+set -uo pipefail
+
+_canonical_path() {
+        local path=$1
+        if [[ -e $path ]]; then
+                realpath "$path"
+                return
+        fi
+        local parent base resolved_parent
+        parent=$(dirname "$path")
+        base=$(basename "$path")
+        resolved_parent=$(_canonical_path "$parent") || return
+        printf '%s/%s\n' "${resolved_parent%/}" "$base"
+}
+
+_paths_overlap() {
+        local a=${1%/}
+        local b=${2%/}
+        [[ $a == "$b" || $a == "$b"/* || $b == "$a"/* ]]
+}
+
+_install_third_party_skill() {
+        local repo=$1
+        local name=$2
+        local target_dir=$3
+        local json_out
+
+        json_out=$(skills add "$repo" --skill "$name" -g -y -a universal --json) || {
+                echo "skillsu: failed to install third-party skill $name from $repo" >&2
+                return 1
+        }
+
+        python3 - "$name" "$target_dir/$name/SKILL.md" "$json_out" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+expected_name, expected_skill_md = sys.argv[1], Path(sys.argv[2])
+raw = sys.argv[3].strip()
+if raw and not raw.startswith("["):
+    raw = "[" + raw + "]"
+if not raw:
+    print(f"skillsu: empty JSON output from skills add for {expected_name}", file=sys.stderr)
+    sys.exit(1)
+
+try:
+    payload = json.loads(raw)
+except json.JSONDecodeError as exc:
+    print(f"skillsu: invalid JSON output for {expected_name}: {exc}", file=sys.stderr)
+    sys.exit(1)
+
+if not isinstance(payload, list):
+    print(f"skillsu: unexpected JSON payload for {expected_name}", file=sys.stderr)
+    sys.exit(1)
+
+matched = [item for item in payload if isinstance(item, dict) and item.get("name") == expected_name]
+if not matched or any(item.get("status") != "installed" for item in matched):
+    print(f"skillsu: third-party skill {expected_name} was not installed cleanly: {payload}", file=sys.stderr)
+    sys.exit(1)
+
+if not expected_skill_md.is_file():
+    print(f"skillsu: installed skill file missing: {expected_skill_md}", file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
 _sync_local_skills() {
-        local script_path source_dir managed_dir target_dir skill name source target
+        local script_path source_dir managed_dir target_dir
         script_path=$(realpath "${BASH_SOURCE[0]}") || return
         source_dir="$(dirname "$script_path")/../../agents/skills"
+        if [[ ! -d $source_dir ]]; then
+                echo "skillsu: source skills directory not found: $source_dir" >&2
+                return 1
+        fi
         source_dir=$(realpath "$source_dir") || return
-        managed_dir="${SKILLSU_HOME:-$HOME}/.local/share/skillsu/skills"
-        target_dir="${SKILLSU_HOME:-$HOME}/.agents/skills"
-        mkdir -p "$managed_dir" "$target_dir" || return
+        managed_dir="${XDG_DATA_HOME:-$HOME/.local/share}/skillsu/skills"
+        target_dir="$HOME/.agents/skills"
 
-        # Keep a managed copy outside the agent install directory. Agent
-        # package managers are allowed to remove ~/.agents/skills entries;
-        # they must never be able to follow a link and delete repository files.
-        while IFS= read -r -d '' skill; do
+        local canonical_managed canonical_target
+        canonical_managed=$(_canonical_path "$managed_dir") || return
+        canonical_target=$(_canonical_path "$target_dir") || return
+
+        if _paths_overlap "$source_dir" "$canonical_managed" || \
+           _paths_overlap "$source_dir" "$canonical_target" || \
+           _paths_overlap "$canonical_managed" "$canonical_target"; then
+                echo "skillsu: refusing to sync overlapping roots ($source_dir, $canonical_managed, $canonical_target)" >&2
+                return 1
+        fi
+
+        local -a skill_names=()
+        local skill name
+        shopt -s nullglob
+        for skill in "$source_dir"/*/; do
+                skill=${skill%/}
+                if [[ -L $skill ]]; then
+                        echo "skillsu: refusing symlinked source skill $skill" >&2
+                        return 1
+                fi
                 name=$(basename "$skill")
-                source=$(realpath "$skill") || return
-                target="$target_dir/$name"
-                rm -rf -- "$managed_dir/$name" || return
-                cp -R "$source" "$managed_dir/$name" || return
+                if [[ ! -f "$skill/SKILL.md" ]]; then
+                        echo "skillsu: source skill missing SKILL.md: $skill" >&2
+                        return 1
+                fi
+                skill_names+=("$name")
+        done
+        shopt -u nullglob
 
+        if ((${#skill_names[@]} == 0)); then
+                echo "skillsu: no source skills found in $source_dir" >&2
+                return 1
+        fi
+
+        # Phase 1: Validate all target ownership before modifying managed copies or links.
+        local target expected_link current_link
+        for name in "${skill_names[@]}"; do
+                target="$canonical_target/$name"
+                expected_link="$canonical_managed/$name"
                 if [[ -L $target ]]; then
-                        if [[ $(readlink "$target") == "$managed_dir/$name" ]]; then
-                                continue
-                        fi
-                        rm -- "$target" || return
-                elif [[ -e $target ]]; then
-                        if [[ -d $target ]] && diff -qr "$source" "$target" >/dev/null; then
-                                rm -rf -- "$target" || return
-                        else
-                                echo "skillsu: refusing to replace existing $target" >&2
+                        current_link=$(readlink "$target") || return
+                        if [[ $current_link != "$expected_link" ]]; then
+                                echo "skillsu: refusing to replace external symlink $target -> $current_link" >&2
                                 return 1
                         fi
+                elif [[ -e $target ]]; then
+                        echo "skillsu: refusing to replace unmanaged path $target" >&2
+                        return 1
                 fi
-                ln -s "$managed_dir/$name" "$target" || return
-        done < <(find "$source_dir" -mindepth 1 -maxdepth 1 -type d -print0)
+        done
 
-        # Remove only stale links and managed copies owned by this source.
-        while IFS= read -r -d '' target; do
-                case "$(readlink "$target")" in
-                        "$managed_dir"/*)
-                                name=$(basename "$target")
-                                if [[ ! -d "$source_dir/$name" ]]; then
-                                        rm -- "$target" || return
-                                        rm -rf -- "$managed_dir/$name" || return
+        mkdir -p "$canonical_managed" "$canonical_target" || return
+
+        # Phase 2: Stage and atomically swap each managed copy, then ensure its symlink.
+        local source managed_path tmp_copy old_copy
+        for name in "${skill_names[@]}"; do
+                source="$source_dir/$name"
+                managed_path="$canonical_managed/$name"
+                target="$canonical_target/$name"
+
+                if [[ ! -d $managed_path ]] || ! diff -qr "$source" "$managed_path" >/dev/null 2>&1; then
+                        tmp_copy="$canonical_managed/.tmp.$name.$$"
+                        old_copy="$canonical_managed/.old.$name.$$"
+                        rm -rf -- "$tmp_copy" "$old_copy" || return
+                        if ! cp -R "$source" "$tmp_copy"; then
+                                rm -rf -- "$tmp_copy"
+                                echo "skillsu: failed to stage copy for $name" >&2
+                                return 1
+                        fi
+                        if [[ -e $managed_path ]]; then
+                                if ! mv -- "$managed_path" "$old_copy"; then
+                                        rm -rf -- "$tmp_copy"
+                                        return 1
                                 fi
-                                ;;
-                esac
-        done < <(find "$target_dir" -mindepth 1 -maxdepth 1 -type l -print0)
+                        fi
+                        if ! mv -- "$tmp_copy" "$managed_path"; then
+                                [[ -e $old_copy ]] && mv -- "$old_copy" "$managed_path"
+                                rm -rf -- "$tmp_copy"
+                                return 1
+                        fi
+                        rm -rf -- "$old_copy" || return
+                fi
+
+                if [[ ! -L $target ]]; then
+                        ln -s "$managed_path" "$target" || return
+                fi
+        done
+
+        # Phase 3: Remove only stale symlinks whose exact target matches our managed copy.
+        shopt -s nullglob
+        for target in "$canonical_target"/*; do
+                [[ -L $target ]] || continue
+                name=$(basename "$target")
+                current_link=$(readlink "$target") || return
+                if [[ $current_link == "$canonical_managed/$name" && ! -d "$source_dir/$name" ]]; then
+                        rm -- "$target" || return
+                        rm -rf -- "$canonical_managed/$name" || return
+                fi
+        done
+
+        # Also prune orphaned managed copies whose source was removed even if the symlink was already gone.
+        local managed_entry
+        for managed_entry in "$canonical_managed"/*; do
+                [[ -d $managed_entry ]] || continue
+                name=$(basename "$managed_entry")
+                if [[ ! -d "$source_dir/$name" ]]; then
+                        rm -rf -- "$managed_entry" || return
+                fi
+        done
+        shopt -u nullglob
 }
 
 _skills_install() {
-        command -v skills >/dev/null 2>&1 || {
-                echo "skillsu: skills command not found" >&2
-                return 127
-        }
+        local local_only=${1:-false}
+        local target_dir="$HOME/.agents/skills"
 
-        # The package manager may rebuild the shared global directory, so
-        # install third-party skills first and restore repository links last.
-        skills add vercel-labs/agent-browser --skill agent-browser -g -y || return
-        skills add typesafe-ai/skills --skill typesafe-ai -g -y || return
-        skills add max-sixty/worktrunk --skill worktrunk -g -y || return
+        if [[ $local_only != true ]]; then
+                command -v skills >/dev/null 2>&1 || {
+                        echo "skillsu: skills command not found" >&2
+                        return 127
+                }
+
+                # Install third-party skills into the universal shared directory first,
+                # then verify and restore repository managed links last.
+                _install_third_party_skill vercel-labs/agent-browser agent-browser "$target_dir" || return
+                _install_third_party_skill typesafe-ai/skills typesafe-ai "$target_dir" || return
+                _install_third_party_skill max-sixty/worktrunk worktrunk "$target_dir" || return
+        fi
 
         _sync_local_skills || return
 }
 
-if (($# != 0)); then
-        echo "Usage: skillsu" >&2
-        exit 2
-fi
-
-_skills_install
+case $# in
+        0) _skills_install false ;;
+        1)
+                if [[ $1 == "--local-only" ]]; then
+                        _skills_install true
+                else
+                        echo "Usage: skillsu [--local-only]" >&2
+                        exit 2
+                fi
+                ;;
+        *)
+                echo "Usage: skillsu [--local-only]" >&2
+                exit 2
+                ;;
+esac
 
 # vim: set filetype=sh

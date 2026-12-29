@@ -1,6 +1,6 @@
 # Agent skills
 
-Authoring conventions for self-maintained L2 skills, based on the [Agent Skills specification](https://agentskills.io/specification). See [../README.md](../README.md) for L0–L3 placement rules and `skillsu` sync after edits.
+Authoring conventions for self-maintained L2 skills, based on the [Agent Skills specification](https://agentskills.io/specification). See [../../xdg_config/agents/README.md](../../xdg_config/agents/README.md) for L0–L3 placement rules and `skillsu` sync after edits.
 
 ## Content scope
 
@@ -32,7 +32,7 @@ metadata:
 
 ## Structure and prose
 
-- **Language and clarity**: Write instructions in English following [technical-writing](../optional-skills/technical-writing/SKILL.md) (ASD-STE100 principles): use concrete subjects and imperative verbs, express one main idea per sentence, and keep terminology consistent. Keep each bullet to one focused rule (roughly 1–2 sentences, under ~55 words) instead of packing multiple independent rules into one paragraph.
+- **Language and clarity**: Write instructions in English following [technical-writing](../../xdg_config/agents/optional-skills/technical-writing/SKILL.md) (ASD-STE100 principles): use concrete subjects and imperative verbs, express one main idea per sentence, and keep terminology consistent. Keep each bullet to one focused rule (roughly 1–2 sentences, under ~55 words) instead of packing multiple independent rules into one paragraph.
 - **Signal density and formatting**: Avoid hard line or word caps on the `SKILL.md` body (Goodhart's Law—only `description` has a 1024-character spec limit), and instead maximize signal-to-token ratio (Data-Ink Ratio / MDL / Omit Needless Words): keep only non-obvious deltas whose removal would cause the model to make a wrong decision, offload large templates, reference tables, datasets, or extended examples to `references/` via progressive disclosure, and keep one paragraph or bullet per line without hard column wrapping or decorative horizontal rules (`---`).
 - **Information order**: Present each skill in three layers without forcing fixed boilerplate headings (`What` / `Why` / `How`):
   1. **What it is**: Open under `# Title` with 1 sentence stating the skill's core purpose or stance—optionally with a brief failure-mode anchor showing what goes wrong without it. Do not open with procedural steps.
@@ -50,7 +50,7 @@ metadata:
 - **Cross-skill boundaries**: Keep each skill self-contained and composable without conflicting defaults for the same decision. Split peer `strategy` skills along independently enterable decisions and deliverables; merge them when splitting would risk partial loading that breaks a closed loop (such as framing a problem together with its observable pass conditions). When a self-maintained skill overlaps with a third-party skill, narrow its scope in `description` via negative triggers rather than editing the third-party skill.
 - **Neighbor skills**: Skills that compete for similar requests must give shared words distinct meanings. A problem's pass condition is not a test implementation. Tracing normal code behavior or diff impact is not diagnosing a failure's root cause. Comparing candidate designs is not structuring code inside a chosen design.
 - **Inventory vs. kind**: Keep the human inventory in [../README.md](../README.md). `metadata.kind` stays an authoring label and does not define that inventory.
-- **L0 overlap**: Treat [AGENTS.md](../AGENTS.md) as the source of global collaboration and engineering rules. Keep only skill-specific decisions, mechanics, and counterexamples. Mention internal process labels only where a workflow risks exposing them in the answer.
+- **L0 overlap**: Treat [AGENTS.md](../../xdg_config/agents/AGENTS.md) as the source of global collaboration and engineering rules. Keep only skill-specific decisions, mechanics, and counterexamples. Mention internal process labels only where a workflow risks exposing them in the answer.
 
 ## Semantic lint
 

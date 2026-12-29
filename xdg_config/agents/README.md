@@ -148,8 +148,8 @@ xdg_config/
 日常安装和同步统一使用 `make agent`。底层共享 Skills 安装仍由 [`skillsu`](../bin/skillsu) 执行；它不绑定任何具体 harness，也不是日常入口：
 
 - **Pi、Amp、Antigravity CLI**：自动读取 `~/.agents/skills/`。首次安装或修改自建 Skills 后，运行 `make agent` 更新 managed copy 并创建或校正共享软链。Pi 不再单独引用仓库源码，以免重复加载。
-- **其他 harness**：各 harness 读取共享的 `~/.agents/skills/`；`skillsu` 会先把自建 Skills 链接到这里，再把脚本中声明的第三方 Skills 安装到同一共享目录。
-- **第三方 Skills**：所有 harness 都由脚本通过 `skills add -g` 安装（当前为 agent-browser、typesafe-ai、worktrunk、tui）；业务项目专属 Skill 可在 `~/.agents/skills/` 下手动软链（如 `devops-cli`）。
+- **其他 harness**：各 harness 读取共享的 `~/.agents/skills/`；`skillsu` 会先安装脚本中声明的第三方 Skills 到共享目录，再同步自建 Skills 的 managed copy 和软链。
+- **第三方 Skills**：脚本通过 `skills add -g -a universal` 安装到共享目录（当前为 agent-browser、typesafe-ai、worktrunk）；业务项目专属 Skill 可在 `~/.agents/skills/` 下手动软链（如 `devops-cli`）。
 
 ### 在仓库根目录验证
 
@@ -161,9 +161,9 @@ xdg_config/bin/agyprompts --dry-run
 
 第一项检查资源契约和模板转换，第二项离线验证语义 lint 的判定逻辑，第三项预览本机 Prompt 同步差异。在线语义检查会发送 Skill 内容，按 [Semantic lint](../../agents/skills/README.md#semantic-lint) 单独决定是否运行。
 
-`make agent` 还会从远端安装第三方 Skills 并更新 Antigravity 配置链接。只同步设置和快捷键时运行 `make agy-settings`。只同步 Prompt 时运行 `make agy-prompts`，先检查同名目标是否有本地内容，完成后再次预览应显示 `up to date`。
+`make agent` 还会从远端安装第三方 Skills 并更新 Antigravity 配置链接。只同步自建 Skills 时运行 `make local-skills`，不访问网络；需要同时更新第三方 Skills 时运行 `make agent-skills`。只同步设置和快捷键时运行 `make agy-settings`。只同步 Prompt 时运行 `make agy-prompts`，先检查同名目标是否有本地内容，完成后再次预览应显示 `up to date`。
 
-自建 Skills 通过 `skillsu` 的 managed copy 软链接入共享目录。managed copy 位于 `~/.local/share/skillsu/skills`，因此 agent package manager 删除 `~/.agents/skills` 时不会沿链接删除仓库源码。`skillsu` 只会删除自己创建的失效软链和 managed copy，不会删除普通目录或其他来源的软链。第三方和业务项目 Skills 仍由各自来源管理。重新加载或开启新会话，确认实际可见的名称和触发行为。
+自建 Skills 通过 `skillsu` 的 managed copy 软链接入共享目录。managed copy 位于 `~/.local/share/skillsu/skills`，因此 agent package manager 删除 `~/.agents/skills` 时不会沿链接删除仓库源码。`skillsu` 只会删除自己创建且目标精确匹配的失效软链和 managed copy，不会删除普通目录或其他来源的软链。第三方和业务项目 Skills 仍由各自来源管理。重新加载或开启新会话，确认实际可见的名称和触发行为。
 
 ## 6. 自建 Skills 清单
 

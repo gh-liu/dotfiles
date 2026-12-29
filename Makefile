@@ -5,7 +5,7 @@ XDG_CONFIG_DIR := $(DOTFILES_DIR)/xdg_config
 BREWFILE := $(XDG_CONFIG_DIR)/Brewfile
 DEVLANGS := ./xdg_config/bin/devlangs
 
-.PHONY: help zsh starship ghostty hammerspoon brew brewdump langs rex agent agy-settings agy-prompts
+.PHONY: help zsh starship ghostty hammerspoon brew brewdump langs rex agent agent-rules agent-skills local-skills agy-settings agy-prompts
 
 help: ## Print available targets
 	@echo "$$(grep -hE '^[[:alnum:]_%-]+:.*##' $(MAKEFILE_LIST) | sed -e 's/:.*##\s*/:/' -e 's/^\(.\+\):\(.*\)/\\033[36m\1\\033[m:\2/' | column -c2 -t -s :)"
@@ -30,7 +30,9 @@ rex: ## Link Rex config
 	@ln -sfn $(XDG_CONFIG_DIR)/rex ~/.config/rex
 	@rex config reload
 
-agent: agy-settings agy-prompts ## Set up all agent harnesses, prompts, and skills
+agent: agent-rules agent-skills agy-settings agy-prompts ## Set up all agent harnesses, prompts, and skills
+
+agent-rules: ## Link shared AGENTS.md across harnesses
 	@mkdir -p ~/.config ~/.codex $(XDG_CONFIG_DIR)/amp $(XDG_CONFIG_DIR)/pi/agent ~/.gemini/config
 	@ln -svf $(XDG_CONFIG_DIR)/agents/AGENTS.md ~/.config/AGENT.md
 	@# https://developers.openai.com/codex/guides/agents-md
@@ -41,7 +43,12 @@ agent: agy-settings agy-prompts ## Set up all agent harnesses, prompts, and skil
 	@ln -svf $(XDG_CONFIG_DIR)/agents/AGENTS.md $(XDG_CONFIG_DIR)/pi/agent/AGENTS.md
 	@# https://antigravity.google/docs/rules
 	@ln -svf $(XDG_CONFIG_DIR)/agents/AGENTS.md ~/.gemini/config/AGENTS.md
+
+agent-skills: ## Sync local and third-party shared Skills
 	@$(XDG_CONFIG_DIR)/bin/skillsu
+
+local-skills: ## Sync repository-owned Skills without network access
+	@$(XDG_CONFIG_DIR)/bin/skillsu --local-only
 
 agy-settings: ## Sync Antigravity CLI settings and keybindings
 	@mkdir -p ~/.gemini/antigravity-cli
