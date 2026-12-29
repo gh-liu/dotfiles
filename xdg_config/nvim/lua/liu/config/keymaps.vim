@@ -71,7 +71,7 @@ xnoremap gs mr"sy<Cmd>let @/ = '\V' . substitute(escape(@s, '/\'), '\n', '\\n', 
 " }}}
 " tab/win/buffer {{{
 " switch to alternate buffer
-nnoremap <leader><leader> <c-^>
+nnoremap <leader><c-a> <c-^>
 
 nnoremap <c-w>O <cmd>tabonly<cr>
 nnoremap <silent> <C-w>Q :tabclose<CR>
