@@ -3222,6 +3222,81 @@ local function run()
 			},
 		})
 	end
+
+	-- 25. Lazy Tree-sitter highlighting for code snippets in result rows
+	do
+		local has_lua_ts = pcall(vim.treesitter.language.add, "lua")
+			and vim.treesitter.query.get("lua", "highlights") ~= nil
+		if has_lua_ts then
+			local code_items = {}
+			for i = 1, 200 do
+				code_items[i] = {
+					path = ("mod_%03d.lua"):format(i),
+					lnum = i,
+					col = 1,
+					line = ("local function fn_%d(x) return x + %d end"):format(i, i),
+				}
+			end
+			interact(function()
+				picker.open({
+					source = {
+						name = "Code Row TS",
+						items = code_items,
+						show = function(item, width)
+							local loc = (":%d:%d │ "):format(item.lnum, item.col)
+							return {
+								{ item.path, "PickerFile" },
+								{ loc, "PickerLine" },
+								{ item.line, nil, item.path },
+							}
+						end,
+					},
+				})
+			end, {
+				{
+					function()
+						if not ready() or #results_lines() ~= 200 then
+							return false
+						end
+						vim.cmd("redraw")
+						local _, rbuf = find_win_by_ft("picker_results")
+						local ns_code = api.nvim_get_namespaces()["picker/code"]
+						if not rbuf or not ns_code then
+							return false
+						end
+						local marks = api.nvim_buf_get_extmarks(rbuf, ns_code, 0, -1, { details = true })
+						return #marks > 0
+					end,
+					function()
+						local rwin, rbuf = find_win_by_ft("picker_results")
+						local ns_code = api.nvim_get_namespaces()["picker/code"]
+						local marks = api.nvim_buf_get_extmarks(rbuf, ns_code, 0, -1, { details = true })
+						local max_row = -1
+						local has_lua_hl = false
+						for _, m in ipairs(marks) do
+							if m[2] > max_row then
+								max_row = m[2]
+							end
+							if m[4].hl_group and vim.endswith(m[4].hl_group, ".lua") then
+								has_lua_hl = true
+							end
+							assert(
+								m[4].priority == 135,
+								"Code snippet TS extmarks must use priority 135 (below PickerMatch 150)"
+							)
+						end
+						local win_h = api.nvim_win_get_height(rwin)
+						assert(has_lua_hl, "Expected @*.lua Tree-sitter highlight groups on visible code rows")
+						assert(
+							max_row < win_h + 5,
+							("Expected lazy highlighting only for visible rows (max_row=%d, win_h=%d)"):format(max_row, win_h)
+						)
+						api.nvim_input("<Esc>")
+					end,
+				},
+			})
+		end
+	end
 end
 
 vim.defer_fn(function()

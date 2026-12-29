@@ -93,6 +93,7 @@ vim.api.nvim_create_autocmd("ColorScheme", {
 
 local ns_input = api.nvim_create_namespace("picker/input")
 local ns_results = api.nvim_create_namespace("picker/results")
+local ns_code = api.nvim_create_namespace("picker/code")
 local ns_current = api.nvim_create_namespace("picker/current")
 local ns_preview = api.nvim_create_namespace("picker/preview")
 
@@ -1355,7 +1356,7 @@ local function present_item(source, item, width)
 			local out = {}
 			for _, chunk in ipairs(chunks) do
 				if type(chunk) == "table" and chunk[1] ~= nil then
-					out[#out + 1] = { sanitize_line(chunk[1]), chunk[2] }
+					out[#out + 1] = { sanitize_line(chunk[1]), chunk[2], chunk[3] }
 				end
 			end
 			if #out > 0 then
@@ -1395,6 +1396,76 @@ local function effective_highlight_query(source, query)
 	return source.match_query and source.match_query(query) or query
 end
 
+local ts_lang_cache, ts_lang_cache_n = {}, 0
+local ts_query_cache = {}
+
+local function ts_highlight_query(path)
+	if type(path) ~= "string" or path == "" then
+		return nil, nil
+	end
+	local lang = ts_lang_cache[path]
+	if lang == nil then
+		local ft = vim.filetype.match({ filename = path })
+		lang = (ft and ft ~= "") and (vim.treesitter.language.get_lang(ft) or ft) or false
+		if ts_lang_cache_n > 512 then
+			ts_lang_cache, ts_lang_cache_n = {}, 0
+		end
+		ts_lang_cache[path] = lang
+		ts_lang_cache_n = ts_lang_cache_n + 1
+	end
+	if not lang then
+		return nil, nil
+	end
+	local query = ts_query_cache[lang]
+	if query == nil then
+		local ok, q = pcall(vim.treesitter.query.get, lang, "highlights")
+		query = (ok and q) or false
+		ts_query_cache[lang] = query
+	end
+	return query and lang or nil, query or nil
+end
+
+local function highlight_code_row(buf, row, spec)
+	local text = spec.text
+	if text:sub(-3) == "…" then
+		text = text:sub(1, -4)
+	end
+	if text == "" or #text > 512 then
+		return
+	end
+	local lang, query = ts_highlight_query(spec.path)
+	if not lang then
+		return
+	end
+	local ok, parser = pcall(vim.treesitter.get_string_parser, text, lang)
+	if not ok or not parser then
+		return
+	end
+	local ok_parse, trees = pcall(parser.parse, parser)
+	if not ok_parse or not trees or not trees[1] then
+		return
+	end
+	local base, max_end = spec.col, #text
+	for id, node in query:iter_captures(trees[1]:root(), text, 0, 1) do
+		local cap = query.captures[id]
+		if cap and cap:sub(1, 1) ~= "_" and cap ~= "spell" and cap ~= "nospell" then
+			local sr, sc, er, ec = node:range()
+			if sr == 0 then
+				if er > 0 then
+					ec = max_end
+				end
+				if ec > sc then
+					pcall(api.nvim_buf_set_extmark, buf, ns_code, row, base + sc, {
+						end_col = base + ec,
+						hl_group = "@" .. cap .. "." .. lang,
+						priority = 135,
+					})
+				end
+			end
+		end
+	end
+end
+
 local function decorate_result_rows(session, buf, first, row0, lines, chunks_by_row, has_marks)
 	local items = session.items
 	local hl_query = effective_highlight_query(session.source, session.query)
@@ -1415,7 +1486,7 @@ local function decorate_result_rows(session, buf, first, row0, lines, chunks_by_
 		local label_start
 		local path_start, path_end
 		for _, chunk in ipairs(chunks) do
-			local text, hl = chunk[1], chunk[2]
+			local text, hl, code_path = chunk[1], chunk[2], chunk[3]
 			local width = #text
 			if hl == "PickerLabel" then
 				label_start = label_start or byte_col
@@ -1429,6 +1500,8 @@ local function decorate_result_rows(session, buf, first, row0, lines, chunks_by_
 					hl_group = hl,
 					priority = 140,
 				})
+			elseif code_path and width > 0 and session.view.code_rows then
+				session.view.code_rows[row] = { col = byte_col, text = text, path = code_path }
 			end
 			byte_col = byte_col + width
 		end
@@ -1496,6 +1569,9 @@ function View.render_results(session)
 
 	replace_buffer_lines(buf, lines)
 	api.nvim_buf_clear_namespace(buf, ns_results, 0, -1)
+	api.nvim_buf_clear_namespace(buf, ns_code, 0, -1)
+	session.view.code_rows = {}
+	session.view.code_hl_done = {}
 
 	local has_marks = next(session.marked) ~= nil
 	decorate_result_rows(session, buf, render_start, 0, lines, chunks_by_row, has_marks)
@@ -1720,6 +1796,27 @@ end
 local active_session = nil
 local session_seq = 0
 local open_seq = 0
+
+api.nvim_set_decoration_provider(ns_code, {
+	on_win = function(_, _, buf, topline, botline)
+		local session = active_session
+		if not session or session.finished or session.view.results_buf ~= buf then
+			return false
+		end
+		local rows, done = session.view.code_rows, session.view.code_hl_done
+		if not rows or not done then
+			return false
+		end
+		for row = topline, botline do
+			local spec = rows[row]
+			if spec and not done[row] then
+				done[row] = true
+				highlight_code_row(buf, row, spec)
+			end
+		end
+		return false
+	end,
+})
 
 local Session = {}
 Session.__index = Session
@@ -2812,7 +2909,8 @@ local function present_location_row(path, suffix, text, width)
 	end
 	if text ~= "" then
 		local used = chunks_width(chunks)
-		chunks[#chunks + 1] = { width and fit_text(text, math.max(0, width - used)) or text }
+		local shown = width and fit_text(text, math.max(0, width - used)) or text
+		chunks[#chunks + 1] = { shown, nil, path }
 	end
 	return chunks
 end
