@@ -3029,6 +3029,199 @@ local function run()
 			},
 		})
 	end
+
+	-- 24. Input syntax highlighting: path filters, fzf-like operators/patterns, and :line suffix
+	do
+		local function input_hl_spans()
+			local _, ibuf = find_win_by_ft("picker_input")
+			local ns_in = api.nvim_get_namespaces()["picker/input"]
+			assert(ibuf and ns_in, "Expected picker_input buffer and picker/input namespace")
+			local line = api.nvim_buf_get_lines(ibuf, 0, 1, false)[1] or ""
+			local marks = api.nvim_buf_get_extmarks(ibuf, ns_in, 0, -1, { details = true })
+			local out = {}
+			for _, m in ipairs(marks) do
+				local sc, ec = m[3], m[4].end_col
+				out[#out + 1] = { line:sub(sc + 1, ec), m[4].hl_group }
+			end
+			return out
+		end
+
+		interact(function()
+			picker.open({
+				initial_query = "{path}=",
+				source = {
+					name = "Filter HL",
+					path_filter = true,
+					items = { { path = "src/a.go", text = "a" } },
+				},
+			})
+		end, {
+			{
+				ready,
+				function()
+					local spans = input_hl_spans()
+					assert(
+						vim.deep_equal(spans, { { "{path}", "PickerFilterField" }, { "=", "PickerFilterOp" } }),
+						"Expected {path}= to highlight field and operator: " .. vim.inspect(spans)
+					)
+					local _, ibuf = find_win_by_ft("picker_input")
+					api.nvim_buf_set_lines(
+						ibuf,
+						0,
+						-1,
+						false,
+						{ "{path}=src/**/*.go {path}!=my\\ dir/*.lua -- 'func' !mock | ^main foo" }
+					)
+					api.nvim_exec_autocmds("TextChangedI", { buffer = ibuf })
+				end,
+			},
+			{
+				function()
+					return #input_hl_spans() == 15
+				end,
+				function()
+					local spans = input_hl_spans()
+					assert(
+						vim.deep_equal(spans, {
+							{ "{path}", "PickerFilterField" },
+							{ "=", "PickerFilterOp" },
+							{ "src/**/*.go", "PickerFilterGlob" },
+							{ "{path}", "PickerFilterField" },
+							{ "!=", "PickerFilterOp" },
+							{ "my\\ dir/*.lua", "PickerFilterGlob" },
+							{ "--", "PickerFilterSep" },
+							{ "'", "PickerFilterOp" },
+							{ "func", "PickerFilterGlob" },
+							{ "'", "PickerFilterOp" },
+							{ "!", "PickerFilterOp" },
+							{ "mock", "PickerFilterGlob" },
+							{ "|", "PickerFilterOp" },
+							{ "^", "PickerFilterOp" },
+							{ "main", "PickerFilterGlob" },
+						}),
+						"Unexpected combined path-filter + fzf input highlights: " .. vim.inspect(spans)
+					)
+					local _, ibuf = find_win_by_ft("picker_input")
+					api.nvim_buf_set_lines(ibuf, 0, -1, false, { "{path}=*.lua bad -- x" })
+					api.nvim_exec_autocmds("TextChangedI", { buffer = ibuf })
+				end,
+			},
+			{
+				function()
+					local spans = input_hl_spans()
+					return #spans == 5 and spans[4][1] == "bad"
+				end,
+				function()
+					local spans = input_hl_spans()
+					assert(
+						spans[4][2] == "PickerFilterError",
+						"Expected invalid token to highlight as PickerFilterError: " .. vim.inspect(spans)
+					)
+					local _, ibuf = find_win_by_ft("picker_input")
+					api.nvim_buf_set_lines(ibuf, 0, -1, false, { "git --version" })
+					api.nvim_exec_autocmds("TextChangedI", { buffer = ibuf })
+				end,
+			},
+			{
+				function()
+					return #input_hl_spans() == 0
+				end,
+				"<Esc>",
+			},
+		})
+
+		-- Non-path_filter static source: ignores {path}=, still highlights fzf operators
+		interact(function()
+			picker.open({
+				initial_query = "{path}=*.lua -- .lua$",
+				source = {
+					name = "No Filter HL",
+					items = { "foo.lua" },
+				},
+			})
+		end, {
+			{
+				ready,
+				function()
+					local spans = input_hl_spans()
+					assert(
+						vim.deep_equal(spans, {
+							{ ".lua", "PickerFilterGlob" },
+							{ "$", "PickerFilterOp" },
+						}),
+						"Non-path_filter static source must highlight fzf suffix only: " .. vim.inspect(spans)
+					)
+					api.nvim_input("<Esc>")
+				end,
+			},
+		})
+
+		-- Live Grep style (path_filter=true, highlight_matches=false): does NOT highlight rg regex as fzf
+		interact(function()
+			picker.open({
+				initial_query = "{path}=*.go -- ^func|bar",
+				source = {
+					name = "Raw Regex HL",
+					path_filter = true,
+					highlight_matches = false,
+					search = function(_, done)
+						done({})
+					end,
+				},
+			})
+		end, {
+			{
+				ready,
+				function()
+					local spans = input_hl_spans()
+					assert(
+						vim.deep_equal(spans, {
+							{ "{path}", "PickerFilterField" },
+							{ "=", "PickerFilterOp" },
+							{ "*.go", "PickerFilterGlob" },
+							{ "--", "PickerFilterSep" },
+						}),
+						"Raw regex source must not highlight fzf operators after --: " .. vim.inspect(spans)
+					)
+					api.nvim_input("<Esc>")
+				end,
+			},
+		})
+
+		-- Files :line suffix highlighting
+		interact(function()
+			picker.open({
+				initial_query = "^picker.lua:42",
+				source = {
+					name = "Files Line HL",
+					path_filter = true,
+					highlight_matches = true,
+					match_query = function(q)
+						return q:match("^(.+):([0-9]*)$")
+					end,
+					search = function(_, done)
+						done({ "picker.lua" })
+					end,
+				},
+			})
+		end, {
+			{
+				ready,
+				function()
+					local spans = input_hl_spans()
+					assert(
+						vim.deep_equal(spans, {
+							{ "^", "PickerFilterOp" },
+							{ "picker.lua", "PickerFilterGlob" },
+							{ ":42", "PickerLine" },
+						}),
+						"Files source must highlight :line suffix with PickerLine: " .. vim.inspect(spans)
+					)
+					api.nvim_input("<Esc>")
+				end,
+			},
+		})
+	end
 end
 
 vim.defer_fn(function()

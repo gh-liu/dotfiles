@@ -64,6 +64,11 @@ local function setup_highlights()
 	api.nvim_set_hl(0, "PickerFile", { link = "Identifier", default = true })
 	api.nvim_set_hl(0, "PickerLine", { link = "LineNr", default = true })
 	api.nvim_set_hl(0, "PickerLabel", { link = "Special", default = true })
+	api.nvim_set_hl(0, "PickerFilterField", { link = "Keyword", default = true })
+	api.nvim_set_hl(0, "PickerFilterOp", { link = "Operator", default = true })
+	api.nvim_set_hl(0, "PickerFilterGlob", { link = "String", default = true })
+	api.nvim_set_hl(0, "PickerFilterSep", { link = "Comment", default = true })
+	api.nvim_set_hl(0, "PickerFilterError", { link = "DiagnosticError", default = true })
 
 	-- line_hl_group is combined after extmarks, so a current-row group with fg
 	-- would wipe icon, directory, and match colors. Keep only the selection bg.
@@ -86,6 +91,7 @@ vim.api.nvim_create_autocmd("ColorScheme", {
 -- Part 1: Picker Core
 -- ============================================================================
 
+local ns_input = api.nvim_create_namespace("picker/input")
 local ns_results = api.nvim_create_namespace("picker/results")
 local ns_current = api.nvim_create_namespace("picker/current")
 local ns_preview = api.nvim_create_namespace("picker/preview")
@@ -211,7 +217,7 @@ do
 		return c:sub(2)
 	end + (1 - ws)
 	local tok_pat = Ct((ws ^ 0 * Cs(tok_char ^ 1)) ^ 0 * ws ^ 0)
-	local next_tok_pat = ws ^ 0 * Cs(tok_char ^ 1) * Cp()
+	local next_tok_pat = ws ^ 0 * Cp() * Cs(tok_char ^ 1) * Cp()
 	local inv = Cg((P("!") * Cc(true)) + Cc(false), "inverse")
 	local rest_or_suffix = (Cg(C((P(1) - (P("$") * -1)) ^ 0) * P("$") * -1, "value") * Cg(Cc(true), "suffix"))
 		+ Cg(C(P(1) ^ 0), "value")
@@ -245,7 +251,7 @@ function PathFilter.parse(query, enabled)
 	local body = ""
 	local pos, len = 1, #raw
 	while pos <= len do
-		local token, tok_end = next_query_token(raw, pos)
+		local _, token, tok_end = next_query_token(raw, pos)
 		if not token then
 			break
 		end
@@ -294,6 +300,85 @@ function PathFilter.matches(path, filters)
 		end
 	end
 	return not has_include or included
+end
+
+--- Compute 0-based UTF-8 byte spans `{ start_col, end_col, hl_group }` for
+--- path-filter syntax in the picker input line, plus 1-based `body_start`.
+function PathFilter.highlight_spans(query)
+	local raw = query or ""
+	if not raw:match("^%s*%{path%}!?=") then
+		return nil, 1
+	end
+	local spans = {}
+	local body_start = nil
+	local pos, len = 1, #raw
+	while pos <= len do
+		local tok_start, token, tok_end = next_query_token(raw, pos)
+		if not tok_start then
+			break
+		end
+		pos = tok_end
+		local s, e = tok_start - 1, tok_end - 1
+		if token == "--" then
+			spans[#spans + 1] = { s, e, "PickerFilterSep" }
+			if tok_end <= len then
+				body_start = tok_end + 1
+			end
+			break
+		end
+		local op, glob = token:match("^%{path%}(!?=)(.*)$")
+		if op then
+			local op_s = s + 6
+			local op_e = op_s + #op
+			spans[#spans + 1] = { s, op_s, "PickerFilterField" }
+			spans[#spans + 1] = { op_s, op_e, "PickerFilterOp" }
+			if glob ~= "" then
+				local ok, matcher = pcall(vim.glob.to_lpeg, glob)
+				spans[#spans + 1] = { op_e, e, (ok and matcher) and "PickerFilterGlob" or "PickerFilterError" }
+			end
+		else
+			spans[#spans + 1] = { s, e, "PickerFilterError" }
+		end
+	end
+	return spans, body_start
+end
+
+--- Compute 0-based UTF-8 byte spans for fzf-like operators and patterns in the input line.
+function Matcher.input_highlight_spans(body, base_offset)
+	local spans = {}
+	local pos, len = 1, #body
+	while pos <= len do
+		local tok_start, token, tok_end = next_query_token(body, pos)
+		if not tok_start then
+			break
+		end
+		pos = tok_end
+		local s, e = base_offset + tok_start - 1, base_offset + tok_end - 1
+		if token:match("^|+$") then
+			spans[#spans + 1] = { s, e, "PickerFilterOp" }
+		else
+			local t = parse_term_raw(token)
+			if t then
+				local p, q = s, e
+				if t.inverse then
+					spans[#spans + 1] = { p, p + 1, "PickerFilterOp" }
+					p = p + 1
+				end
+				if t.kind == "exact" and p < q then
+					spans[#spans + 1] = { p, p + 1, "PickerFilterOp" }
+					p = p + 1
+				end
+				if (t.word or t.suffix) and q > p then
+					spans[#spans + 1] = { q - 1, q, "PickerFilterOp" }
+					q = q - 1
+				end
+				if p < q and (t.inverse or t.kind == "exact" or t.suffix) then
+					spans[#spans + 1] = { p, q, "PickerFilterGlob" }
+				end
+			end
+		end
+	end
+	return spans
 end
 
 local function merge_spans(spans)
@@ -1200,6 +1285,44 @@ function View.read_input(view, fallback)
 	return single
 end
 
+function View.highlight_input(session)
+	local buf = session.view.input_buf
+	if session.finished or not api.nvim_buf_is_valid(buf) then
+		return
+	end
+	api.nvim_buf_clear_namespace(buf, ns_input, 0, -1)
+	local raw = session.query or ""
+	local spans = {}
+	local body_start = 1
+	if session.source.path_filter then
+		local pf_spans
+		pf_spans, body_start = PathFilter.highlight_spans(raw)
+		if pf_spans then
+			vim.list_extend(spans, pf_spans)
+		end
+	end
+	if body_start and session.highlight_matches then
+		local body = raw:sub(body_start)
+		local base = body_start - 1
+		local match_body = body
+		if session.source.match_query then
+			local trimmed = session.source.match_query(body)
+			if trimmed and #trimmed < #body and vim.startswith(body, trimmed) then
+				match_body = trimmed
+				spans[#spans + 1] = { base + #trimmed, base + #body, "PickerLine" }
+			end
+		end
+		vim.list_extend(spans, Matcher.input_highlight_spans(match_body, base))
+	end
+	for _, span in ipairs(spans) do
+		api.nvim_buf_set_extmark(buf, ns_input, 0, span[1], {
+			end_col = span[2],
+			hl_group = span[3],
+			priority = 150,
+		})
+	end
+end
+
 function View.update_chrome(session)
 	local input_win = session.view.input_win
 	if session.finished or not api.nvim_win_is_valid(input_win) then
@@ -1749,6 +1872,7 @@ function Session:request_search(force)
 	self.items = {}
 	self.index = 0
 	self.marked = {}
+	View.highlight_input(self)
 	View.render_results(self)
 	View.update_chrome(self)
 
