@@ -165,8 +165,8 @@ TODO: diffopt, diffanchors(Mark,Pattern,Visual,line)
 
 - `{path}=GLOB`：正向路径条件；多个正向条件取并集。
 - `{path}!=GLOB`：排除路径；命中的条目会被移除。
-- glob 使用 Neovim `vim.glob.to_lpeg()` 的路径语义：`*` 匹配当前路径段，`**` 匹配多级路径；不含 `/` 时匹配 basename，含 `/` 时匹配相对当前 `cwd` 的路径。
-- 当前不支持 `?`、`[]`、`{a,b}`、regex、shell quoting 或任意 `rg` 参数。
+- glob 使用 Neovim `vim.glob.to_lpeg()` 的路径语义（支持 `*`、`**`、`?`、`[...]`、`{a,b}`）：不含 `/` 时匹配 basename，含 `/` 时匹配相对当前 `cwd` 的路径。
+- 当前不支持 regex、shell quoting 或任意 `rg` 参数。
 - ` -- ` 右侧保持 source 原有查询语义：Live Grep 继续使用 `rg regex` / `rg plain`，其他静态 source 继续使用 fzf-like 查询。
 - 支持该语法的 source：Files、Live Grep、Buffers、Oldfiles、Marks、Quickfix/Loclist、Jumplist；Help 和 Registers 不解析 `{path}`。
 - 在这些 source 的输入框里，插入模式按 `<C-g><C-f>` 补全或切换 `{path}=` / `{path}!=`；普通查询和 ` -- ` 后的正文不会被改写。
