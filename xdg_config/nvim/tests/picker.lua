@@ -2913,6 +2913,74 @@ local function run()
 		end
 		assert(del_ok, del_err)
 	end
+
+	-- 22. Selection movement O(1) highlight update, debounced preview, and safe preview title formatting.
+	do
+		local large_items = {}
+		for i = 1, 500 do
+			large_items[i] = { id = i, text = ("entry_%04d"):format(i) }
+		end
+		local show_calls = 0
+		local preview_calls = 0
+		local show_after_initial = 0
+		interact(function()
+			picker.open({
+				source = {
+					name = "Large Movement",
+					items = large_items,
+					show = function(item)
+						show_calls = show_calls + 1
+						return { { item.text, "PickerFile" } }
+					end,
+					preview = function(buf, item, ctx)
+						preview_calls = preview_calls + 1
+						if item.id == 2 then
+							ctx.set_title({ { " chunked_title.lua ", "FloatTitle" } })
+						else
+							ctx.set_title(("item_%d.lua"):format(item.id))
+						end
+						api.nvim_buf_set_lines(buf, 0, -1, false, { "PREVIEW:" .. item.text })
+					end,
+				},
+			})
+		end, {
+			{
+				function()
+					local _, pbuf = find_win_by_ft("picker_preview")
+					if not ready() or #results_lines() ~= 500 or not pbuf then
+						return false
+					end
+					if api.nvim_buf_get_lines(pbuf, 0, 1, false)[1] ~= "PREVIEW:entry_0001" then
+						return false
+					end
+					show_after_initial = show_calls
+					return true
+				end,
+				"<C-n><C-n><C-p>",
+			},
+			{
+				function()
+					local _, pbuf = find_win_by_ft("picker_preview")
+					if not cur_has("entry_0002")() or not pbuf then
+						return false
+					end
+					return api.nvim_buf_get_lines(pbuf, 0, 1, false)[1] == "PREVIEW:entry_0002"
+				end,
+				function()
+					assert(show_calls == show_after_initial,
+						("Moving selection must not re-format all rows (before=%d, after=%d)"):format(show_after_initial, show_calls))
+					local ptitle = win_title("picker_preview")
+					assert(ptitle:find("chunked_title.lua", 1, true) ~= nil and ptitle:find("table:", 1, true) == nil,
+						"Preview title must handle chunk tables cleanly: " .. ptitle)
+					local _, rbuf = find_win_by_ft("picker_results")
+					local ns_cur = api.nvim_get_namespaces()["picker/current"]
+					local marks = api.nvim_buf_get_extmarks(rbuf, ns_cur, 0, -1, {})
+					assert(#marks == 1 and marks[1][2] == 1, "picker/current extmark must track row 2 (0-based 1)")
+					api.nvim_input("<Esc>")
+				end,
+			},
+		})
+	end
 end
 
 vim.defer_fn(function()

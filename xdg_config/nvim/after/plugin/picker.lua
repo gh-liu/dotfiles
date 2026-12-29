@@ -98,6 +98,7 @@ vim.api.nvim_create_autocmd("ColorScheme", {
 -- ============================================================================
 
 local ns_results = api.nvim_create_namespace("picker/results")
+local ns_current = api.nvim_create_namespace("picker/current")
 local ns_preview = api.nvim_create_namespace("picker/preview")
 
 local function sanitize_line(text)
@@ -1377,8 +1378,9 @@ local function decorate_result_rows(session, buf, render_start, from_idx, to_idx
 				path_start = path_start or byte_col
 				path_end = byte_col + width
 			end
-			-- Unstyled current-row text still needs the selection foreground.
-			local chunk_hl = hl or (is_current and "PickerCurrent" or nil)
+			-- The current row uses a dedicated background extmark so moving the
+			-- selection does not require rebuilding every rendered row.
+			local chunk_hl = hl
 			if chunk_hl and width > 0 then
 				api.nvim_buf_set_extmark(buf, ns_results, row, byte_col, {
 					end_col = byte_col + width,
@@ -1436,6 +1438,7 @@ function View.render_results(session)
 	replace_buffer_lines(buf, lines)
 
 	api.nvim_buf_clear_namespace(buf, ns_results, 0, -1)
+	api.nvim_buf_clear_namespace(buf, ns_current, 0, -1)
 
 	local has_marks = session:marked_count() > 0
 	local hl_query = session.source.highlight_query and session.source.highlight_query(session.query) or session.query
@@ -1460,7 +1463,7 @@ function View.render_results(session)
 	session.view.render_has_marks = has_marks
 
 	if #items > 0 and session.index >= render_start and session.index <= render_end then
-		api.nvim_buf_set_extmark(buf, ns_results, session.index - render_start, 0, {
+		api.nvim_buf_set_extmark(buf, ns_current, session.index - render_start, 0, {
 			line_hl_group = "PickerCurrentBg",
 			priority = 100,
 		})
@@ -1507,6 +1510,15 @@ end
 local function set_preview_title(win, title)
 	if not win or not api.nvim_win_is_valid(win) then
 		return
+	end
+	if type(title) == "table" then
+		local parts = {}
+		for _, chunk in ipairs(title) do
+			parts[#parts + 1] = type(chunk) == "table" and tostring(chunk[1] or "") or tostring(chunk)
+		end
+		title = vim.trim(table.concat(parts))
+	elseif type(title) ~= "string" then
+		title = ""
 	end
 	local text = sanitize_line(title)
 	if text == "" then
@@ -1712,6 +1724,7 @@ function Session.new(opts, view, augroup)
 		items = {},
 		index = 0,
 		marked = {},
+		preview_timer = nil,
 		finished = false,
 		suppress_change = false,
 		augroup = augroup,
@@ -1755,7 +1768,22 @@ function Session:abort_inflight()
 	end
 end
 
+function Session:queue_preview()
+	if self.finished then
+		return
+	end
+	self:abort_preview()
+	self.preview_timer = vim.defer_fn(function()
+		self.preview_timer = nil
+		if not self.finished then
+			View.update_preview(self)
+		end
+	end, 12)
+end
+
 function Session:abort_preview()
+	close_timer(self.preview_timer)
+	self.preview_timer = nil
 	local abort_fn = self.preview_abort
 	self.preview_abort = nil
 	self.preview_seq = self.preview_seq + 1
@@ -2094,6 +2122,32 @@ function View.refresh_selection(session)
 	View.update_chrome(session)
 end
 
+function View.refresh_current_row(session)
+	local view = session.view
+	local results_buf = view.results_buf
+	if api.nvim_buf_is_valid(results_buf) then
+		if
+			not view.render_start
+			or not view.render_end
+			or session.index < view.render_start
+			or session.index > view.render_end
+		then
+			View.render_results(session)
+		else
+			api.nvim_buf_clear_namespace(results_buf, ns_current, 0, -1)
+			local row = session.index - view.render_start
+			api.nvim_buf_set_extmark(results_buf, ns_current, row, 0, {
+				line_hl_group = "PickerCurrentBg",
+				priority = 100,
+			})
+			if api.nvim_win_is_valid(view.results_win) then
+				pcall(api.nvim_win_set_cursor, view.results_win, { row + 1, 0 })
+			end
+		end
+	end
+	View.update_chrome(session)
+end
+
 function Session:move_selection(delta)
 	if self.finished then
 		return
@@ -2103,7 +2157,8 @@ function Session:move_selection(delta)
 		return
 	end
 	self.index = ((self.index - 1 + delta) % count) + 1
-	View.refresh_selection(self)
+	View.refresh_current_row(self)
+	self:queue_preview()
 end
 
 function Session:toggle_mark()
