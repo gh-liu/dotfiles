@@ -2284,9 +2284,9 @@ local function run()
 						return query_is("cap")() and active_rg ~= nil
 					end,
 					function()
-						-- Exceed default 2000 cap: must kill rg once and finish as capped.
+						-- Exceed default 10000 cap: must kill rg once and finish as capped.
 						local buf = {}
-						for i = 1, 2005 do
+						for i = 1, 10005 do
 							buf[#buf + 1] = ("f.lua\0%d\0" .. "1\0line%d\n"):format(i, i)
 						end
 						active_rg.stdout(nil, table.concat(buf))
@@ -2297,7 +2297,7 @@ local function run()
 				},
 				{
 					function()
-						return input_footer():find("1/2000 capped", 1, true) ~= nil
+						return input_footer():find("1/10000 capped", 1, true) ~= nil
 					end,
 					function()
 						active_rg = nil

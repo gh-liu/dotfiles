@@ -3144,7 +3144,7 @@ function Sources.grep(opts)
 					"--",
 					body,
 				}
-				local max_results = math.max(1, math.floor(tonumber(opts.max_results) or 2000))
+				local max_results = math.max(1, math.floor(tonumber(opts.max_results) or 10000))
 				local max_record_bytes = opts.max_record_bytes or (256 * 1024)
 				local max_stderr_bytes = 8192
 				local aborted = false
