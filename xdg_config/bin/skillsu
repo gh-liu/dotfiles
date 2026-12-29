@@ -1,61 +1,73 @@
 #!/usr/bin/env bash
-_skills_install() {
-        local agent=$1
-        local -a target=(-g -y -a "$agent")
+_sync_local_skills() {
+        local script_path source_dir managed_dir target_dir skill name source target
+        script_path=$(realpath "${BASH_SOURCE[0]}") || return
+        source_dir="$(dirname "$script_path")/../agents/skills"
+        source_dir=$(realpath "$source_dir") || return
+        managed_dir="${SKILLSU_HOME:-$HOME}/.local/share/skillsu/skills"
+        target_dir="${SKILLSU_HOME:-$HOME}/.agents/skills"
+        mkdir -p "$managed_dir" "$target_dir" || return
 
+        # Keep a managed copy outside the agent install directory. Agent
+        # package managers are allowed to remove ~/.agents/skills entries;
+        # they must never be able to follow a link and delete repository files.
+        while IFS= read -r -d '' skill; do
+                name=$(basename "$skill")
+                source=$(realpath "$skill") || return
+                target="$target_dir/$name"
+                rm -rf -- "$managed_dir/$name" || return
+                cp -R "$source" "$managed_dir/$name" || return
+
+                if [[ -L $target ]]; then
+                        if [[ $(readlink "$target") == "$managed_dir/$name" ]]; then
+                                continue
+                        fi
+                        rm -- "$target" || return
+                elif [[ -e $target ]]; then
+                        if [[ -d $target ]] && diff -qr "$source" "$target" >/dev/null; then
+                                rm -rf -- "$target" || return
+                        else
+                                echo "skillsu: refusing to replace existing $target" >&2
+                                return 1
+                        fi
+                fi
+                ln -s "$managed_dir/$name" "$target" || return
+        done < <(find "$source_dir" -mindepth 1 -maxdepth 1 -type d -print0)
+
+        # Remove only stale links and managed copies owned by this source.
+        while IFS= read -r -d '' target; do
+                case "$(readlink "$target")" in
+                        "$managed_dir"/*)
+                                name=$(basename "$target")
+                                if [[ ! -d "$source_dir/$name" ]]; then
+                                        rm -- "$target" || return
+                                        rm -rf -- "$managed_dir/$name" || return
+                                fi
+                                ;;
+                esac
+        done < <(find "$target_dir" -mindepth 1 -maxdepth 1 -type l -print0)
+}
+
+_skills_install() {
         command -v skills >/dev/null 2>&1 || {
                 echo "skillsu: skills command not found" >&2
                 return 127
         }
 
-        if [[ $agent == pi && -n ${PI_CODING_AGENT_DIR:-} ]]; then
-                local skills_dir link_path="$HOME/.pi/agent/skills"
-                mkdir -p "$PI_CODING_AGENT_DIR/skills" "$HOME/.pi/agent" || return
-                skills_dir=$(cd "$PI_CODING_AGENT_DIR/skills" && pwd -P) || return
-                if [[ -L $link_path && $(readlink "$link_path") == "$skills_dir" ]]; then
-                        : # Keep an already-correct link unchanged.
-                else
-                        if [[ -L $link_path ]]; then
-                                rm "$link_path" || return
-                        elif [[ -d $link_path ]]; then
-                                # Never delete an existing non-empty skills directory.
-                                rmdir "$link_path" || return
-                        elif [[ -e $link_path ]]; then
-                                echo "skillsu: refusing to replace $link_path" >&2
-                                return 1
-                        fi
-                        ln -s "$skills_dir" "$link_path" || return
-                fi
-        fi
+        # The package manager may rebuild the shared global directory, so
+        # install third-party skills first and restore repository links last.
+        skills add vercel-labs/agent-browser --skill agent-browser -g -y || return
+        skills add typesafe-ai/skills --skill typesafe-ai -g -y || return
+        skills add max-sixty/worktrunk --skill worktrunk -g -y || return
 
-        # add overwrites selected skills; do not remove unrelated skills first.
-
-        local script_path local_skills_dir
-        script_path=$(realpath "${BASH_SOURCE[0]}") || return
-        local_skills_dir="$(dirname "$script_path")/../agents/skills"
-        skills add "$local_skills_dir" --skill '*' "${target[@]}" || return
-
-        # use mcp
-        # skills add upstash/context7 "${target[@]}" -s find-docs
-        # skills add seflless/deepwiki "${target[@]}" -s deepwiki
-        # skills add exa-labs/agent-skills "${target[@]}" -s "exa-search"
-
-        # skills add mattpocock/skills "${target[@]}" -s tdd -s domain-modeling || return
-
-        skills add vercel-labs/agent-browser --skill agent-browser "${target[@]}" || return
-        skills add typesafe-ai/skills --skill typesafe-ai "${target[@]}" || return
-
-        # skills add openclaw/openclaw "${target[@]}" -s tmux --dangerously-accept-openclaw-risks
-        # skills add jetbrains/go-modern-guidelines "${target[@]}" -s use-modern-go
-
-        skills add max-sixty/worktrunk --skill worktrunk "${target[@]}" || return
+        _sync_local_skills || return
 }
 
-if (($# != 1)); then
-        echo "Usage: skillsu <agent>" >&2
+if (($# != 0)); then
+        echo "Usage: skillsu" >&2
         exit 2
 fi
 
-_skills_install "$1"
+_skills_install
 
 # vim: set filetype=sh

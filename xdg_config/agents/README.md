@@ -131,23 +131,23 @@ xdg_config/
 ~/.agents/skills/                  # L2 全局加载目录（Pi、Amp、Antigravity CLI 共用）
 ```
 
-`AGENTS.md` 的跨 harness symlink 通过 `make agents` 创建（链接清单只维护在 [Makefile](../../Makefile)），使用绝对路径，仓库位置变化后重新执行即可。仓库内链接为 `xdg_config/amp/AGENTS.md` 与 `xdg_config/pi/agent/AGENTS.md`；home 下另有 `~/.config/AGENT.md`、`~/.codex/AGENTS.md`、`~/.gemini/config/AGENTS.md`。文件名按各 harness 的约定取 `AGENTS.md` 或 `AGENT.md`。
+所有 Agent harness 的安装和同步统一从仓库根目录执行 `make agent`；链接清单只维护在 [Makefile](../../Makefile)，使用绝对路径，仓库位置变化后重新执行即可。它会依次链接共享 `AGENTS.md`、同步 Skills，并配置 Antigravity CLI 和 Prompt。底层实现目标以 `_` 开头，不作为日常入口。仓库内链接为 `xdg_config/amp/AGENTS.md` 与 `xdg_config/pi/agent/AGENTS.md`；home 下另有 `~/.config/AGENT.md`、`~/.codex/AGENTS.md`、`~/.gemini/config/AGENTS.md`。文件名按各 harness 的约定取 `AGENTS.md` 或 `AGENT.md`。
 
 各层编写规范单一入口：**L0** 见本文档第 2 节、**L1（Extensions）** 见 [pi/README.md](../pi/README.md#extensions)、**L2（Skills）** 见 [skills/README.md](skills/README.md)、**L3（Prompts）** 见 [pi/README.md](../pi/README.md#prompts)。
 
 ### 归口原则
 
 - **`xdg_config/agents/`**：工具无关的个人资产（协作协议、自建方法论 Skills）。
-- **`~/.agents/skills/`**：存放自建 Skills 的安装副本、第三方 Skills 和本地业务项目链接。修改自建 Skills 时只编辑仓库源码。
+- **`~/.agents/skills/`**：存放指向 `skillsu` managed copy 的自建 Skill 软链、第三方 Skills 和本地业务项目链接。修改自建 Skills 时只编辑仓库源码，再运行 `make agent` 更新副本。
 - **`xdg_config/<harness>/`**：依赖特定运行时的配置、扩展、MCP 与快捷键。
   - `prompts/` 的任务语义工具无关，但语法依赖 pi：frontmatter 的 `argument-hint` 与正文的 `${@:-...}` 参数展开是 pi 模板语法；Antigravity CLI 通过 [`agyprompts`](../bin/agyprompts) 默认在 `~/.gemini/config/skills/` 生成带 `disable-model-invocation: true` 的纯 `/` 命令，避免与 L2 Skills 竞争自动路由。
 
 ### 安装与同步
 
-Skills 通过 [`skillsu`](../bin/skillsu) 安装，用法为 `skillsu <agent>`（必须显式指定 `agent`）：
+日常安装和同步统一使用 `make agent`。底层共享 Skills 安装仍由 [`skillsu`](../bin/skillsu) 执行；它不绑定任何具体 harness，也不是日常入口：
 
-- **Pi、Amp、Antigravity CLI**：自动读取 `~/.agents/skills/`。首次安装或修改自建 Skills 后，运行 `make skills` 同步到共享目录（即 `skillsu antigravity-cli`，`make agy` 也会执行这一步）；未同步时各 harness 加载的仍是旧副本。Pi 不再单独引用仓库源码，以免重复加载。
-- **其他 harness**：运行 `skillsu <agent>`，由 `skills add` 安装自建 Skills 到目标 harness 可见的位置。`skillsu pi` 同样同步自建 Skills 到 `~/.agents/skills/`，并在设置了 `PI_CODING_AGENT_DIR` 时将 `~/.pi/agent/skills` 链接到 `$PI_CODING_AGENT_DIR/skills`。
+- **Pi、Amp、Antigravity CLI**：自动读取 `~/.agents/skills/`。首次安装或修改自建 Skills 后，运行 `make agent` 更新 managed copy 并创建或校正共享软链。Pi 不再单独引用仓库源码，以免重复加载。
+- **其他 harness**：各 harness 读取共享的 `~/.agents/skills/`；`skillsu` 会先把自建 Skills 链接到这里，再把脚本中声明的第三方 Skills 安装到同一共享目录。
 - **第三方 Skills**：所有 harness 都由脚本通过 `skills add -g` 安装（当前为 agent-browser、typesafe-ai、worktrunk、tui）；业务项目专属 Skill 可在 `~/.agents/skills/` 下手动软链（如 `devops-cli`）。
 
 ### 在仓库根目录验证
@@ -160,9 +160,9 @@ xdg_config/bin/agyprompts --dry-run
 
 第一项检查资源契约和模板转换，第二项离线验证语义 lint 的判定逻辑，第三项预览本机 Prompt 同步差异。在线语义检查会发送 Skill 内容，按 [Semantic lint](skills/README.md#semantic-lint) 单独决定是否运行。
 
-`make skills` 还会从远端安装第三方 Skills。`make agy` 还会更新配置链接。只同步 Prompt 时可单独运行 `xdg_config/bin/agyprompts`，先检查同名目标是否有本地内容，完成后再次预览应显示 `up to date`。
+`make agent` 还会从远端安装第三方 Skills 并更新 Antigravity 配置链接。只同步 Prompt 时可单独运行 `xdg_config/bin/agyprompts`，先检查同名目标是否有本地内容，完成后再次预览应显示 `up to date`。
 
-`skillsu` 覆盖同名项，没有退役清单。比对自建目录和安装副本时，另查本次删除或改名的旧名称。确认归属、软链接和本地修改后再处理旧副本，保留第三方与业务项目资源。重新加载或开启新会话，确认实际可见的名称和触发行为。
+自建 Skills 通过 `skillsu` 的 managed copy 软链接入共享目录。managed copy 位于 `~/.local/share/skillsu/skills`，因此 agent package manager 删除 `~/.agents/skills` 时不会沿链接删除仓库源码。`skillsu` 只会删除自己创建的失效软链和 managed copy，不会删除普通目录或其他来源的软链。第三方和业务项目 Skills 仍由各自来源管理。重新加载或开启新会话，确认实际可见的名称和触发行为。
 
 ## 6. 自建 Skills 清单
 
