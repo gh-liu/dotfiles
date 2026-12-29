@@ -114,7 +114,7 @@ export const oracle = defineTool({
   description: ORACLE_TOOL_DESCRIPTION,
   promptSnippet: "Get a neutral, evidence-based read-only expert review of high-impact or technically difficult work.",
   promptGuidelines: [
-    "Use oracle (blind by default) for neutral, evidence-based review of high-impact designs, plans, or complex changes, and for tough technical trade-offs, invariant risks, or cross-file failures instead of self-reviewing inline or escalating technical judgment.",
+    "Use oracle for neutral, evidence-based review of high-impact designs, plans, or complex changes, and for tough technical trade-offs, invariant risks, or cross-file failures instead of self-reviewing inline or escalating technical judgment. Keep default blind mode (includeParentSession: false) for first-pass independent reviews; pass includeParentSession: true for follow-up reviews, deep debugging, invariant tracing, or narrowing trade-offs where earlier discussion matters.",
   ],
   exposure: "model-only",
   executionMode: "parallel",
@@ -122,12 +122,12 @@ export const oracle = defineTool({
     task: Type.String({
       minLength: 1,
       description:
-        "The focused review, planning, alternative-analysis, or debugging task. Include the intended outcome and settled constraints, name relevant files by path, constrain the scope, and avoid authorial arguments when requesting a blind review.",
+        "The focused review, planning, alternative-analysis, or debugging task. Include the intended outcome, settled constraints, relevant file paths, and scope. Omit authorial justifications in blind mode; summarize prior findings/decisions in context-aware mode.",
     }),
     includeParentSession: Type.Optional(
       Type.Boolean({
         description:
-          "Pass true to expose the parent session JSONL path for prior-context lookup. Defaults to false (blind review isolated from parent conversation history).",
+          "Controls review perspective. false (default, blind): withhold parent history for independent first-pass review of designs, plans, or diffs. true (context-aware): expose the parent session JSONL path for follow-up reviews, complex debugging, invariant tracing, or narrowing settled trade-offs where prior conversation context matters.",
       }),
     ),
   }),

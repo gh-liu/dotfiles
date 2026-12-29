@@ -770,6 +770,8 @@ test("oracle tool definition enforces prompt-only read-only wording, bounded des
   expect(oracle.promptSnippet).toContain("read-only expert review");
   expect(oracle.promptGuidelines).toHaveLength(1);
   expect(oracle.promptGuidelines?.[0]).toContain("neutral, evidence-based");
+  expect(oracle.promptGuidelines?.[0]).toContain("blind mode (includeParentSession: false)");
+  expect(oracle.promptGuidelines?.[0]).toContain("includeParentSession: true");
   expect(oracle.description).toContain("supporting evidence, counterevidence, and alternatives");
   expect(oracle.description).toContain(readme);
   expect(oracle.description).toContain("prompt-enforced read-only");
@@ -777,7 +779,11 @@ test("oracle tool definition enforces prompt-only read-only wording, bounded des
   expect(oracle.description).not.toContain("Before first use");
   expect(oracle.description.replace(readme, "").length).toBeGreaterThanOrEqual(200);
   expect(oracle.description.replace(readme, "").length).toBeLessThanOrEqual(400);
+  expect((oracle.parameters as any).properties.task.description).toContain("blind mode");
+  expect((oracle.parameters as any).properties.task.description).toContain("context-aware mode");
   expect((oracle.parameters as any).properties).toHaveProperty("includeParentSession");
+  expect((oracle.parameters as any).properties.includeParentSession.description).toContain("false (default, blind)");
+  expect((oracle.parameters as any).properties.includeParentSession.description).toContain("true (context-aware)");
 });
 
 test("handles explicit includeParentSession false/true (with and without parent file) and renders Blind badge", async () => {
