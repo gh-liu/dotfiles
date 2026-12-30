@@ -17,7 +17,7 @@ Turn an agreed solution into a dependency-ordered implementation plan anchored t
 
 ## Map acceptance criteria to cases
 
-- Express acceptance criteria as observable outcomes independent of internal implementation. Label inferred or proposed criteria and leave unspecified business thresholds open.
+- Carry forward agreed observable acceptance criteria rather than redefining the problem; only when upstream criteria are missing, draft minimal observable pass conditions, label them as proposed, and leave unspecified business thresholds open.
 - For each material rule, derive a concrete case with starting conditions, action, expected outcome, and forbidden side effects.
 - Add boundary, retry, concurrency, or failure cases when they could expose a broken invariant, and use those cases to challenge the plan before implementation.
 
