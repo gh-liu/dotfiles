@@ -13,12 +13,16 @@ name: <skill-name>
 description: <What the skill does.> Use when <concrete task or decision>.
 metadata:
   kind: <strategy | tactic | practice>
+  uses: <comma-separated skill names, optional>
 ---
 ```
 
 - `name`：与父目录名一致（1–64 个小写 ASCII 字母、数字和单个内部连字符）。使用领域或对象在前的自然名词短语。
 - `description`：单行（不超过 1024 字符）。对 YAML 敏感字符（如 `: `、`# `）加引号，禁用多行块标量。
-- `metadata.kind`：符合规范的 `string -> string` 编写标签，取值为 `strategy`、`tactic` 或 `practice`。
+- `metadata`：符合规范的 `string -> string` 映射，`kind` 和 `uses` 分别是其中的字符串值。
+- `metadata.kind`：编写标签，取值为 `strategy`、`tactic` 或 `practice`。
+- `metadata.uses`：可选的管理标签，用逗号分隔的字符串记录直接复用的 Skill 专属方法。仅消费上游产物、共享 L0 原则或间接依赖时不列入。该标签不参与路由或加载。
+- 声明 `uses` 时，在首个相关的行动小节中写清必要的行为前提，条件性复用注明适用场景。单独加载时应能执行，不要求先读取其他 Skill。
 - **Routing**：先写任务本身，再用 `Use when ...` 给出具体触发条件。仅在需要区分易混淆的相邻任务时添加负向排除。不要在这里点名兄弟 Skill 或概括执行步骤。
 
 ## 结构与行文
@@ -36,7 +40,7 @@ metadata:
     - 使用扁平、祈使式的 `##` 标题划分决策或动作，不要全部嵌套在一个 `## How` 下。
     - `strategy` 类 Skill 按决策点或执行阶段组织；工具/CLI 类 Skill 按任务流程、安全护栏和事后验证组织。每条规则只写一次，不要在原则、步骤、停止条件和反模式清单之间重复。
 - **示例**：一组示例统一放在 `## Examples` 下，每个示例用加粗标签开头。单个示例产物（如一条 commit message）直接用代码块放在它所说明的规则下面。
-- **参考资料**：若 Skill 引用了书籍、论文或标准，在 `SKILL.md` 末尾加一行 `References:` 页脚，只列作者与标题（不单设 `## References` 标题，也不写书摘）。
+- **参考资料**：若 Skill 引用了书籍、论文或标准，在 `SKILL.md` 末尾加一行 `References:` 页脚，只列作者与标题（标准条款编号如 `§24.1` 可保留）；不单设 `## References` 标题，也不写书摘或主题括注。
 
 ## 边界与分层
 
