@@ -16,7 +16,8 @@ Define the problem behind a request and what must be observable for it to count 
 - Separate the external environment (where domain rules and external contracts live) from the software under our control, grounding each requirement in observable events and data crossing their interface.
 - Define what is in scope, out of scope, and unacceptable (anti-goals such as silent data loss or breaking clients), along with existing guarantees that must hold and how competing quality priorities rank.
 - Treat stated time or complexity appetite as a constraint on scope rather than an estimate, and surface high-risk unknowns before committing to a plan.
-- Check whether a caller, contract, or small authorized experiment can settle a question; if a cited test is used as evidence of an existing guarantee, check what it actually asserts rather than its name. Ask the user when competing outcomes require a choice about scope, guarantees, or a costly commitment, showing one concrete scenario where the options produce different results.
+- Check whether a caller, contract, or small authorized experiment can settle a question; if a cited test is used as evidence of an existing guarantee, verify what it actually asserts rather than relying on its name.
+- Ask the user when competing outcomes require a choice about scope, guarantees, or a costly commitment, showing one concrete scenario where the options produce different results.
 
 ## State the problem without a fix
 
