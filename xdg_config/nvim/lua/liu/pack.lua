@@ -668,7 +668,7 @@ do
 	cfg:on_filetype({ python = vim.list_extend({ augend.constant.alias.Bool }, default_augends) })
 end
 
-vim.pack.add({ "https://github.com/gh-liu/treesj" })
+vim.pack.add({ "https://github.com/wansmer/treesj" })
 require("treesj").setup({ use_default_keymaps = false, max_join_length = 300 })
 vim.keymap.set("n", "gJ", "<CMD>TSJJoin<CR>")
 vim.keymap.set("n", "gS", "<CMD>TSJSplit<CR>")

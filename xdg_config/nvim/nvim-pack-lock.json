@@ -14,7 +14,7 @@
       "src": "https://github.com/stevearc/conform.nvim"
     },
     "csv.vim": {
-      "rev": "012e33943aa5a1355ead40b717bcd2c003b554ce",
+      "rev": "903643f1cbfa73117e6680f0daf3e1eb2f796fd9",
       "src": "https://github.com/chrisbra/csv.vim"
     },
     "dial.nvim": {
@@ -34,7 +34,7 @@
       "src": "https://github.com/shumphrey/fugitive-gitlab.vim"
     },
     "mini.nvim": {
-      "rev": "017e1379c5a2670f4556de5354c2b8598976cb5e",
+      "rev": "d5b9f1220858198d38b4d34c985aef086ac3e3c8",
       "src": "https://github.com/nvim-mini/mini.nvim"
     },
     "nvim-dap": {
@@ -46,7 +46,7 @@
       "src": "https://github.com/mfussenegger/nvim-lint"
     },
     "nvim-lspconfig": {
-      "rev": "d74c816c4917a3b752adb68b24f82c3900088705",
+      "rev": "57a0b8f0d20062ba0f8bf821f02eec96c99461d9",
       "src": "https://github.com/neovim/nvim-lspconfig"
     },
     "nvim-peek": {
@@ -58,7 +58,7 @@
       "src": "https://github.com/gh-liu/nvim-tester"
     },
     "nvim-treesitter": {
-      "rev": "8ba77e79d8d734ac2184bfee0aaff397d3eb7f49",
+      "rev": "2f870a463b134ef3150a52ebbc1021c9a1cde8f2",
       "src": "https://github.com/nvim-treesitter/nvim-treesitter"
     },
     "nvim-treesitter-context": {
@@ -74,8 +74,8 @@
       "src": "https://github.com/numEricL/table.vim"
     },
     "treesj": {
-      "rev": "ddf848b086a11b236b49779b7e98713109134b71",
-      "src": "https://github.com/gh-liu/treesj"
+      "rev": "7ab2432ad90ea6eaa2aef21d9a445b1c8f193bdf",
+      "src": "https://github.com/wansmer/treesj"
     },
     "vim-abolish": {
       "rev": "dcbfe065297d31823561ba787f51056c147aa682",
