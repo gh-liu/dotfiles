@@ -3,6 +3,7 @@ name: git-commit
 description: Plan, stage, and verify atomic Git commits. Use when deciding commit boundaries, checking a series for atomicity, drafting commit messages, or folding follow-up edits into unpushed commits.
 metadata:
   kind: tactic
+  uses: problem-definition, behavior-testing, code-reading
 ---
 
 # Git commit
@@ -11,9 +12,9 @@ A commit is the smallest coherent change that solves one stated problem and can 
 
 ## Design the series before staging
 
-- Inspect `git status --short` (use `-uall` only on targeted untracked directories), both `git diff --cached` and `git diff`, relevant untracked files, and recent commits. Record the starting tip when there is one.
+- Inspect `git status --short` (use `-uall` only on targeted untracked directories), both `git diff --cached` and `git diff`, relevant untracked files, and recent commits. Record `<base>` and `<tip>`: use the requested range for an existing read-only series audit, or the post-action `HEAD` for new or rewritten commits.
 - Derive the intended outcomes from the request, contracts, and tests before assigning files. Trace shared code to other callers, including those whose files did not change.
-- For a mixed change, follow [commit boundaries](references/commit-boundaries.md). Map each proposed subject to one problem, the observable result, prerequisites, a decisive check, and the hunks that belong with it. Order by dependency, not implementation chronology.
+- For a mixed change, follow [commit boundaries](references/commit-boundaries.md). Map each proposed subject to one problem, the observable result, prerequisites, a decisive check (able to distinguish before/after behavior or protect refactoring invariants), and the hunks that belong with it. Order by dependency, not implementation chronology.
 - Split independently useful outcomes. Keep necessary callers, tests, docs, and generated artifacts with the change they validate. Combine steps that need a later commit to fulfill their own claim. There is no target commit count.
 - If pending edits complete or correct an unpushed commit, identify the target commit before folding them in (see rewriting rules below).
 
@@ -23,12 +24,12 @@ A commit is the smallest coherent change that solves one stated problem and can 
 - Stage explicit paths or hunks, not the entire working tree. If the index contains unrelated changes, stop and clarify before staging or committing; a plain `git commit` would include them.
 - Check repository generation rules and verify that project-required hooks are active and runnable before committing; stop and report any mismatch if a required hook is absent or cannot run safely. When staging partial or mixed hunks, or when a pre-commit hook fails or may modify the index, follow [splitting hunks](references/splitting-hunks.md) for hook checks and isolated snapshot verification.
 - Review `git diff --cached` against its intended outcome. Regenerate required outputs and run checks before committing when unstaged edits cannot affect them; otherwise guard whole-tree hooks or generators and verify the committed snapshot cleanly via [splitting hunks](references/splitting-hunks.md).
-- Never pass `--no-verify` unless explicitly requested. If a hook fails, fix and re-stage in-scope causes or report the blocker. If a hook may modify the index, record `git write-tree` beforehand and inspect hook-introduced changes on both success and failure via [splitting hunks](references/splitting-hunks.md).
+- Never pass `--no-verify` unless explicitly requested. If a hook fails, fix and re-stage in-scope causes or report the blocker. If a hook may modify the index, follow [splitting hunks](references/splitting-hunks.md) to snapshot and verify hook-introduced changes on both success and failure.
 - Confirm each commit with `git show --stat -1` and `git status --short`, verifying that remaining work is intact. Report any failed, skipped, or blocked check with its reason.
 
 ## Review the completed series
 
-- Read `git log --reverse --stat <base>..HEAD` and `git diff <base> HEAD`. Use the starting tip for new commits or the parent of the earliest rewritten commit for a rewrite. For a root series, inspect `git log --reverse --stat HEAD` for the sequence and `git diff "$(git hash-object -t tree /dev/null)" HEAD` for the net diff.
+- Read `git log --reverse --stat <base>..<tip>` and `git diff <base> <tip>`. For new commits, set `<base>` to the starting tip and `<tip>` to `HEAD`; for a rewrite, set `<base>` to the parent of the earliest rewritten commit and `<tip>` to `HEAD`; for an existing read-only series audit, keep the requested `<base>` and `<tip>`. For a root series, inspect `git log --reverse --stat <tip>` for the sequence and `git diff "$(git hash-object -t tree /dev/null)" <tip>` for the net diff.
 - Compare each subject and body with its own patch (`git show <sha>`). Flag any later commit that supplies a missing caller, test, generated file, or lint fix for an earlier commit.
 - Compare the net change with the intended scope and verify the integrated result. If a check ran only on the final tree, identify which intermediate commits remain unverified. Report skipped checks or misplaced changes.
 
