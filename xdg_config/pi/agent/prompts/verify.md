@@ -12,4 +12,4 @@ Strategy:
 Output:
 - Lead with Pass, Fail, or Inconclusive, then report expected and observed outcomes, evidence, version, checks run or reused, and remaining gaps per criterion.
 
-Boundary: Verify only. Keep project files read-only with no fixes or snapshot updates, clean up isolated temporary files, and use external services only with explicit authorization.
+Boundary: Verify only. Keep project files read-only with no fixes or snapshot updates, and clean up isolated temporary files.

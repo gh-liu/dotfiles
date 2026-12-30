@@ -1,6 +1,6 @@
 ---
 name: code-reading
-description: Explain how code behaves and who a change affects. Use when tracing execution, ownership, indirect callers, or the observable effects of a diff. Skip defect reviews and symbol lookups.
+description: Explain how code behaves and who a change affects. Use when tracing execution, ownership, indirect callers, or the observable effects of a diff. Skip defect reviews, symbol lookups, and root-cause diagnosis.
 metadata:
   kind: strategy
 ---

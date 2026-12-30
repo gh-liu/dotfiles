@@ -7,7 +7,7 @@ metadata:
 
 # Behavior testing
 
-Design and run deterministic tests that protect observable contracts while allowing internal refactoring. For a local edit, targeted tests and static checks may suffice. For changes to protocols, schemas, or multiple components, verify behavior and compatibility through realistic entry points. Leave formal Pass/Fail/Inconclusive sign-off across an overall requirement set to dedicated verification.
+Design and run deterministic tests that protect observable contracts while allowing internal refactoring. For a local edit, targeted tests and static checks may suffice; for changes to protocols, schemas, or multiple components, verify behavior and compatibility through realistic entry points. Leave formal Pass/Fail/Inconclusive sign-off across an overall requirement set to dedicated verification.
 
 ## Choose the test layer and entry point
 

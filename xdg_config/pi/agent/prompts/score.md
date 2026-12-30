@@ -12,4 +12,4 @@ Strategy:
 Output:
 - Show eligibility, comparable evidence and scores, sensitivity or switching conditions, and any stable recommendation or reason to withhold it.
 
-Boundary: Read-only. Assess only supplied options, recommend only a stable unique leader, leave the final decision to the user, and never send private evidence externally without authorization.
+Boundary: Read-only. Assess only supplied options, recommend only a stable unique leader, and leave the final decision to the user.

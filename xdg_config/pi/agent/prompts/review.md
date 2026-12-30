@@ -7,7 +7,7 @@ Review: ${@:-the latest relevant idea, proposal, conclusion, decision, or work p
 
 Strategy:
 - If the target is missing or ambiguous, ask which one to review and stop.
-- For an explicit commit, diff, or working-tree review (including untracked files), report and stop if there are no changes in scope.
+- For a commit, diff, or working-tree review (including fallback and untracked files), report and stop if there are no changes in scope.
 - Assess the target against current goals, constraints, contracts, and baseline using evidence appropriate to the artifact.
 
 Output:
