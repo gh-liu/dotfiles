@@ -36,4 +36,4 @@ Read existing code to map its boundaries and ownership, assess caller impact bef
 
 **Explain the effect of a diff.** Instead of "The worker now reads `deadline` instead of `timeout`", say "Child jobs now inherit the export's deadline, so page rendering stops when the export times out. Previously the worker ignored the deadline under the old field name."
 
-References: Peter Naur, *Programming as Theory Building* (Microprocessing and Microprogramming 1985); Sean Goedecke, *How to read code*; Felienne Hermans, *The Programmer's Brain*; Jonathan Sillito et al., *Questions Programmers Ask During Software Evolution Tasks*.
+References: Peter Naur, *Programming as Theory Building*; Sean Goedecke, *How to read code*; Felienne Hermans, *The Programmer's Brain*; Jonathan Sillito et al., *Questions Programmers Ask During Software Evolution Tasks*.

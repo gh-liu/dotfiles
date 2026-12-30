@@ -12,7 +12,3 @@ Guidance for poorly tested or tightly coupled code in [behavior testing](../SKIL
 
 - Pin untouched legacy paths with characterization tests that assert actual observed behavior—including quirks callers may rely on—rather than assumed behavior.
 - If characterization exposes a suspected defect outside task scope, preserve the current behavior during refactoring and flag the ambiguity explicitly.
-
-## Configuration and CLI entry points
-
-- After editing a routing, lint, or CLI configuration file, run the tool's real validation or dry-run command against representative inputs inside an isolated temporary `HOME` and XDG directory rather than relying on syntax inspection alone.

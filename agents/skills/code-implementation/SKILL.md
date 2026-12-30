@@ -36,7 +36,6 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 ## Separate refactoring from behavior changes
 
 - Complete preparatory structural tidying as strictly behavior-preserving steps before changing behavior so regressions stay easy to isolate.
-- When in-scope code has grown bloated from layered patches, map its responsibilities, external contracts, live compatibility handling, and edge cases first, then rewrite and simplify within scope while preserving observable behavior before adding new functionality.
 - When the target path lacks tests, restrict pre-test edits to minimal, mechanical, signature-preserving seam cuts—or isolate new pure decision logic in a directly testable helper at the owning boundary—and defer deeper tidying until characterization checks pass.
 - Migrate shared interfaces, schemas, or persisted formats in expand–migrate–contract stages when old and new versions coexist across consumers, stored data, or rollback windows: add compatibly, backfill or dual-read/write idempotently, cut over, and remove the old form only after rollback no longer depends on it. When all callers deploy atomically and no compatibility constraint remains, update both sides together. See [refactoring examples](references/refactoring-examples.md) for additional contrasts.
 
@@ -46,4 +45,4 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 
 **Place invariants in the owning layer.** Instead of checking duplicate account merges in an HTTP handler where a 500 occurred, trace the write path to the domain or store boundary that owns account uniqueness so CLI, queue, and API callers share the same guarantee.
 
-References: John Ousterhout, *A Philosophy of Software Design*; Kent Beck, *Tidy First?*; Michael C. Feathers, *Working Effectively with Legacy Code*; David L. Parnas, *On the Criteria To Be Used in Decomposing Systems into Modules* (CACM 1972); Yaron Minsky, *Effective ML*; Alexis King, *Parse, Don't Validate*; Alex Kladov (matklad), *What Is an Invariant?*; Cory Benfield, *Sans-I/O*.
+References: John Ousterhout, *A Philosophy of Software Design*; Kent Beck, *Tidy First?*; Michael C. Feathers, *Working Effectively with Legacy Code*; David L. Parnas, *On the Criteria To Be Used in Decomposing Systems into Modules*; Yaron Minsky, *Effective ML*; Alexis King, *Parse, Don't Validate*; Alex Kladov (matklad), *What Is an Invariant?*; Cory Benfield, *Sans-I/O*.

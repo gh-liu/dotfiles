@@ -44,4 +44,4 @@ Design and run deterministic tests that protect observable contracts while allow
 
 **State compatibility invariant.** After adding an optional `timezone` field to saved schedules, test both saving and loading a schedule with `timezone` set and loading a legacy fixture without `timezone` to confirm backward-compatible fallback.
 
-References: Michael C. Feathers, *Working Effectively with Legacy Code*; Gerard Meszaros, *xUnit Test Patterns*; Vladimir Khorikov, *Unit Testing Principles, Practices, and Patterns*; Ding Yuan et al., *Simple Testing Can Prevent Most Critical Failures* (OSDI 2014); Titus Winters et al., *Software Engineering at Google* (Test Doubles); Dave Cheney, *Testing; how, what, why* (GopherChina 2019).
+References: Michael C. Feathers, *Working Effectively with Legacy Code*; Gerard Meszaros, *xUnit Test Patterns*; Vladimir Khorikov, *Unit Testing Principles, Practices, and Patterns*; Ding Yuan et al., *Simple Testing Can Prevent Most Critical Failures*; Titus Winters et al., *Software Engineering at Google*; Dave Cheney, *Testing; how, what, why*.
