@@ -31,8 +31,8 @@ Trace each unexplained failure to the first divergence from its contract. On rea
 
 ## Examples
 
-**Symptom vs. first divergence.** Checkout throws `NullPointerException` while formatting the receipt. Tracing backward shows `discountRule` becomes `null` during cart deserialization when an expired coupon is present, making deserialization the first divergence.
+**Symptom vs. first divergence.** Checkout throws `NullPointerException` while formatting the receipt. Tracing backward shows `discountRule` becomes `null` during cart deserialization when an expired coupon is present; if the cart contract requires a non-null rule, deserialization is the first divergence (otherwise the formatter's non-null assumption is).
 
 **Same status, different failures.** Some 502s log `upstream timed out` and others log `x509: certificate signed by unknown authority`. Correlate each group with its upstream and deployment instance. Verify the certificate chain for TLS failures and trace where timed-out requests stalled. A certificate fix alone leaves the timeouts unexplained.
 
-References: Andreas Zeller, *Why Programs Fail* (and *Isolating Cause-Effect Chains from Computer Programs*, FSE 2002); David J. Agans, *Debugging*; Joel Spolsky, *The Law of Leaky Abstractions*; Andreas Zeller and Ralf Hildebrandt, *Simplifying and Isolating Failure-Inducing Input*.
+References: Andreas Zeller, *Why Programs Fail* and *Isolating Cause-Effect Chains from Computer Programs*; David J. Agans, *Debugging*; Joel Spolsky, *The Law of Leaky Abstractions*; Andreas Zeller and Ralf Hildebrandt, *Simplifying and Isolating Failure-Inducing Input*.

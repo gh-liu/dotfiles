@@ -45,6 +45,6 @@ Assess a claim, design artifact, or code change against its goals, constraints, 
 
 ## Examples
 
-**Refute before reporting.** A diff dereferences a nullable `tenantId` inside a handler. Check upstream middleware and the pre-change baseline first: if middleware already rejects missing `tenantId`, drop the finding; if the baseline already had the same unchecked path, report it as a pre-existing risk rather than a new regression.
+**Refute before reporting.** A diff dereferences a nullable `tenantId` inside a handler. Check upstream middleware and the pre-change baseline first: if middleware already rejects missing `tenantId`, drop the finding; if the baseline already failed on the same reachable input under the same constraints, report it as a pre-existing risk. If the diff removed an upstream guard that made the path reachable, report it as newly exposed by the change.
 
 References: Karl E. Wiegers, *Peer Reviews in Software*; Google Engineering Practices, *The Code Reviewer's Guide*; Titus Winters et al., *Software Engineering at Google* (Code Review, Hyrum's Law); Alberto Bacchelli and Christian Bird, *Expectations, Outcomes, and Challenges of Modern Code Review*.

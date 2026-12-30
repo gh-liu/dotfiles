@@ -39,6 +39,6 @@ Turn an agreed solution into a dependency-ordered implementation plan anchored t
 
 ## Examples
 
-**Payment retry plan.** When the requirement states a duplicate request must charge at most once, include a concrete case where the first charge succeeds, the response is lost, and the client retries with the same idempotency key; assert exactly one charge and one paid order. If the required HTTP status on retry is still undecided, isolate that step as blocked and continue planning the idempotency store and reconciliation checks.
+**Payment retry plan.** When the requirement states a duplicate request must charge at most once, include a concrete case where the first charge succeeds, the response is lost, and the client retries with the same idempotency key; assert at most one charge, and keep the final order state (e.g., paid vs. refunded) open until confirmed. If the required HTTP status on retry is still undecided, isolate that step as blocked and continue planning the idempotency store and reconciliation checks.
 
 References: Gojko Adzic, *Specification by Example*; Martin Fowler, *Given When Then*; Cucumber, *Example Mapping*; NASA Systems Engineering Handbook, *Appendix D: Requirements Verification Matrix*.
