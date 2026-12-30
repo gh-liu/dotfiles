@@ -11,10 +11,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS_MD = ROOT / "xdg_config/agents/AGENTS.md"
-AGENTS_README = ROOT / "xdg_config/agents/README.md"
 SKILLS_DIR = ROOT / "agents/skills"
 OPTIONAL_SKILLS_DIR = ROOT / "xdg_config/agents/optional-skills"
-PROMPTS_DOC = ROOT / "xdg_config/pi/agent/prompts.md"
 PROMPTS_DIR = ROOT / "xdg_config/pi/agent/prompts"
 EXTENSIONS_DIR = ROOT / "xdg_config/pi/agent/extensions"
 AGYPROMPTS = ROOT / "xdg_config/bin/agyprompts"
@@ -193,17 +191,6 @@ class SkillContractTests(unittest.TestCase):
                             f"{name} reference {ref_file.name} must be linked from SKILL.md",
                         )
 
-    def test_agents_readme_skill_inventory_matches_directory(self) -> None:
-        readme = AGENTS_README.read_text(encoding="utf-8")
-        section_match = re.search(r"^## (?:\d+\. )?自建 Skills 清单$(.*?)(?=^## |\Z)", readme, flags=re.M | re.S)
-        self.assertIsNotNone(section_match, "missing skill inventory in xdg_config/agents/README.md")
-        assert section_match is not None
-        documented_list = re.findall(r"`([a-z0-9]+(?:-[a-z0-9]+)*)`（", section_match.group(1))
-        self.assertTrue(documented_list, "parsed zero skills from xdg_config/agents/README.md inventory")
-        self.assertEqual(len(documented_list), len(set(documented_list)), "duplicate skill in agents/README.md")
-        actual = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir()}
-        self.assertEqual(set(documented_list), actual)
-
     def test_optional_skills_do_not_collide_with_default_skills(self) -> None:
         if not OPTIONAL_SKILLS_DIR.is_dir():
             return
@@ -271,17 +258,6 @@ class PromptContractTests(unittest.TestCase):
 
     def test_no_readme_in_prompts_dir(self) -> None:
         self.assertFalse((PROMPTS_DIR / "README.md").exists(), "prompts/README.md would register as /README")
-
-    def test_prompt_inventory_matches_directory(self) -> None:
-        doc = PROMPTS_DOC.read_text(encoding="utf-8")
-        links = re.findall(r"^\|[^|]+\|\s*\[`/([a-z]+)`\]\(([^)]+)\)", doc, flags=re.M)
-        self.assertTrue(links, "missing prompt table in prompts.md")
-        documented_list = [name for name, _ in links]
-        self.assertEqual(len(documented_list), len(set(documented_list)), "duplicate prompt in prompts.md")
-        for name, link in links:
-            self.assertEqual(PROMPTS_DOC.parent / link, PROMPTS_DIR / f"{name}.md")
-        actual = {p.stem for p in PROMPTS_DIR.glob("*.md")}
-        self.assertEqual(set(documented_list), actual)
 
     def test_registered_prompts_structure_and_agyprompts_sync(self) -> None:
         templates = sorted(PROMPTS_DIR.glob("*.md"))

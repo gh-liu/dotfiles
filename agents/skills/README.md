@@ -1,20 +1,11 @@
-# Agent skills
+# Agent Skills 编写规范
 
-Authoring conventions for self-maintained L2 skills, based on the [Agent Skills specification](https://agentskills.io/specification). See [../../xdg_config/agents/README.md](../../xdg_config/agents/README.md) for L0–L3 placement rules and `skillsu` sync after edits.
+基于 [Agent Skills 规范](https://agentskills.io/specification) 的自建 L2 Skill 编写约定。
 
-## Content scope
+## 目录结构与 frontmatter
 
-Each piece of skill guidance should help answer at least one of three questions.
-
-- **Working agreements — How do we work with people?** Cover collaboration, communication, decision authority, and when to seek input.
-- **Engineering taste — How do we make good engineering decisions?** Explain trade-offs, judgment criteria, and when a default would be wrong.
-- **Engineering practices — How do we do good engineering?** Describe methods, tools, procedures, and ways to verify the outcome.
-
-A skill may address any subset of these questions. Evaluate supporting facts, concepts, and examples in the context of the decision or action they inform. These questions require no extra sections or labels.
-
-## Layout and frontmatter
-
-Each skill lives in `<name>/SKILL.md`, with optional supporting files under `scripts/`, `references/`, or `assets/` linked by relative paths. Move large templates, reference tables, datasets, or extended examples into `references/` to keep `SKILL.md` focused.
+每个 Skill 位于 `<name>/SKILL.md`，可选的配套文件放在 `scripts/`、`references/` 或 `assets/` 下，并通过相对路径引用。
+较大的模板、参考表、数据集或长示例放到 `references/` 中，保持 `SKILL.md` 聚焦。
 
 ```markdown
 ---
@@ -25,49 +16,36 @@ metadata:
 ---
 ```
 
-- `name`: Match the parent directory name (1–64 lowercase ASCII letters, digits, and single internal hyphens). Use a natural noun phrase with the domain or object first. Prefer two words, but keep a single established term (`debugging`) or a longer name when it clarifies the scope. Use established terms (`solution-design`, `git-commit`) rather than forcing an `-ing` ending.
-- `description`: Use a single line (at most 1024 characters). Quote YAML-sensitive text such as `: ` or `# `. Avoid multiline block scalars.
-- `metadata.kind`: Spec-compliant `string -> string` authoring label validated against `{strategy, tactic, practice}` by `script/tests/test_agent_resources.py`; it is not injected into model routing lists. Classify each self-maintained skill under the boundaries below.
-- **Routing**: Start with the task, then give concrete triggers in a `Use when ...` sentence. Add an exclusion only to distinguish a likely competing task. Do not name sibling skills or summarize the procedure here.
+- `name`：与父目录名一致（1–64 个小写 ASCII 字母、数字和单个内部连字符）。使用领域或对象在前的自然名词短语。
+- `description`：单行（不超过 1024 字符）。对 YAML 敏感字符（如 `: `、`# `）加引号，禁用多行块标量。
+- `metadata.kind`：符合规范的 `string -> string` 编写标签，由 `script/tests/test_agent_resources.py` 校验为 `{strategy, tactic, practice}`。
+- **Routing**：先写任务本身，再用 `Use when ...` 给出具体触发条件。仅在需要区分易混淆的相邻任务时添加负向排除。不要在这里点名兄弟 Skill 或概括执行步骤。
 
-## Structure and prose
+## 结构与行文
 
-- **Language and clarity**: Write instructions in English following [technical-writing](../../xdg_config/agents/optional-skills/technical-writing/SKILL.md) (ASD-STE100 principles): use concrete subjects and imperative verbs, express one main idea per sentence, and keep terminology consistent. Keep each bullet to one focused decision—keeping its conditions and exceptions together—instead of packing multiple independent rules into one paragraph.
-- **Signal density and formatting**: Avoid hard line or word caps on the `SKILL.md` body (Goodhart's Law—only `description` has a 1024-character spec limit), and instead maximize signal-to-token ratio (Data-Ink Ratio / MDL / Omit Needless Words): keep only non-obvious deltas whose removal would cause the model to make a wrong decision, offload large templates, reference tables, datasets, or extended examples to `references/` via progressive disclosure, and keep one paragraph or bullet per line without hard column wrapping or decorative horizontal rules (`---`).
-- **Information order**: Present each skill in three layers without forcing fixed boilerplate headings (`What` / `Why` / `How`):
-  1. **What it is**: Open under `# Title` with 1 sentence stating the skill's core purpose or stance—optionally with a brief failure-mode anchor showing what goes wrong without it. Do not open with procedural steps.
-  2. **When to use or skip**: Follow with 1–2 sentences stating entry, skip, or depth-scaling criteria—inline in the opening paragraph for short skills (keeping the opening paragraph to 1–3 sentences total and free of execution steps), or as the first `##` section when scope judgment is complex. Avoid lengthy motivation prose.
-  3. **How to apply**: Use flat, imperative `##` sections for the decisions or actions the agent takes instead of nesting everything under a single `## How` heading. For strategy skills, organize by decision points or execution stages; for tool or CLI skills, organize by task workflows, safety guardrails, and post-action verification. State each rule once instead of repeating it across principles, workflow steps, stopping criteria, and anti-pattern lists.
-- **Examples**: Give a set of examples a `## Examples` heading with a bold label per example. Put a single illustrative artifact, such as a commit message, in a fenced block under the rule it illustrates.
-- **References**: When a skill draws on books, papers, or standards, add a single-line `References:` footer at the end of `SKILL.md` listing only authors and titles (no separate `## References` heading or book summaries).
+- **语言与清晰度**：
+  - 正文使用英文，用具体主语和祈使句，每句只表达一个主要意思，保持术语一致。
+  - 每条 bullet 只处理一个决策，把条件和例外放在一起，避免把多条独立规则塞进一段话。
+- **信息密度与格式**：
+  - 不对 `SKILL.md` 正文设行数或字数硬上限（仅 `description` 有 1024 字符规范限制），改为追求高信噪比：只保留删掉后会导致模型做错决定的非显而易见信息；
+  - 将大模板、参考表、数据集和长示例移至 `references/`；每段或每条 bullet 保持单行，不做硬折行，不使用装饰性分隔线（`---`）。
+- **信息顺序**：按三层组织内容，但不强求固定的样板标题（`What` / `Why` / `How`）：
+  - **是什么**：在 `# Title` 下用 1 句话说明 Skill 的核心目的或立场——可选附带一句失败模式锚点说明缺少它会出什么问题。不要以执行步骤开头。
+  - **何时用或跳过**：接着用 1–2 句话说明入口、跳过条件或深度伸缩标准——短 Skill 直接放在开篇段落（开篇段落总共 1–3 句，不写执行步骤）；范围判断较复杂时单列为第一个 `##` 小节。避免冗长的动机铺垫。
+  - **怎么用**：
+    - 使用扁平、祈使式的 `##` 标题划分决策或动作，不要全部嵌套在一个 `## How` 下。
+    - `strategy` 类 Skill 按决策点或执行阶段组织；工具/CLI 类 Skill 按任务流程、安全护栏和事后验证组织。每条规则只写一次，不要在原则、步骤、停止条件和反模式清单之间重复。
+- **示例**：一组示例统一放在 `## Examples` 下，每个示例用加粗标签开头。单个示例产物（如一条 commit message）直接用代码块放在它所说明的规则下面。
+- **参考资料**：若 Skill 引用了书籍、论文或标准，在 `SKILL.md` 末尾加一行 `References:` 页脚，只列作者与标题（不单设 `## References` 标题，也不写书摘）。
 
-## Boundaries and layering
+## 边界与分层
 
-- **Strategy vs. tactics (`metadata.kind`)**: Keep judgment frameworks orthogonal to carrier/tool execution so skills compose cleanly without drift:
-  - `strategy`: Tool- and carrier-independent judgment or framing principles (e.g., `problem-definition`, `solution-design`, `code-implementation`, `behavior-testing`, `code-reading`, `debugging`). Do not bind specific document templates, layout rules, or CLI commands.
-  - `tactic`: Tool/CLI workflows, document/record governance, or communication craft (e.g., `git-commit`). Do not duplicate general reasoning principles owned by a `strategy` skill.
-  - `practice`: Tightly coupled strategy and execution hygiene for a single closed-loop task. Allow this only when the tactical hygiene has no standalone reuse outside that strategy and splitting them would risk partial loading; still separate judgment criteria from execution hygiene inside the file.
-- **Cross-skill boundaries**: Keep each skill self-contained and composable without conflicting defaults for the same decision. Split peer `strategy` skills along independently enterable decisions and deliverables; merge them when splitting would risk partial loading that breaks a closed loop (such as framing a problem together with its observable pass conditions). When a self-maintained skill overlaps with a third-party skill, narrow its scope in `description` via negative triggers rather than editing the third-party skill.
-- **Neighbor skills**: Skills that compete for similar requests must give shared words distinct meanings. A problem's pass condition is not an implementation plan or test suite; generating and qualitatively comparing designs is not formal weighted scoring of a fixed shortlist; tracing normal code behavior is not defect review or failure diagnosis; authoring tests is not formal Pass/Fail/Inconclusive verification.
-- **Progressive disclosure & lint**: Keep entry criteria, core judgment rules, stop conditions, and explicit links to `references/` inside `SKILL.md` so every positive promise in `description` stays verifiable in the main file (semantic lint does not expand linked files). Keep only the judgment boundaries and links needed to anchor each promise; do not copy detailed procedures or examples from `references/` back into `SKILL.md` solely to satisfy lint.
-- **Decoupled from prompts**: L2 skills must not depend on a specific slash prompt, harness command, or install path; L3 prompts likewise stay decoupled and rely on skill descriptions for routing.
-- **Inventory vs. kind**: Keep the human inventory in [skill inventory](../../xdg_config/agents/README.md#6-自建-skills-清单). `metadata.kind` stays an authoring label and does not define that inventory.
-- **L0 overlap**: Treat [AGENTS.md](../../xdg_config/agents/AGENTS.md) as the source of global collaboration and engineering rules. Keep only skill-specific decisions, mechanics, and counterexamples. Mention internal process labels only where a workflow risks exposing them in the answer.
-
-## Semantic lint
-
-Run opt-in online checks from the repository root (`node script/skill/lint-fit.mjs`, `node script/skill/lint-mismatch.mjs`) and offline logic tests (`node --test script/skill/lint.test.mjs`). Online checks send skill content to an external API—only run on trusted, shareable content and do not enable by default in CI. See [script/skill/README.md](../../script/skill/README.md) for runtime prerequisites, environment variables, exit codes, and request cost.
-
-- **Fit:** Each skill must have P(aligned) ≥ 95%, P(overpromise) ≤ 10%, and P(missing) ≤ 10% (all three gates apply to every skill, not their average).
-- **Coverage:** Distinguish an unadvertised independent task (`missing`), omitted supporting details (`detail`), explicit coverage (`complete`), and an extra promise (`extra`). Only P(missing) counts as omission; overpromise remains a separate check.
-- **Mismatch:** Pair each body with every other description in both directions; fail if P(aligned) is highest, including ties with P(partial) or P(unrelated).
-- Check findings against the actual guidance before editing. Semantic agreement does not establish routing accuracy.
-
-## Validation and lifecycle
-
-- **Ablation delta test**: Name a representative failure that a rule prevents. Drop rules already covered elsewhere. For routing edits, replay explicit requests, implicit matches, adjacent tasks and cases needing no skill in fresh sessions with the same model, harness and starting state. Check discovery, selection and final behavior separately. A correct result after explicit invocation does not establish automatic routing.
-- **Counterexample-driven authoring**: When creating or revising a skill, anchor rules to concrete failure modes (e.g., an underspecified design missing SLOs, a solution-leaking problem statement, or an On-CPU profile missing an Off-CPU lock wait) and distill the highest-leverage contrasts (`Instead of X, write Y`) into `## Examples`.
-- **Conditional guidance**: Distinguish hard constraints from defaults. State when a recommendation applies, what trade-off justifies it, and when a different choice would be preferable.
-- **Example correctness**: Review examples as rigorously as the rules they illustrate. Make material assumptions explicit and check that examples preserve the relevant contracts and invariants.
-- **Evidence boundaries**: Match the strength of each conclusion to the evidence supporting it. Identify what a check establishes, what it cannot establish, and which assumptions limit the result.
-- **Trigger-driven evolution**: Add a skill only for a recurring real gap rather than to fill a taxonomy table; revise an existing skill when real sessions expose a concrete blind spot, and merge or retire skills whose delta has been absorbed or that stop firing.
+- **Strategy 与 tactics（`metadata.kind`）**：保持判断框架与载体/工具执行正交，便于 Skill 之间组合而不漂移：
+  - `strategy`：与工具、载体无关的判断或界定原则。不绑定具体文档模板、排版规则或 CLI 命令。
+  - `tactic`：工具/CLI 工作流、文档/记录治理或沟通技巧。不重复归属 `strategy` Skill 的通用推理原则。
+  - `practice`：面向单一闭环任务的紧耦合策略与执行卫生。仅当执行卫生脱离该策略没有独立复用价值、且拆分会带来局部加载风险时使用；文件内仍需区分判断标准与执行卫生。
+- **跨 Skill 边界**：保持每个 Skill 自包含、可组合，同一决策不出现冲突默认值。同级 `strategy` Skill 按可独立进入的决策与交付物拆分；若拆分会导致局部加载破坏闭环（如定义问题及其可观察通过条件），则保持合并。自建 Skill 与第三方 Skill 重叠时，通过 `description` 中的负向触发收窄范围，不要修改第三方 Skill。
+- **相邻 Skill**：容易竞争同一请求的 Skill 必须为共享词给出明确且互不冲突的含义。问题的通过条件不是实施计划或测试套件；生成并定性比较方案不是对固定候选做正式加权评分；追踪正常代码行为不是缺陷评审或故障诊断；编写测试不是正式的 `Pass` / `Fail` / `Inconclusive` 验收判定。
+- **渐进式披露**：把入口条件、核心判断规则、停止条件和指向 `references/` 的显式链接保留在 `SKILL.md` 内，确保 `description` 中的每项正向承诺都能在主文件中核实。
+- **与 Prompt 解耦**：L2 Skill 不得依赖特定的 slash prompt、宿主命令或安装路径；L3 Prompt 同样保持解耦，依赖 Skill 描述进行语义路由。
+- **与 L0 的重叠**：以 [AGENTS.md](../../xdg_config/agents/AGENTS.md) 作为全局协作与工程规则的权威来源，Skill 只保留专属的决策、机制和反例。仅在某流程可能把内部过程标签暴露进答复时才提及它。
