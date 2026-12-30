@@ -1,6 +1,6 @@
 ---
 name: behavior-testing
-description: Design and run deterministic tests of software behavior. Use when choosing a test layer, isolating legacy dependencies behind seams, exercising regressions and failure paths through real entry points, or checking compatibility.
+description: Design and run deterministic tests of software behavior. Use when choosing a test layer, isolating legacy dependencies behind seams, exercising regressions and failure paths through real entry points, or checking compatibility. Skip formal Pass/Fail/Inconclusive sign-off.
 metadata:
   kind: strategy
 ---
