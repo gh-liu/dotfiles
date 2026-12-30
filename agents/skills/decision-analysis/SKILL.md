@@ -20,6 +20,7 @@ Evaluate supplied candidate options against explicit criteria and determine whet
 
 - Define distinct criteria and a common 0–1 value scale for each criterion before scoring. Specify units, endpoints (0 and 1), and how intermediate values map to scores, with higher always preferred.
 - Apply the same scale across all candidates and avoid double-counting the same benefit under multiple criteria.
+- When ranking work items for priority, account for blocking dependencies and opportunity cost; items that unblock or bottleneck others cannot be scored as independent additive value.
 
 ## Check whether scores can be added
 

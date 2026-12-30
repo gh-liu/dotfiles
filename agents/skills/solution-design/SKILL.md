@@ -30,6 +30,7 @@ Compare viable engineering solutions for a defined problem. Scale investigation 
 - Identify where each design moves complexity rather than eliminating it (async watermarks, backpressure, retries, cross-mechanism recovery). Compare authoritative write ownership, concurrency consistency, coupling, cross-version compatibility, partial rollout, reversibility, and operational burden.
 - Across network or process boundaries, reject implicit single-machine assumptions. Use end-to-end deadlines to bound waiting, and treat retries, hedging, or re-execution after ambiguous timeouts as load amplifiers requiring attempt budgets and idempotency.
 - Test the assumption most likely to eliminate an option or reverse the choice against available read-only evidence or a small authorized experiment. When it remains open, show how each outcome changes viability.
+- When prioritizing multiple candidate tracks under limited budget, sequence by dependency blockage, expected impact, reversibility, and uncertainty reduction—preferring cheap checks that settle key unknowns and explicitly stating what to defer or stop and what evidence would trigger reprioritization.
 - Include a minimal diagram only when component boundaries or control/data flow differ materially; omit it for local or parametric differences.
 - Honor explicit requests for neutral comparison; otherwise state which viable option the evidence supports and what new finding would reverse that recommendation.
 
