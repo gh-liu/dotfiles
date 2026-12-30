@@ -3,6 +3,7 @@ name: behavior-testing
 description: Design and run deterministic tests of software behavior. Use when choosing a test layer, isolating legacy dependencies behind seams, exercising regressions and failure paths through real entry points, or checking compatibility. Skip formal Pass/Fail/Inconclusive sign-off.
 metadata:
   kind: strategy
+  uses: code-reading
 ---
 
 # Behavior testing
@@ -11,7 +12,7 @@ Design and run deterministic tests that protect observable contracts while allow
 
 ## Choose the test layer and entry point
 
-- Run existing checks that exercise the target behavior. Add cases only for gaps in the contract they cover.
+- Inspect the affected public entry point, its callers, and observable side effects first, then run existing checks that exercise that behavior. Add cases only for gaps in the contract they cover.
 - Choose the unit under test by the behavior its callers rely on. Exercise that contract through its public entry point rather than mirroring private helpers or internal call sequences, allowing internal collaborators and implementation details to change.
 - Prefer the narrowest fast, deterministic test that exercises the intended contract. Expand to integration or end-to-end tests when the claim depends on component interactions or the full entry point; narrow to unit tests for pure logic, dense edge-case matrices, or non-deterministic higher layers.
 - Prefer real implementations or lightweight fakes at narrow seams. If the claim depends on a component guarantee such as transaction isolation, exercise that guarantee on the real component when authorized, and state what a fake leaves unverified.
@@ -35,7 +36,7 @@ Design and run deterministic tests that protect observable contracts while allow
 ## Compare regression results
 
 - Re-run affected tests and static checks after the final edit. For noisy suites, retain the full log until each failure is accounted for, and report failing cases with diagnostics and reproduction commands.
-- Account for failed or timed-out runs alongside latency or pass metrics rather than dropping them from comparisons. For noisy or stochastic comparisons, do not treat a non-significant difference as proof of no effect without checking sample size or power, and label post-hoc input slices exploratory.
+- Account for failed or timed-out regression runs alongside pass results rather than dropping them from comparisons.
 - Confirm any claimed pre-existing failure by re-running it against the clean baseline under the same conditions. When missing credentials, live accounts, or environments block a check, name the exact unverified risk.
 - Never weaken assertions to force a pass. Fix faulty checks or broken implementations within scope and rerun the same case.
 

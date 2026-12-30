@@ -3,6 +3,7 @@ name: verification
 description: Verify whether an existing result satisfies established requirements without fixing it. Use when gathering sufficient evidence to assign Pass, Fail, or Inconclusive verdicts per criterion and report coverage gaps. Skip test authoring and root-cause diagnosis.
 metadata:
   kind: practice
+  uses: problem-definition, behavior-testing
 ---
 
 # Verification
@@ -18,6 +19,7 @@ Determine whether an existing work product or behavior satisfies each applicable
 ## Collect sufficient evidence
 
 - For each criterion, map the expected observable outcome and run the smallest authorized set of checks sufficient to establish it.
+- For test-backed claims, identify the observable behavior the check exercises and a violation it would detect. For performance claims, require comparable workload, build/environment conditions, failure or timeout counts, and uncertainty evidence before assigning `Pass`.
 - Inspect actual resulting state independently of exit summaries or agent success messages.
 - When a requirement forbids a side effect that could have been performed and later undone, check action history or audit logs in addition to final state.
 - Confirm the checks can detect relevant violations rather than passing vacuously; when relying on a custom or reusable grader, calibrate it with a known-good case, a plausible near-miss, and a broken-run case so false accepts and inconclusive paths behave as expected.
@@ -53,4 +55,4 @@ Determine whether an existing work product or behavior satisfies each applicable
 
 **Stale evidence.** Tests passed on commit A, then a follow-up edit touched the serialization path. Prior results do not establish `Pass` for commit B.
 
-References: Titus Winters et al., *Software Engineering at Google* (Testing Overview); ETSI ES 201 873-1 §24.1 (Verdict rules); NASA Systems Engineering Handbook, *Appendix I: Verification and Validation Plan Outline*; Earl T. Barr et al., *The Oracle Problem in Software Testing: A Survey*.
+References: Titus Winters et al., *Software Engineering at Google*; ETSI ES 201 873-1 §24.1; NASA Systems Engineering Handbook, *Appendix I: Verification and Validation Plan Outline*; Earl T. Barr et al., *The Oracle Problem in Software Testing: A Survey*.
