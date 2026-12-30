@@ -3,6 +3,7 @@ name: code-implementation
 description: Structure non-trivial code changes and refactors. Use when improving readability at call sites, decomposing modules around change, enforcing state and boundary invariants, or migrating shared interfaces in stages.
 metadata:
   kind: strategy
+  uses: code-reading, behavior-testing
 ---
 
 # Code implementation
@@ -11,12 +12,13 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 
 ## Decompose around change, not steps
 
-- Inspect surrounding callers, dependency manifests, data ownership, and error conventions before reshaping code so new boundaries fit existing seams and reuse standard-library or existing dependencies without adding packages.
+- Inspect surrounding callers, dependency manifests, data ownership, and error conventions before reshaping code so new boundaries fit existing seams and reuse standard-library or existing dependencies where practical.
+- When the target path lacks tests, restrict pre-test edits to minimal, mechanical, signature-preserving seam cuts—or isolate new pure decision logic in a directly testable helper at the owning boundary—and defer deeper tidying until characterization checks pass.
 - Trace the call chain, data flow, and parallel implementations to find the layer that owns each decision's state or contract. Align on ownership before editing when layers conflict.
 - Weigh the propagation cost of codebase-wide invariants before adopting them: a strong invariant should simplify the common workload rather than forcing every caller to pay for a rare edge case.
 - Decompose modules around design decisions likely to change (data representations, wire or storage formats, external policies) rather than sequential execution steps, favoring deep modules with narrow interfaces over shallow pass-through wrappers.
 - Extract a helper or module only when it reduces caller cognitive load, shares non-trivial logic, or owns a distinct invariant; inline single-use forwarding wrappers and split large files only when they mix unrelated change axes, not to hit a line limit.
-- Keep the main flow at one level of abstraction: call whole actions such as `save(order)` rather than spelling out `validate`, `normalize`, and `persist` in the caller unless the caller owns that sequence and reacts to each step.
+- Keep the main flow at one level of abstraction by calling whole actions instead of spelling out lower-level steps unless the caller owns that sequence and reacts to each step.
 
 ## Make states and interfaces self-enforcing
 
@@ -36,7 +38,6 @@ Structure non-trivial code changes around stable module boundaries, behavior-pre
 ## Separate refactoring from behavior changes
 
 - Complete preparatory structural tidying as strictly behavior-preserving steps before changing behavior so regressions stay easy to isolate.
-- When the target path lacks tests, restrict pre-test edits to minimal, mechanical, signature-preserving seam cuts—or isolate new pure decision logic in a directly testable helper at the owning boundary—and defer deeper tidying until characterization checks pass.
 - Migrate shared interfaces, schemas, or persisted formats in expand–migrate–contract stages when old and new versions coexist across consumers, stored data, or rollback windows: add compatibly, backfill or dual-read/write idempotently, cut over, and remove the old form only after rollback no longer depends on it. When all callers deploy atomically and no compatibility constraint remains, update both sides together. See [refactoring examples](references/refactoring-examples.md) for additional contrasts.
 
 ## Examples

@@ -3,6 +3,7 @@ name: critical-review
 description: Assess a claim or work product for material issues without editing it. Use when reviewing an argument, proposal, spec, plan, commit, diff, or configuration change for defects, risks, unnecessary complexity, or missing evidence. Skip neutral code walkthroughs and checklist sign-off.
 metadata:
   kind: strategy
+  uses: code-reading, problem-definition
 ---
 
 # Critical review
@@ -13,8 +14,8 @@ Assess a claim, design artifact, or code change against its goals, constraints, 
 
 - Review the requested target as presented, including ideas, proposals, or conclusions with no file or diff.
 - Identify the latest effective goals, constraints, contracts, and comparison baseline.
-- For working-tree reviews, inspect staged, unstaged, and untracked files in scope. For explicit commits, diffs, or working-tree changes, report and stop if there are no changes in scope.
-- State the review's isolation boundary (fresh independent audit vs. same-context self-review) whenever independence affects confidence. Never present self-review as independent verification.
+- For working-tree reviews, inspect staged, unstaged, and untracked files in scope. For explicit commits, diffs, or working-tree changes, report and stop if there are no changes in scope. For code or config reviews, trace affected callers and reachable paths before concluding a risk.
+- State the review's isolation boundary (fresh independent audit vs. same-context review) whenever independence affects confidence.
 
 ## Match evidence to the claim
 
@@ -47,4 +48,4 @@ Assess a claim, design artifact, or code change against its goals, constraints, 
 
 **Refute before reporting.** A diff dereferences a nullable `tenantId` inside a handler. Check upstream middleware and the pre-change baseline first: if middleware already rejects missing `tenantId`, drop the finding; if the baseline already failed on the same reachable input under the same constraints, report it as a pre-existing risk. If the diff removed an upstream guard that made the path reachable, report it as newly exposed by the change.
 
-References: Karl E. Wiegers, *Peer Reviews in Software*; Google Engineering Practices, *The Code Reviewer's Guide*; Titus Winters et al., *Software Engineering at Google* (Code Review, Hyrum's Law); Alberto Bacchelli and Christian Bird, *Expectations, Outcomes, and Challenges of Modern Code Review*.
+References: Karl E. Wiegers, *Peer Reviews in Software*; Google Engineering Practices, *The Code Reviewer's Guide*; Titus Winters et al., *Software Engineering at Google*; Alberto Bacchelli and Christian Bird, *Expectations, Outcomes, and Challenges of Modern Code Review*.

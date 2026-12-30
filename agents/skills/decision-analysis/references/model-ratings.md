@@ -16,8 +16,8 @@ Use this checklist when a criterion in [decision analysis](../SKILL.md) requires
 ## Call validation
 
 - Verify every individual call's returned status, schema, and typed answer. A batch script that exits 0 can still contain failed, timed-out, missing, or out-of-range answers.
-- Treat any missing, malformed, or out-of-scale answer as a failed rating: leave that cell blank and withhold totals, rankings, and recommendations.
+- Treat any missing, malformed, or out-of-scale answer as a failed rating and leave that cell blank.
 
 ## Privacy boundary
 
-- Never send private code, credentials, or sensitive local evidence to an external model without explicit authorization. If authorization is missing, stop and report the gap.
+- Never send private code, credentials, or sensitive local evidence to an external model without explicit authorization. If authorization is missing, skip only the external model-rated cells, leave them blank, and continue independent checks.

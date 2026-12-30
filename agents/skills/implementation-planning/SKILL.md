@@ -3,6 +3,7 @@ name: implementation-planning
 description: Plan how to implement an agreed solution. Use when mapping acceptance criteria to concrete cases, affected files, existing and missing checks, and dependency-ordered steps. Skip choosing between candidate designs.
 metadata:
   kind: strategy
+  uses: problem-definition, code-reading
 ---
 
 # Implementation planning
@@ -11,7 +12,7 @@ Turn an agreed solution into a dependency-ordered implementation plan anchored t
 
 ## Establish the implementation boundary
 
-- Start from the agreed solution, current requirement, hard constraints, and non-goals. If no solution has been agreed, identify the missing decision and stop.
+- Start from the agreed solution, current requirement, hard constraints, non-goals, and agreed observable acceptance criteria. If no solution has been agreed, identify the missing decision and stop.
 - Inspect relevant code, types, contracts, and existing tests so the plan matches real callers and seams.
 - Flag unverified external contracts and separate settled design decisions from reversible implementation details.
 
@@ -30,7 +31,7 @@ Turn an agreed solution into a dependency-ordered implementation plan anchored t
 
 - Order the smallest coherent steps by dependency so each step leaves the system in a verifiable state.
 - For each step, name affected files, the observable result, and how to verify it.
-- Include interface signatures, compatibility or migration stages, rollback dependencies, or documentation updates when they constrain implementation. Add a minimal diagram only when it clarifies cross-component flows or states.
+- Include interface signatures, compatibility or migration stages, rollback dependencies, or documentation updates when they constrain implementation.
 
 ## Isolate unresolved decisions
 

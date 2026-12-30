@@ -3,6 +3,7 @@ name: debugging
 description: Diagnose the root cause of a software failure or regression. Use when isolating a failure trigger or testing competing causes against code, logs, traces, or runtime conditions. Skip explaining normal behavior.
 metadata:
   kind: strategy
+  uses: code-reading
 ---
 
 # Debugging
@@ -15,7 +16,7 @@ Trace each unexplained failure to the first divergence from its contract. On rea
 - When behavior differs across environments (e.g., local passes while staging or production fails), diff environment variables, configs, feature flags, dependency or runtime versions, data state, permissions, clocks, and network/DNS/TLS before assuming a code bug.
 - Distinguish code defects from config/environment changes, corrupt data/state, and external dependency failures before proposing code edits.
 - Follow the triggering path from a known-good boundary to the earliest contract violation. Bisect long traces when the violation persists downstream. When bisecting revisions, use the same failure predicate throughout. Treat untestable revisions as unknown and report the remaining range if they prevent isolation.
-- Minimize a failing input by removing parts while preserving the original failure. When a regression stems from mixed edits, isolate the minimal causal edit set—reversing coupled edits together when single-edit removal misleads—and test the proposed mechanism separately before attributing the cause.
+- Minimize a failing input by removing parts while preserving the original failure; for load- or concurrency-dependent failures, preserve the triggering concurrency, arrival pattern, and resource constraints. When a regression stems from mixed edits, isolate the minimal causal edit set—reversing coupled edits together when single-edit removal misleads—and test the proposed mechanism separately before attributing the cause.
 - When high-level behavior defies explanation within the current layer, suspect an abstraction leak and inspect one layer down (query plan, network/TLS, filesystem, syscall, or runtime) instead of inventing explanations inside the wrapper.
 
 ## Falsify competing hypotheses

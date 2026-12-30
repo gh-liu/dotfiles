@@ -3,6 +3,7 @@ name: decision-analysis
 description: Score and compare supplied options against explicit criteria. Use when scoring or ranking a fixed shortlist—including checking eligibility, defining scales and weights, testing additivity, or checking ranking stability. Skip generating new options.
 metadata:
   kind: practice
+  uses: problem-definition
 ---
 
 # Decision analysis
@@ -12,6 +13,7 @@ Evaluate supplied candidate options against explicit criteria and determine whet
 ## Establish eligibility
 
 - Fix the candidate set from supplied options along with the latest requirement, hard constraints, and non-goals. Never invent new candidates.
+- Check blocking dependencies between items before independent scoring: if one item unlocks, constrains, or bottlenecks another, evaluate feasible sequences or combinations instead of summing independent scores.
 - Check each candidate against available contracts and measurements, separating proven compliance, proven violations, and missing evidence.
 - Exclude proven violations with concrete reasons. If any remaining candidate's eligibility is uncertain, report the missing evidence and stop before scoring or ranking.
 - If fewer than two eligible candidates remain, report their status and stop without declaring a winner.
@@ -20,7 +22,6 @@ Evaluate supplied candidate options against explicit criteria and determine whet
 
 - Define distinct criteria and a common 0–1 value scale for each criterion before scoring. Specify units, endpoints (0 and 1), and how intermediate values map to scores, with higher always preferred.
 - Apply the same scale across all candidates and avoid double-counting the same benefit under multiple criteria.
-- When ranking work items for priority, account for blocking dependencies and opportunity cost; items that unblock or bottleneck others cannot be scored as independent additive value.
 
 ## Check whether scores can be added
 

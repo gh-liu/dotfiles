@@ -3,6 +3,7 @@ name: solution-design
 description: Develop and compare engineering solutions to a defined problem. Use when establishing design constraints, generating distinct alternatives including a minimal baseline, or comparing qualitative trade-offs and feasibility risks. Skip formal scoring or structured ranking of a fixed shortlist.
 metadata:
   kind: strategy
+  uses: problem-definition, code-reading
 ---
 
 # Solution design
@@ -26,12 +27,11 @@ Compare viable engineering solutions for a defined problem. Scale investigation 
 ## Compare trade-offs, risks, and assumptions
 
 - Distinguish confirmed feasible options, proven constraint violations (excluded with reasons), and unverified candidates. If only one option fits, explain why. If none is confirmed, separate conflicting constraints from missing evidence and name what would settle feasibility without silently relaxing hard requirements.
-- Compare viable options side by side against the same criteria and scenarios, explaining the mechanism behind each material trade-off and likely failure conditions. Unless requirements say otherwise, prioritize correctness and security, then maintainability, then performance.
+- Compare viable options side by side against the same criteria and scenarios, explaining the mechanism behind each material trade-off and likely failure conditions.
 - Identify where each design moves complexity rather than eliminating it (async watermarks, backpressure, retries, cross-mechanism recovery). Compare authoritative write ownership, concurrency consistency, coupling, cross-version compatibility, partial rollout, reversibility, and operational burden.
 - Across network or process boundaries, reject implicit single-machine assumptions. Use end-to-end deadlines to bound waiting, and treat retries, hedging, or re-execution after ambiguous timeouts as load amplifiers requiring attempt budgets and idempotency.
 - Test the assumption most likely to eliminate an option or reverse the choice against available read-only evidence or a small authorized experiment. When it remains open, show how each outcome changes viability.
-- When prioritizing multiple candidate tracks under limited budget, sequence by dependency blockage, expected impact, reversibility, and uncertainty reduction—preferring cheap checks that settle key unknowns and explicitly stating what to defer or stop and what evidence would trigger reprioritization.
-- Include a minimal diagram only when component boundaries or control/data flow differ materially; omit it for local or parametric differences.
+- When prioritizing unresolved design explorations under limited budget, sequence by information value and dependency blockage—running cheap checks that settle key unknowns first, and stating what to defer or stop and what evidence would trigger reprioritization.
 - Honor explicit requests for neutral comparison; otherwise state which viable option the evidence supports and what new finding would reverse that recommendation.
 
 ## Examples
