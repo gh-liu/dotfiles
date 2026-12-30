@@ -20,7 +20,7 @@ Determine whether an existing work product or behavior satisfies each applicable
 - For each criterion, map the expected observable outcome and run the smallest authorized set of checks sufficient to establish it.
 - Inspect actual resulting state independently of exit summaries or agent success messages.
 - When a requirement forbids a side effect that could have been performed and later undone, check action history or audit logs in addition to final state.
-- Confirm the checks can detect relevant violations rather than passing vacuously.
+- Confirm the checks can detect relevant violations rather than passing vacuously; when relying on a custom or reusable grader, calibrate it with a known-good case, a plausible near-miss, and a broken-run case so false accepts and inconclusive paths behave as expected.
 - Reuse prior evidence only when the target version, conditions, and coverage still apply.
 
 ## Handle gaps and conflicting runs

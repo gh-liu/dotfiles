@@ -35,6 +35,7 @@ Design and run deterministic tests that protect observable contracts while allow
 ## Compare regression results
 
 - Re-run affected tests and static checks after the final edit. For noisy suites, retain the full log until each failure is accounted for, and report failing cases with diagnostics and reproduction commands.
+- Account for failed or timed-out runs alongside latency or pass metrics rather than dropping them from comparisons. For noisy or stochastic comparisons, do not treat a non-significant difference as proof of no effect without checking sample size or power, and label post-hoc input slices exploratory.
 - Confirm any claimed pre-existing failure by re-running it against the clean baseline under the same conditions. When missing credentials, live accounts, or environments block a check, name the exact unverified risk.
 - Never weaken assertions to force a pass. Fix faulty checks or broken implementations within scope and rerun the same case.
 
