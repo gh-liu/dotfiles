@@ -7,9 +7,9 @@ Score and compare: ${@:-the candidate options under discussion for the latest re
 
 Strategy:
 - If no candidate options were supplied, ask for them and stop.
-- Check supplied options against current requirements and hard constraints first, then compare eligible options using explicit criteria, comparable evidence, and stability checks.
+- Evaluate supplied options against current requirements and hard constraints to determine whether the evidence supports a stable choice.
 
 Output:
-- Show eligibility, comparable evidence and scores, sensitivity or switching conditions, and any stable recommendation or reason to withhold it.
+- Report eligibility and supporting evidence. Include scores and sensitivity where justified, then give any stable recommendation or explain what prevents it.
 
 Boundary: Read-only. Assess only supplied options, recommend only a stable unique leader, and leave the final decision to the user.
