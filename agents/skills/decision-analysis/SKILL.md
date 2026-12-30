@@ -1,6 +1,6 @@
 ---
 name: decision-analysis
-description: Score and compare supplied options against explicit criteria. Use when checking option eligibility, defining scales and weights, testing additivity, or checking whether a ranking is stable enough to recommend. Skip generating new options.
+description: Score and compare supplied options against explicit criteria. Use when scoring or ranking a fixed shortlist—including checking eligibility, defining scales and weights, testing additivity, or checking ranking stability. Skip generating new options.
 metadata:
   kind: practice
 ---

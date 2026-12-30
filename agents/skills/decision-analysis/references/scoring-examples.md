@@ -2,10 +2,6 @@
 
 Worked cases for [decision analysis](../SKILL.md).
 
-## Unstable lead across plausible weights
-
-Option A scores `(1.0, 0.0)` and Option B scores `(0.0, 1.0)` on two criteria. At weights `(0.6, 0.4)` A leads (`0.6` vs `0.4`); at `(0.4, 0.6)` B leads (`0.4` vs `0.6`). Because both weightings fit the stated priorities, report the `0.5` crossover point and withhold a recommendation.
-
 ## Non-additive bottleneck with two criteria
 
 A pipeline has two serial stages, parse throughput and write throughput. Improving write throughput from 0 to 1 adds no end-to-end throughput while parsing remains the bottleneck. Do not add weighted stage scores; report the interaction and measure end-to-end throughput directly.

@@ -1,13 +1,13 @@
 ---
 name: solution-design
-description: Develop and compare engineering solutions to a defined problem. Use when establishing design constraints, generating distinct alternatives including a minimal baseline, or comparing qualitative trade-offs and feasibility risks. Skip formal weighted scoring of a fixed shortlist.
+description: Develop and compare engineering solutions to a defined problem. Use when establishing design constraints, generating distinct alternatives including a minimal baseline, or comparing qualitative trade-offs and feasibility risks. Skip formal scoring or structured ranking of a fixed shortlist.
 metadata:
   kind: strategy
 ---
 
 # Solution design
 
-Compare viable engineering solutions for a defined problem. Start with a minimal baseline and make each alternative justify its added complexity. Scale investigation and option depth to the stakes and reversibility of the decision: for a small reversible change with one obvious approach, skip comparison unless requested; for open-ended questions, focus on the few genuinely distinct options and stop investigating once additional reads would not change viability or trade-offs.
+Compare viable engineering solutions for a defined problem. Scale investigation and option depth to the stakes and reversibility of the decision: for a small reversible change with one obvious approach, skip comparison unless requested; for open-ended questions, focus on the few genuinely distinct options and stop investigating once additional reads would not change viability or trade-offs.
 
 ## Establish the design constraints
 
@@ -28,7 +28,7 @@ Compare viable engineering solutions for a defined problem. Start with a minimal
 - Distinguish confirmed feasible options, proven constraint violations (excluded with reasons), and unverified candidates. If only one option fits, explain why. If none is confirmed, separate conflicting constraints from missing evidence and name what would settle feasibility without silently relaxing hard requirements.
 - Compare viable options side by side against the same criteria and scenarios, explaining the mechanism behind each material trade-off and likely failure conditions. Unless requirements say otherwise, prioritize correctness and security, then maintainability, then performance.
 - Identify where each design moves complexity rather than eliminating it (async watermarks, backpressure, retries, cross-mechanism recovery). Compare authoritative write ownership, concurrency consistency, coupling, cross-version compatibility, partial rollout, reversibility, and operational burden.
-- Across network or process boundaries, reject implicit single-machine assumptions. Treat retries, timeouts, and hedging as load amplifiers requiring end-to-end deadlines, attempt budgets, and idempotency.
+- Across network or process boundaries, reject implicit single-machine assumptions. Use end-to-end deadlines to bound waiting, and treat retries, hedging, or re-execution after ambiguous timeouts as load amplifiers requiring attempt budgets and idempotency.
 - Test the assumption most likely to eliminate an option or reverse the choice against available read-only evidence or a small authorized experiment. When it remains open, show how each outcome changes viability.
 - Include a minimal diagram only when component boundaries or control/data flow differ materially; omit it for local or parametric differences.
 - Honor explicit requests for neutral comparison; otherwise state which viable option the evidence supports and what new finding would reverse that recommendation.
@@ -39,4 +39,4 @@ Compare viable engineering solutions for a defined problem. Start with a minimal
 
 **Conflicting hard constraints.** When a service requires both zero-downtime schema migration and synchronous strict foreign-key validation on a 200M-row table, first verify the target database's actual lock mode for constraint validation. If it acquires a blocking table lock that violates the downtime budget, report the conflict instead of silently dropping a constraint, and compare phased backfill options for the user to decide.
 
-References: Neal Ford, Mark Richards, Pramod Sadalage, and Zhamak Dehghani, *Software Architecture: The Hard Parts*; J. H. Saltzer, D. P. Reed, and D. D. Clark, *End-to-End Arguments in System Design* (ACM TOCS 1984); Frederick P. Brooks Jr., *The Mythical Man-Month*; Joel Spolsky, *The Law of Leaky Abstractions*; L. Peter Deutsch, *Fallacies of Distributed Computing*; Allan MacLean et al., *Questions, Options, and Criteria: Elements of Design Space Analysis*.
+References: Neal Ford, Mark Richards, Pramod Sadalage, and Zhamak Dehghani, *Software Architecture: The Hard Parts*; J. H. Saltzer, D. P. Reed, and D. D. Clark, *End-to-End Arguments in System Design*; Frederick P. Brooks Jr., *The Mythical Man-Month*; Joel Spolsky, *The Law of Leaky Abstractions*; L. Peter Deutsch, *Fallacies of Distributed Computing*; Allan MacLean et al., *Questions, Options, and Criteria: Elements of Design Space Analysis*.
