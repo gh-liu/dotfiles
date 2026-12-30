@@ -1,11 +1,12 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 export type RoleName = "subagent" | "scout" | "oracle";
-type BadgeName = "Blind" | "Read-only";
+type BadgeName = "Blind" | "Read-only" | "Resumed";
 
 const DEFAULT_BADGES: Record<BadgeName, string> = {
-  Blind: "B",
-  "Read-only": "RO",
+  Blind: "◌",
+  "Read-only": "⊖",
+  Resumed: "↻",
 };
 
 const DEFAULT_ICONS: Record<RoleName, string | undefined> = {
@@ -33,7 +34,7 @@ export function configureRoleIcons(pi: ExtensionAPI): void {
   const configuredBadges = value?.badges;
   const nextBadges = { ...DEFAULT_BADGES };
   if (configuredBadges && typeof configuredBadges === "object" && !Array.isArray(configuredBadges)) {
-    for (const badge of ["Blind", "Read-only"] as const) {
+    for (const badge of ["Blind", "Read-only", "Resumed"] as const) {
       const raw = (configuredBadges as Record<string, unknown>)[badge];
       if (typeof raw === "string" && raw.trim() && !/[\x00-\x1f\x7f-\x9f]/.test(raw)) nextBadges[badge] = raw.trim();
     }

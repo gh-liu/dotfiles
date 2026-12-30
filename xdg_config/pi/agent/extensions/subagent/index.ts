@@ -1,9 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { subagent } from "./tools/subagent.ts";
-import { scout } from "./tools/scout.ts";
-import { oracle } from "./tools/oracle.ts";
-import { configureRoleIcons } from "./ui/role-icons.ts";
-import { registerSubagentWidget } from "./ui/widget.ts";
+import { subagent } from "./interfaces/tools/subagent.ts";
+import { scout } from "./interfaces/tools/scout.ts";
+import { oracle } from "./interfaces/tools/oracle.ts";
+import { configureRoleIcons } from "./interfaces/ui/role-icons.ts";
+import { registerSubagentWidget } from "./interfaces/ui/widget.ts";
 
 export { subagent, scout, oracle, registerSubagentWidget };
 

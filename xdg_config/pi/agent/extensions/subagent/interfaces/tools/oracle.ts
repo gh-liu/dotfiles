@@ -7,14 +7,14 @@ import {
   getAgentDir,
   type ExtensionToolContext,
 } from "@earendil-works/pi-coding-agent";
-import { bounded, MAX_ERROR_BODY_BYTES } from "../core/bounds.ts";
-import { resolveRoleConfig, type RoleSettings } from "../core/role-settings.ts";
-import { failureResult, runChildSession } from "../core/session-runner.ts";
-import { type ChildAgentSpec, type Result } from "../types.ts";
+import { failureResult, runChildSession } from "../../application/delegation-service.ts";
+import { bounded, MAX_ERROR_BODY_BYTES } from "../../domain/bounds.ts";
+import { ADVISORY_READ_ONLY_TOOLS, EXCLUDED_TOOLS } from "../../domain/role-policy.ts";
+import type { ChildAgentSpec, Result } from "../../domain/types.ts";
+import { resolveRoleConfig, type RoleSettings } from "../../infrastructure/role-settings.ts";
 import { summarizeTask } from "../ui/format.ts";
 import { createRenderCall, renderResult } from "../ui/renderer.ts";
 import { ORACLE_INSTRUCTIONS, ORACLE_TOOL_DESCRIPTION } from "./oracle-prompts.ts";
-import { ADVISORY_READ_ONLY_TOOLS, EXCLUDED_TOOLS } from "./subagent.ts";
 
 const ORACLE_TOOLS = ADVISORY_READ_ONLY_TOOLS;
 
@@ -26,6 +26,7 @@ export function resolveOracleConfig(cwd: string, agentDir: string, projectTruste
 
 function buildOracleSpec(promptText: string, agentDir: string, uiBadge?: string): ChildAgentSpec {
   return {
+    role: "oracle",
     label: "Oracle",
     writeBoundary: "advisory-readonly",
     ...(uiBadge ? { uiBadge } : {}),
@@ -37,6 +38,7 @@ function buildOracleSpec(promptText: string, agentDir: string, uiBadge?: string)
     sessionDir: join(agentDir, "sessions", "oracle"),
     sessionNamePrefix: "Oracle",
     promptText,
+    resumable: false,
   };
 }
 

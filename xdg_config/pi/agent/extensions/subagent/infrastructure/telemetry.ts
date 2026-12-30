@@ -9,22 +9,24 @@ import type {
   TimelineEntry,
   ToolCallEntry,
   WriteBoundary,
-} from "../types.ts";
+} from "../domain/types.ts";
 import {
   appendBoundedUtf8,
   extractToolError,
   MAX_ENTRIES,
   MAX_THINKING_BYTES,
   serializeToolArgs,
-} from "./bounds.ts";
+} from "../domain/bounds.ts";
 
 /**
- * Match Pi's session statistics: aggregate all persisted entries rather than streaming
- * events or active context, avoiding dropped retries or double-counted compactions.
+ * Match Pi's session statistics: aggregate persisted entries starting from `startIndex`
+ * rather than streaming events or active context, avoiding dropped retries or double-counted compactions
+ * and ensuring resumed turns report only incremental usage.
  */
-export function sessionUsage(entries: SessionEntry[]): Usage | undefined {
+export function sessionUsage(entries: SessionEntry[], startIndex = 0): Usage | undefined {
   let total: Usage | undefined;
-  for (const entry of entries) {
+  for (let i = Math.max(0, startIndex); i < entries.length; i++) {
+    const entry = entries[i];
     const usage = entry.type === "message"
       && (entry.message.role === "assistant" || entry.message.role === "toolResult")
       ? entry.message.usage
@@ -55,6 +57,10 @@ export interface TelemetryInit {
   uiBadge?: string;
   parentCwd: string;
   parentModel?: string;
+  resumed?: boolean;
+  turnNumber?: number;
+  resumedFromStatus?: "ok" | "error" | "cancelled";
+  usageStartIndex?: number;
 }
 
 interface ThinkingRun {
@@ -75,9 +81,11 @@ export class SessionTelemetry {
   private currentThinkingRun?: ThinkingRun;
   private currentMessageThoughts: ThinkingEntry[] = [];
   private readonly evictedParentIds = new Set<string>();
+  private readonly usageStartIndex: number;
   private thoughtCounter = 0;
 
   constructor(init: TelemetryInit) {
+    this.usageStartIndex = init.usageStartIndex ?? 0;
     this.details = {
       status: "running",
       startedAt: init.startedAt,
@@ -87,6 +95,9 @@ export class SessionTelemetry {
       running: 0,
       writeBoundary: init.writeBoundary,
       ...(init.uiBadge ? { uiBadge: init.uiBadge } : {}),
+      ...(init.resumed ? { resumed: true } : {}),
+      ...(init.turnNumber !== undefined ? { turnNumber: init.turnNumber } : {}),
+      ...(init.resumedFromStatus ? { resumedFromStatus: init.resumedFromStatus } : {}),
       parentCwd: init.parentCwd,
       effectiveCwd: init.parentCwd,
       ...(init.parentModel ? { parentModel: init.parentModel } : {}),
@@ -99,6 +110,10 @@ export class SessionTelemetry {
 
   get sessionFile(): string | undefined {
     return this.details.sessionFile;
+  }
+
+  get sessionId(): string | undefined {
+    return this.details.sessionId;
   }
 
   setActivity(activity: string): void {
@@ -118,10 +133,16 @@ export class SessionTelemetry {
     this.details.effectiveThinking = meta.effectiveThinking;
   }
 
-  refreshSessionFile(manager: SessionManager | undefined): void {
+  refreshSessionFile(manager: SessionManager | undefined, trackResumableId = false): void {
     const sessionFile = manager?.getSessionFile();
     if (sessionFile && existsSync(sessionFile)) {
       this.details.sessionFile = sessionFile;
+      if (trackResumableId && manager) {
+        const hasMessage = manager.getEntries().some((entry) => entry.type === "message");
+        if (hasMessage) {
+          this.details.sessionId = manager.getSessionId();
+        }
+      }
     }
   }
 
@@ -132,7 +153,7 @@ export class SessionTelemetry {
     isCancelled: () => boolean,
     onLateStartWhileCancelled: () => void,
   ): void {
-    if (event.type === "agent_start" && isCancelled()) {
+    if ((event.type === "agent_start" || event.type === "compaction_start") && isCancelled()) {
       onLateStartWhileCancelled();
     }
     this.refreshSessionFile(manager);
@@ -170,12 +191,12 @@ export class SessionTelemetry {
         this.handleToolEnd(event, isCancelled());
         break;
       case "turn_end":
-        this.details.usage = sessionUsage(session.sessionManager.getEntries());
+        this.details.usage = sessionUsage(session.sessionManager.getEntries(), this.usageStartIndex);
         break;
       case "auto_retry_start":
         if (!isCancelled()) {
           this.details.activity = `Retrying (${event.attempt}/${event.maxAttempts})…`;
-          this.details.usage = sessionUsage(session.sessionManager.getEntries());
+          this.details.usage = sessionUsage(session.sessionManager.getEntries(), this.usageStartIndex);
         }
         break;
       case "auto_retry_end":
@@ -187,14 +208,17 @@ export class SessionTelemetry {
       case "compaction_end":
         if (!isCancelled()) {
           this.details.activity = "Waiting for model…";
-          this.details.usage = sessionUsage(session.sessionManager.getEntries());
+          this.details.usage = sessionUsage(session.sessionManager.getEntries(), this.usageStartIndex);
         }
         break;
     }
   }
 
-  finalize(status: Exclude<RunStatus, "running">, usage?: Usage): void {
+  finalize(status: Exclude<RunStatus, "running">, usage?: Usage, cumulativeUsage?: Usage): void {
     if (usage) this.details.usage = usage;
+    if (cumulativeUsage && cumulativeUsage.totalTokens > (usage?.totalTokens ?? 0)) {
+      this.details.cumulativeUsage = cumulativeUsage;
+    }
     this.details.status = status;
     this.details.durationMs = Date.now() - this.details.startedAt;
     this.details.activity = status === "ok" ? "Complete" : status === "cancelled" ? "Cancelled" : "Failed";
@@ -214,6 +238,9 @@ export class SessionTelemetry {
       entries: this.details.entries.map((entry) => ({ ...entry })),
       ...(this.details.usage
         ? { usage: { ...this.details.usage, cost: { ...this.details.usage.cost } } }
+        : {}),
+      ...(this.details.cumulativeUsage
+        ? { cumulativeUsage: { ...this.details.cumulativeUsage, cost: { ...this.details.cumulativeUsage.cost } } }
         : {}),
     };
   }
@@ -342,7 +369,7 @@ export class SessionTelemetry {
       this.details.activity = `Running ${this.activeToolIds.size} tool${this.activeToolIds.size === 1 ? "" : "s"}…`;
     }
     if (!parentId) {
-      this.details.usage = sessionUsage(session.sessionManager.getEntries());
+      this.details.usage = sessionUsage(session.sessionManager.getEntries(), this.usageStartIndex);
     }
   }
 
@@ -358,8 +385,11 @@ export class SessionTelemetry {
     );
     if (entry) {
       entry.status = cancelled ? "cancelled" : event.isError ? "error" : "ok";
-      entry.durationMs = event.durationMs ?? Date.now() - entry.startedAt;
-      if (!cancelled && event.isError) {
+      const sdkDuration = "durationMs" in event && typeof (event as { durationMs?: unknown }).durationMs === "number"
+        ? (event as { durationMs: number }).durationMs
+        : undefined;
+      entry.durationMs = sdkDuration ?? Date.now() - entry.startedAt;
+      if (event.isError && !cancelled) {
         const errorSummary = extractToolError(event.result);
         if (errorSummary) entry.errorSummary = errorSummary;
       }
@@ -373,25 +403,12 @@ export class SessionTelemetry {
   }
 
   private pushEntry(entry: TimelineEntry): void {
-    this.details.entries.push(entry);
-    while (this.details.entries.length > MAX_ENTRIES) {
-      const completedIdx = this.details.entries.findIndex((item) => item.status !== "running");
-      const removeIdx = completedIdx < 0 ? 0 : completedIdx;
-      const [removed] = this.details.entries.splice(removeIdx, 1);
-      this.details.omitted++;
-      if (!removed) continue;
-
-      this.evictedParentIds.add(removed.id);
-      for (let i = this.details.entries.length - 1; i >= 0; i--) {
-        const item = this.details.entries[i];
-        if (item.kind !== "tool" || item.parentId !== removed.id) continue;
-        if (removed.status !== "running" && item.status !== "running") {
-          this.details.entries.splice(i, 1);
-          this.details.omitted++;
-        } else {
-          item.parentEvicted = true;
-        }
-      }
+    if (this.details.entries.length >= MAX_ENTRIES) {
+      const dropIndex = this.details.entries.findIndex((item) => item.status !== "running");
+      const [evicted] = this.details.entries.splice(dropIndex >= 0 ? dropIndex : 0, 1);
+      if (evicted?.kind === "tool") this.evictedParentIds.add(evicted.id);
+      this.details.omitted += 1;
     }
+    this.details.entries.push(entry);
   }
 }

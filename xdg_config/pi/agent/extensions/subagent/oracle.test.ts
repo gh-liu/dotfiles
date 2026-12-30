@@ -6,12 +6,12 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { initTheme, ModelRuntime, SessionManager, type ExtensionFactory, type ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { Container, stripTerminalSequences } from "@earendil-works/pi-tui";
-import { oracle, resolveOracleConfig } from "./tools/oracle.ts";
-import { buildSubagentSpec } from "./tools/subagent.ts";
-import { createRenderCall, renderResult } from "./ui/renderer.ts";
-import { ARGS_TRUNCATED_SUFFIX } from "./core/bounds.ts";
-import { runChildSession } from "./core/session-runner.ts";
-import type { Details } from "./types.ts";
+import { oracle, resolveOracleConfig } from "./interfaces/tools/oracle.ts";
+import { buildSubagentSpec } from "./interfaces/tools/subagent.ts";
+import { createRenderCall, renderResult } from "./interfaces/ui/renderer.ts";
+import { ARGS_TRUNCATED_SUFFIX } from "./domain/bounds.ts";
+import { runChildSession } from "./application/delegation-service.ts";
+import type { Details } from "./domain/types.ts";
 import {
   answer, createFixtureServer, startFixtureServer, stopFixtureServer, tool, type FixtureResponder,
 } from "./test-helpers.ts";
@@ -524,7 +524,7 @@ test("renderer guards ANSI clipping, empty renderCall args, legacy requestedThin
   const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text } as any;
 
   const callRenderer = createRenderCall("oracle");
-  expect(callRenderer({} as any, theme, { expanded: true } as any).render(80).map((l) => l.trimEnd())).toEqual(["oracle · B"]);
+  expect(callRenderer({} as any, theme, { expanded: true } as any).render(80).map((l) => l.trimEnd())).toEqual(["oracle · ◌"]);
   expect(callRenderer({ includeParentSession: true } as any, theme, { expanded: true } as any).render(80).map((l) => l.trimEnd())).toEqual(["oracle"]);
 
   const ansiAtBoundary = `${"a".repeat(76)}\x1b[31mRED_TAIL`;
@@ -738,7 +738,7 @@ test("renderer replays legacy persisted Details.calls and keeps evicted-parent n
   expect(legacyRendered).toContain("Legacy thought");
   expect(legacyRendered).toContain("✗ read legacy.ts 5ms");
   expect(legacyRendered).toContain("ENOENT");
-  expect(legacyRendered).toContain("RO");
+  expect(legacyRendered).toContain("⊖");
 
   // Evicted parent keeps nested children indented under an explicit notice instead of promoting to top-level
   const orphanDetails: Details = {
@@ -810,7 +810,7 @@ test("handles explicit includeParentSession false/true (with and without parent 
       .render(100)
       .join("\n"),
   );
-  expect(renderedBlind).toContain("B");
+  expect(renderedBlind).toContain("◌");
 
   const extractUserText = (req: any) => {
     const content = req.messages.find((m: any) => m.role === "user")?.content;

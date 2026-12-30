@@ -1,9 +1,9 @@
 import { initTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import { hyperlink, resetCapabilitiesCache, setCapabilityOverrides, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { SessionTelemetry } from "../core/telemetry.ts";
-import { createRealTheme } from "../test-helpers.ts";
-import type { Details, TimelineEntry, ToolCallEntry } from "../types.ts";
+import { SessionTelemetry } from "../../infrastructure/telemetry.ts";
+import { createRealTheme } from "../../test-helpers.ts";
+import type { Details, TimelineEntry, ToolCallEntry } from "../../domain/types.ts";
 import { duration, formatTokenUsage, formatToolCall } from "./format.ts";
 import { configureRoleIcons } from "./role-icons.ts";
 import { createRenderCall, renderResult } from "./renderer.ts";
@@ -62,7 +62,7 @@ test("createRenderCall shows [invalid arg] for non-string description or task", 
   expect(valid).toContain("Check");
 });
 
-test("renderResult shows Child session path when expanded and entries are truncated even if omitted is 0 and run succeeded", () => {
+test("renderResult shows Child session path when expanded and hides it when collapsed for clean runs", () => {
   setCapabilityOverrides({ hyperlinks: false });
   const sessionFile = "/tmp/child-session.jsonl";
   const render = (entries: TimelineEntry[], expanded = true) =>
@@ -75,11 +75,12 @@ test("renderResult shows Child session path when expanded and entries are trunca
       .render(100)
       .join("\n");
 
-  const clean = render([
+  const cleanEntries: TimelineEntry[] = [
     { kind: "thinking", id: "t1", text: "Short", status: "ok", startedAt: 1_000, durationMs: 100 },
     { kind: "tool", id: "c1", name: "read", argsJson: '{"path":"a.ts"}', status: "ok", startedAt: 1_100, durationMs: 50 },
-  ]);
-  expect(clean).not.toContain("Session:");
+  ];
+  expect(render(cleanEntries, false)).not.toContain("Session:");
+  expect(render(cleanEntries, true)).toContain(`Session: ${sessionFile}`);
 
   const thinkingEntries: TimelineEntry[] = [
     { kind: "thinking", id: "t1", text: "Long", truncated: true, status: "ok", startedAt: 1_000, durationMs: 100 },
@@ -408,7 +409,7 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
 
   // Frame 0 (before renderResult): oracle immediately shows Blind from args.
   const preCall = oracleCall(args, theme, { expanded: false, state: {} } as any).render(100).join("\n");
-  expect(preCall.split("\n")[0].trimEnd()).toBe("oracle · B");
+  expect(preCall.split("\n")[0].trimEnd()).toBe("oracle · ◌");
 
   // TUI lifecycle: renderCall runs, then renderResult updates headerText before either renders.
   for (const expanded of [false, true]) {
@@ -423,9 +424,9 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
     const resultOut = resultComp.render(240).join("\n");
 
     expect(callOut.split("\n")[0].trimEnd()).toBe(
-      "<toolTitle>oracle</toolTitle><dim> · </dim><muted>B</muted><dim> · </dim><accent>openai-codex/gpt-6.2-astra</accent><dim> · </dim><thinkingXhigh>xhigh</thinkingXhigh>",
+      "<toolTitle>oracle</toolTitle><dim> · </dim><muted>◌</muted><dim> · </dim><accent>openai-codex/gpt-6.2-astra</accent><dim> · </dim><thinkingXhigh>xhigh</thinkingXhigh>",
     );
-    expect(resultOut).not.toContain("B");
+    expect(resultOut).not.toContain("◌");
     expect(resultOut).not.toContain("openai-codex/gpt-6.2-astra");
     expect(resultOut).not.toContain("xhigh");
     expect(resultOut).toContain("<dim>Took 2m 11s</dim><dim> · </dim><muted>69 tools</muted><dim> · </dim><text>$1.01</text>");
@@ -454,15 +455,46 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
     theme,
     { args: subArgs, state: subState, isError: false } as any,
   );
-  expect(subCallComp.render(100)[0].trimEnd()).toBe("◆ · RO · fixture/test · off → low");
+  expect(subCallComp.render(100)[0].trimEnd()).toBe("◆ · ⊖ · fixture/test · off → low");
   const subFooter = subResultComp.render(100).join("\n");
-  expect(subFooter).not.toContain("Read-only");
+  expect(subFooter).not.toContain("⊖");
   expect(subFooter).not.toContain("off → low");
+
+  // Resumed subagent shows ↻ + short ID + turn in header before renderResult and avoids duplicating in footer.
+  const resumedState: Record<string, unknown> = {};
+  const resumedArgs = { description: "Continue", task: "More work", resume: "sess-123456", readOnly: true };
+  expect(subagentCall(resumedArgs, theme, { expanded: false, state: {} } as any).render(100)[0].trimEnd()).toBe("◆ · ↻ sess-1 · ⊖");
+  const resumedCallComp = subagentCall(resumedArgs, theme, { expanded: false, state: resumedState } as any);
+  const resumedResultComp = renderResult(
+    {
+      content: [{ type: "text", text: "ok" }],
+      details: makeDetails({
+        resumed: true,
+        sessionId: "sess-123456",
+        turnNumber: 2,
+        resumedFromStatus: "cancelled",
+        uiBadge: "Read-only",
+        effectiveModel: "fixture/test",
+        effectiveThinking: "high",
+        usage: { input: 50, output: 10, cacheRead: 0, cacheWrite: 0, totalTokens: 60, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.01 } },
+        cumulativeUsage: { input: 150, output: 30, cacheRead: 0, cacheWrite: 0, totalTokens: 180, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.03 } },
+      }),
+    },
+    { expanded: true, isPartial: false },
+    theme,
+    { args: resumedArgs, state: resumedState, isError: false } as any,
+  );
+  expect(resumedCallComp.render(120)[0].trimEnd()).toBe("◆ · ↻ #2 sess-1 · ⊖ · fixture/test · high");
+  const resumedFooter = resumedResultComp.render(120).join("\n");
+  expect(resumedFooter).not.toContain("↻");
+  expect(resumedFooter).not.toContain("⊖");
+  expect(resumedFooter).toContain("after cancel");
+  expect(resumedFooter).toContain("(session $0.03 · 180 tok)");
 
   // Scout immediately shows Read-only before renderResult and avoids duplicating it in the footer.
   const scoutCall = createRenderCall("scout");
   const scoutArgs = { description: "Trace", task: "Locate symbol" };
-  expect(scoutCall(scoutArgs, theme, { expanded: false, state: {} } as any).render(100)[0].trimEnd()).toBe("scout · RO");
+  expect(scoutCall(scoutArgs, theme, { expanded: false, state: {} } as any).render(100)[0].trimEnd()).toBe("scout · ⊖");
   const scoutState: Record<string, unknown> = {};
   const scoutCallComp = scoutCall(scoutArgs, theme, { expanded: false, state: scoutState } as any);
   const scoutResultComp = renderResult(
@@ -481,8 +513,8 @@ test("paired renderCall and renderResult move badge, model, and thinking to the 
     theme,
     { args: scoutArgs, state: scoutState, isError: false } as any,
   );
-  expect(scoutCallComp.render(120)[0].trimEnd()).toBe("scout · RO · magpie/group/scout · low");
-  expect(scoutResultComp.render(120).join("\n")).not.toContain("Read-only");
+  expect(scoutCallComp.render(120)[0].trimEnd()).toBe("scout · ⊖ · magpie/group/scout · low");
+  expect(scoutResultComp.render(120).join("\n")).not.toContain("⊖");
 });
 
 test("HTML export order (renderCall rendered before renderResult) avoids duplicating Blind while preserving model and thinking in footer", () => {
@@ -498,7 +530,7 @@ test("HTML export order (renderCall rendered before renderResult) avoids duplica
 
   // HTML export renders callComponent to text before invoking renderResult.
   const callText = oracleCall(args, theme, { expanded: false, state } as any).render(100).join("\n");
-  expect(callText.split("\n")[0].trimEnd()).toBe("oracle · B");
+  expect(callText.split("\n")[0].trimEnd()).toBe("oracle · ◌");
 
   const resultExpanded = renderResult(
     { content: [{ type: "text", text: "Done" }], details },
@@ -506,7 +538,7 @@ test("HTML export order (renderCall rendered before renderResult) avoids duplica
     theme,
     { args, state, isError: false } as any,
   ).render(120).join("\n");
-  expect(resultExpanded).not.toContain("B");
+  expect(resultExpanded).not.toContain("◌");
   expect(resultExpanded).toContain("openai-codex/gpt-6.2-astra");
   expect(resultExpanded).toContain("xhigh");
 });

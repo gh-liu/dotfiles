@@ -1,6 +1,6 @@
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
-import { THINKING_LEVELS, type Thinking } from "../types.ts";
-import { parseModelId } from "./environment.ts";
+import { THINKING_LEVELS, type Thinking } from "../domain/types.ts";
+import { parseModelId } from "./pi-runtime.ts";
 
 type Role = "subagent" | "oracle" | "scout";
 

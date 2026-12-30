@@ -9,7 +9,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Container, Marked, Markdown, Spacer, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import { render as renderMermaid } from "lovely-mermaid";
-import { ARGS_TRUNCATED_SUFFIX } from "../core/bounds.ts";
+import { ARGS_TRUNCATED_SUFFIX } from "../../domain/bounds.ts";
 import type {
   Details,
   LegacyActivity,
@@ -17,7 +17,7 @@ import type {
   ThinkingEntry,
   TimelineEntry,
   ToolCallEntry,
-} from "../types.ts";
+} from "../../domain/types.ts";
 import {
   boldTitle,
   display,
@@ -28,7 +28,9 @@ import {
   formatTokens,
   formatTokenUsage,
   formatToolCall,
+  shortenPath,
   shortenSessionPath,
+  shortSessionId,
   highlightJsLines,
   linkPath,
   parseJsonObject,
@@ -43,7 +45,9 @@ const MAX_COLLAPSED_TOP_LEVEL = 8;
 const MAX_COLLAPSED_NESTED_RUNNING = 4;
 
 interface HeaderMetadata {
-  badge?: string;
+  badges?: string[];
+  shortId?: string;
+  turnNumber?: number;
   model?: string;
   thinking?: { text: string; color: ThemeColor };
   cwd?: string;
@@ -425,10 +429,21 @@ function renderTimeline(
   }
 }
 
-function removeChildSessionDiagnostic(output: string, sessionFile: string | undefined): string {
-  if (!sessionFile) return output;
-  const escaped = sessionFile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return output.replace(new RegExp(`\\n?Child session: ${escaped}\\s*$`), "");
+function removeChildSessionDiagnostic(
+  output: string,
+  sessionFile: string | undefined,
+  sessionId: string | undefined,
+): string {
+  let cleaned = output;
+  if (sessionId) {
+    const escapedId = sessionId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    cleaned = cleaned.replace(new RegExp(`\\n?\\[subagent_session: ${escapedId}\\]\\s*$`), "");
+  }
+  if (sessionFile) {
+    const escaped = sessionFile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    cleaned = cleaned.replace(new RegExp(`\\n?Child session: ${escaped}\\s*$`), "");
+  }
+  return cleaned;
 }
 
 function renderOutput(
@@ -479,33 +494,67 @@ function resolveThinkingBadge(details: Details): { text: string; color: ThemeCol
   };
 }
 
+function resolveUiBadges(details: Details, args: Partial<SubagentParams> | undefined): string[] {
+  const badges: string[] = [];
+  if (details.resumed) badges.push("Resumed");
+  const primary = resolveUiBadge(details, args);
+  if (primary) badges.push(primary);
+  return badges;
+}
+
+function formatDisplayCwd(effectiveCwd: string | undefined, parentCwd: string | undefined): string | undefined {
+  if (!effectiveCwd) return undefined;
+  if (parentCwd && effectiveCwd === parentCwd) return undefined;
+  return shortenPath(effectiveCwd, parentCwd);
+}
+
 function resolveHeaderMetadataFromDetails(
   details: Details,
   args: Partial<SubagentParams> | undefined,
 ): HeaderMetadata {
-  const badge = resolveUiBadge(details, args);
+  const badges = resolveUiBadges(details, args);
+  const rawId = details.sessionId ?? (typeof args?.resume === "string" ? args.resume.trim() : undefined);
+  const shortId = rawId ? shortSessionId(rawId) : undefined;
+  const turnNumber = details.resumed && details.turnNumber && details.turnNumber > 1 ? details.turnNumber : undefined;
   const model = details.effectiveModel;
   const thinking = resolveThinkingBadge(details);
+  const cwd = formatDisplayCwd(details.effectiveCwd, details.parentCwd);
   return {
-    ...(badge ? { badge } : {}),
+    ...(badges.length > 0 ? { badges } : {}),
+    ...(shortId ? { shortId } : {}),
+    ...(turnNumber !== undefined ? { turnNumber } : {}),
     ...(model ? { model } : {}),
     ...(thinking ? { thinking } : {}),
-    ...(details.effectiveCwd ? { cwd: details.effectiveCwd } : {}),
+    ...(cwd ? { cwd } : {}),
   };
 }
 
-function resolveInitialBadgeFromArgs(
+function resolveInitialBadgesFromArgs(
   title: string,
   args: Record<string, unknown> | undefined,
-): string | undefined {
-  if (title === "scout") return "Read-only";
+): string[] {
+  if (title === "scout") return ["Read-only"];
   if (title === "oracle") {
-    return args?.includeParentSession === undefined || args?.includeParentSession === false ? "Blind" : undefined;
+    return args?.includeParentSession === undefined || args?.includeParentSession === false ? ["Blind"] : [];
   }
   if (title === "subagent") {
-    return args?.readOnly === true ? "Read-only" : undefined;
+    const badges: string[] = [];
+    if (typeof args?.resume === "string" && args.resume.trim()) badges.push("Resumed");
+    if (args?.readOnly === true) badges.push("Read-only");
+    return badges;
   }
-  return undefined;
+  return [];
+}
+
+function formatResumedBadge(
+  theme: Theme,
+  turnNumber?: number,
+  shortId?: string,
+): string {
+  const pieces = [formatBadge("Resumed", theme)];
+  if (turnNumber !== undefined && turnNumber > 1) pieces.push(theme.fg("dim", `#${turnNumber}`));
+  if (shortId) pieces.push(theme.fg("dim", shortId));
+  return pieces.join(" ");
 }
 
 function formatHeaderLine(
@@ -518,7 +567,20 @@ function formatHeaderLine(
     ? `${boldTitle(theme, formatRoleName(title))} ${theme.fg("error", "[invalid arg]")}`
     : boldTitle(theme, formatRoleName(title));
   const parts = [head];
-  if (meta?.badge) parts.push(formatBadge(meta.badge, theme));
+  let attachedIdToResumed = false;
+  if (meta?.badges?.length) {
+    for (const badge of meta.badges) {
+      if (badge === "Resumed") {
+        parts.push(formatResumedBadge(theme, meta.turnNumber, meta.shortId));
+        attachedIdToResumed = true;
+      } else {
+        parts.push(formatBadge(badge, theme));
+      }
+    }
+  }
+  if (meta?.shortId && !attachedIdToResumed) {
+    parts.push(theme.fg("dim", `#${meta.shortId}`));
+  }
   if (meta?.model) parts.push(theme.fg("accent", display(meta.model)));
   if (meta?.thinking) parts.push(theme.fg(meta.thinking.color, meta.thinking.text));
   if (meta?.cwd) parts.push(theme.fg("dim", display(meta.cwd)));
@@ -541,12 +603,6 @@ function syncCallHeader(
   return { meta, shownInHeader: state.headerRenderedMeta };
 }
 
-function hasTruncatedEntries(entries: TimelineEntry[]): boolean {
-  return entries.some((entry) =>
-    entry.kind === "thinking" ? Boolean(entry.truncated) : Boolean(entry.argsTruncated),
-  );
-}
-
 function renderFooter(
   component: Container,
   details: Details,
@@ -567,14 +623,43 @@ function renderFooter(
   const cost = details.usage?.cost?.total;
   if (cost !== undefined && cost > 0) parts.push(theme.fg("text", formatCost(cost)));
 
-  if (meta.badge && !shownInHeader?.badge) parts.push(formatBadge(meta.badge, theme));
+  const shownBadges = new Set(shownInHeader?.badges ?? []);
+  let attachedIdToResumed = Boolean(shownInHeader?.shortId);
+  if (meta.badges?.length) {
+    for (const badge of meta.badges) {
+      if (!shownBadges.has(badge)) {
+        if (badge === "Resumed") {
+          parts.push(formatResumedBadge(theme, meta.turnNumber, meta.shortId));
+          attachedIdToResumed = true;
+        } else {
+          parts.push(formatBadge(badge, theme));
+        }
+      }
+    }
+  }
+  if (meta.shortId && !attachedIdToResumed) {
+    parts.push(theme.fg("dim", `#${meta.shortId}`));
+  }
+  if (details.resumed && (details.resumedFromStatus === "error" || details.resumedFromStatus === "cancelled")) {
+    const origin = details.resumedFromStatus === "cancelled" ? "after cancel" : "after error";
+    parts.push(theme.fg("dim", origin));
+  }
   if (meta.model && !shownInHeader?.model) parts.push(theme.fg("accent", display(meta.model)));
   if (options.expanded && meta.thinking && !shownInHeader?.thinking) {
     parts.push(theme.fg(meta.thinking.color, meta.thinking.text));
   }
-  if (options.expanded) parts.push(...formatTokenUsage(details.usage, theme));
+  if (options.expanded) {
+    parts.push(...formatTokenUsage(details.usage, theme));
+    if (details.cumulativeUsage) {
+      const cumCost = details.cumulativeUsage.cost?.total;
+      const cumSummary = cumCost !== undefined && cumCost > 0
+        ? `session ${formatCost(cumCost)} · ${formatTokens(details.cumulativeUsage.totalTokens)} tok`
+        : `session ${formatTokens(details.cumulativeUsage.totalTokens)} tok`;
+      parts.push(theme.fg("dim", `(${cumSummary})`));
+    }
+  }
 
-  if (details.sessionFile && (ctx?.isError || details.omitted || (options.expanded && hasTruncatedEntries(entries)))) {
+  if (details.sessionFile && (ctx?.isError || details.omitted || options.expanded)) {
     const linked = linkPath(
       theme.fg("dim", shortenSessionPath(details.sessionFile)),
       details.sessionFile,
@@ -586,29 +671,40 @@ function renderFooter(
   // Keep the session locator on the same footer row as the elapsed summary.
   component.addChild(new Text(parts.join(theme.fg("dim", " · ")), 0, 0));
 
-  if (details.effectiveCwd && details.parentCwd && details.effectiveCwd !== details.parentCwd && !shownInHeader?.cwd) {
-    component.addChild(new Text(theme.fg("dim", `Cwd: ${display(details.effectiveCwd)}`), 0, 0));
+  if (meta.cwd && details.parentCwd && details.effectiveCwd !== details.parentCwd && !shownInHeader?.cwd) {
+    component.addChild(new Text(theme.fg("dim", `Cwd: ${display(meta.cwd)}`), 0, 0));
   }
 }
 
 export function createRenderCall(title: string) {
   return (
-    args: (Partial<Pick<SubagentParams, "task" | "description" | "readOnly" | "cwd">> & { includeParentSession?: unknown }) | undefined,
+    args: (Partial<Pick<SubagentParams, "task" | "description" | "readOnly" | "cwd" | "resume">> & { includeParentSession?: unknown }) | undefined,
     theme: Theme,
     ctx: Parameters<NonNullable<ToolDefinition["renderCall"]>>[2],
   ) => {
     const component = reuseContainer(ctx?.lastComponent);
     const invalidDesc = args?.description !== undefined && typeof args.description !== "string";
     const invalidTask = args?.task !== undefined && typeof args.task !== "string";
-    const invalid = invalidDesc || invalidTask;
+    const invalidResume = args?.resume !== undefined && typeof args.resume !== "string";
+    const invalid = invalidDesc || invalidTask || invalidResume;
     const state = ctx?.state as CallRenderState | undefined;
-    const initialBadge = resolveInitialBadgeFromArgs(title, args as Record<string, unknown> | undefined);
+    const initialBadges = resolveInitialBadgesFromArgs(title, args as Record<string, unknown> | undefined);
+    const initialResumeId = title === "subagent" && typeof args?.resume === "string" && args.resume.trim()
+      ? shortSessionId(args.resume)
+      : undefined;
     const requestedCwd = typeof (args as Record<string, unknown> | undefined)?.cwd === "string"
       ? (args as Record<string, unknown>).cwd as string
       : undefined;
-    const initialCwd = requestedCwd ? resolve(ctx?.cwd ?? process.cwd(), requestedCwd) : undefined;
+    const resolvedCwd = requestedCwd ? resolve(ctx?.cwd ?? process.cwd(), requestedCwd) : undefined;
+    const initialCwd = formatDisplayCwd(resolvedCwd, ctx?.cwd);
     const initialMeta: HeaderMetadata | undefined = state?.headerMeta ?? (
-      initialBadge || initialCwd ? { ...(initialBadge ? { badge: initialBadge } : {}), ...(initialCwd ? { cwd: initialCwd } : {}) } : undefined
+      initialBadges.length > 0 || initialResumeId || initialCwd
+        ? {
+            ...(initialBadges.length > 0 ? { badges: initialBadges } : {}),
+            ...(initialResumeId ? { shortId: initialResumeId } : {}),
+            ...(initialCwd ? { cwd: initialCwd } : {}),
+          }
+        : undefined
     );
     const headerText = new Text(formatHeaderLine(title, invalid, initialMeta, theme), 0, 0);
     if (state) {
@@ -690,7 +786,7 @@ export const renderResult: NonNullable<ToolDefinition<any, Details>["renderResul
         .filter((part) => part.type === "text")
         .map((part) => part.text)
         .join("\n"),
-    ), details?.sessionFile);
+    ), details?.sessionFile, details?.sessionId);
     renderOutput(component, output, options.expanded, Boolean(ctx?.isError), theme);
   }
 

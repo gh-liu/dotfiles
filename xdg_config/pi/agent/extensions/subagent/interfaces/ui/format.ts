@@ -4,8 +4,8 @@ import { pathToFileURL } from "node:url";
 import type { Usage } from "@earendil-works/pi-ai";
 import { highlightCode, type Theme, type ThemeColor } from "@earendil-works/pi-coding-agent";
 import { getCapabilities, hyperlink } from "@earendil-works/pi-tui";
-import { ARGS_TRUNCATED_SUFFIX } from "../core/bounds.ts";
-import type { RunStatus, Thinking, ToolCallEntry } from "../types.ts";
+import { ARGS_TRUNCATED_SUFFIX } from "../../domain/bounds.ts";
+import type { RunStatus, Thinking, ToolCallEntry } from "../../domain/types.ts";
 import { badgeIcon } from "./role-icons.ts";
 
 export const THINKING_COLOR: Record<Thinking, ThemeColor> = {
@@ -116,6 +116,11 @@ export function shortenPath(raw: string, cwd?: string): string {
     }
   }
   return raw;
+}
+
+/** Compact 6-char session ID prefix for visually linking new and resumed subagent runs. */
+export function shortSessionId(sessionId: string): string {
+  return display(sessionId).trim().slice(0, 6);
 }
 
 /** Show only `<id>.jsonl` for timestamped child-session files to keep the footer compact. */

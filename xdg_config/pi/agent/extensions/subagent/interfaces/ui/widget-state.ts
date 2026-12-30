@@ -1,5 +1,5 @@
 import type { ToolExecutionEndEvent, ToolExecutionStartEvent, ToolExecutionUpdateEvent } from "@earendil-works/pi-coding-agent";
-import type { Details, RunStatus } from "../types.ts";
+import type { Details, RunStatus } from "../../domain/types.ts";
 import { singleLine, summarizeTask } from "./format.ts";
 
 export function resolveWidgetEnabled(settings: unknown): { enabled: boolean; warning?: string } {
@@ -28,6 +28,9 @@ export interface WidgetRun {
   title: string;
   cwd: string;
   readOnly: boolean;
+  resumed?: boolean;
+  sessionId?: string;
+  turnNumber?: number;
   blind?: boolean;
   modelOverride?: string;
   status: RunStatus;
@@ -65,6 +68,7 @@ export class SubagentWidgetStore {
       task?: unknown;
       description?: unknown;
       readOnly?: unknown;
+      resume?: unknown;
       includeParentSession?: unknown;
       model?: unknown;
     } | undefined;
@@ -74,6 +78,9 @@ export class SubagentWidgetStore {
       title: typeof title === "string" ? singleLine(title) : "",
       cwd,
       readOnly: toolName === "scout" || (isDelegate && args?.readOnly === true),
+      ...(isDelegate && typeof args?.resume === "string" && args.resume.trim()
+        ? { resumed: true, sessionId: args.resume.trim() }
+        : {}),
       blind: toolName === "oracle" && (args?.includeParentSession === undefined || args?.includeParentSession === false),
       modelOverride: isDelegate && typeof args?.model === "string" ? args.model.trim() : undefined,
       status: "running",
@@ -117,6 +124,9 @@ export class SubagentWidgetStore {
     run.details = details;
     run.startedAt = details.startedAt;
     run.readOnly = details.writeBoundary === "strict-readonly" || details.uiBadge === "Read-only" || run.readOnly;
+    if (details.resumed) run.resumed = true;
+    if (details.sessionId) run.sessionId = details.sessionId;
+    if (details.turnNumber !== undefined) run.turnNumber = details.turnNumber;
     if (run.toolName === "oracle") {
       run.blind = details.uiBadge === "Blind";
     }

@@ -1,7 +1,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { createRealTheme } from "../test-helpers.ts";
+import { createRealTheme } from "../../test-helpers.ts";
 import {
   SHIMMER_CYCLE_MS,
   SHIMMER_FRAME_MS,

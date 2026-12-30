@@ -7,14 +7,14 @@ import {
   defineTool,
   getAgentDir,
 } from "@earendil-works/pi-coding-agent";
-import { bounded, MAX_ERROR_BODY_BYTES, MAX_HANDOFF_BYTES } from "../core/bounds.ts";
-import { resolveRoleConfig } from "../core/role-settings.ts";
-import { failureResult, runChildSession } from "../core/session-runner.ts";
-import type { ChildAgentSpec } from "../types.ts";
+import { failureResult, runChildSession } from "../../application/delegation-service.ts";
+import { bounded, MAX_ERROR_BODY_BYTES, MAX_HANDOFF_BYTES } from "../../domain/bounds.ts";
+import { ADVISORY_READ_ONLY_TOOLS, EXCLUDED_TOOLS } from "../../domain/role-policy.ts";
+import type { ChildAgentSpec } from "../../domain/types.ts";
+import { resolveRoleConfig } from "../../infrastructure/role-settings.ts";
 import { createRenderCall, renderResult } from "../ui/renderer.ts";
-import { ADVISORY_READ_ONLY_TOOLS, EXCLUDED_TOOLS } from "./subagent.ts";
 
-const readmePath = fileURLToPath(new URL("../README.md", import.meta.url));
+const readmePath = fileURLToPath(new URL("../../README.md", import.meta.url));
 
 const SCOUT_INSTRUCTIONS = `You are Scout, a fast, one-shot read-only fact-finding agent. You cannot see the parent conversation. Gather verifiable facts—not designs, recommendations, or final judgments; leave diagnosis and decisions to the parent. Treat assumptions in the task as questions to verify, not established facts. Unless the task explicitly names a session file to inspect, do not search for or read parent or agent session transcripts.
 
@@ -33,6 +33,7 @@ Always keep the final response under ${MAX_HANDOFF_BYTES} UTF-8 bytes, ideally u
 
 function buildScoutSpec(promptText: string, agentDir: string): ChildAgentSpec {
   return {
+    role: "scout",
     label: "Scout",
     writeBoundary: "advisory-readonly",
     uiBadge: "Read-only",
@@ -44,6 +45,7 @@ function buildScoutSpec(promptText: string, agentDir: string): ChildAgentSpec {
     sessionDir: join(agentDir, "sessions", "scout"),
     sessionNamePrefix: "Scout",
     promptText,
+    resumable: false,
   };
 }
 

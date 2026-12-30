@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
-import type { ToolCallEntry } from "../types.ts";
-import { boldTitle, duration, formatBadge, formatToolCall, singleLine, statusIconAndColor, THINKING_COLOR } from "./format.ts";
+import type { ToolCallEntry } from "../../domain/types.ts";
+import { boldTitle, duration, formatBadge, formatToolCall, shortSessionId, singleLine, statusIconAndColor, THINKING_COLOR } from "./format.ts";
 import { SHIMMER_FRAME_MS, shimmerText } from "./shimmer.ts";
 import { formatRoleName } from "./role-icons.ts";
 import { resolveWidgetEnabled, selectVisibleRuns, SubagentWidgetStore, type WidgetRun } from "./widget-state.ts";
@@ -53,7 +53,14 @@ export function renderWidgetRow(run: WidgetRun, width: number, theme: Theme, now
   const effectiveModel = run.details?.effectiveModel;
   const model = effectiveModel ?? run.modelOverride;
   const thinking = run.details?.effectiveThinking;
-  const badgeTag = badge ? formatBadge(badge, theme) : "";
+  const resumedTag = run.resumed
+    ? [
+        formatBadge("Resumed", theme),
+        run.turnNumber !== undefined && run.turnNumber > 1 ? theme.fg("dim", `#${run.turnNumber}`) : "",
+        run.sessionId ? theme.fg("dim", shortSessionId(run.sessionId)) : "",
+      ].filter(Boolean).join(" ")
+    : "";
+  const badgeTag = [resumedTag, badge ? formatBadge(badge, theme) : ""].filter(Boolean).join(separator);
   const modelTag = model ? theme.fg("accent", singleLine(model)) : "";
   const thinkingTag = thinking ? theme.fg(THINKING_COLOR[thinking], thinking) : "";
 

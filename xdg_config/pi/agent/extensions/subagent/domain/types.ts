@@ -13,9 +13,24 @@ export const THINKING_LEVELS = Object.keys({
   max: true,
 } satisfies Record<Thinking, true>) as Thinking[];
 
+export type RoleName = "subagent" | "scout" | "oracle";
+
 export type RunStatus = "running" | "ok" | "error" | "cancelled";
 
 export type WriteBoundary = "writable" | "strict-readonly" | "advisory-readonly";
+
+export interface ExecutionBoundary {
+  readonly role: RoleName;
+  readonly writeBoundary: WriteBoundary;
+  readonly cwd: string;
+}
+
+export interface SubagentSessionMeta {
+  version: 1;
+  role: "subagent";
+  writeBoundary: "writable" | "strict-readonly";
+  originalCwd: string;
+}
 
 export interface RunRequest {
   description: string;
@@ -27,9 +42,11 @@ export interface RunRequest {
 
 export interface SubagentParams extends RunRequest {
   readOnly?: boolean;
+  resume?: string;
 }
 
 export interface ChildAgentSpec {
+  role?: RoleName;
   label: string;
   writeBoundary: WriteBoundary;
   uiBadge?: string;
@@ -42,6 +59,7 @@ export interface ChildAgentSpec {
   sessionDir: string;
   sessionNamePrefix: string;
   promptText: string;
+  resumable?: boolean;
 }
 
 export interface ThinkingEntry {
@@ -93,12 +111,17 @@ export interface Details {
   startedAt: number;
   durationMs?: number;
   sessionFile?: string;
+  sessionId?: string;
+  resumed?: boolean;
+  turnNumber?: number;
+  resumedFromStatus?: "ok" | "error" | "cancelled";
   activity: string;
   entries: TimelineEntry[];
   omitted: number;
   running: number;
   toolCount?: number;
   usage?: Usage;
+  cumulativeUsage?: Usage;
   writeBoundary?: WriteBoundary;
   uiBadge?: string;
   parentCwd?: string;
