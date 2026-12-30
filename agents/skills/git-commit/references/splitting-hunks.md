@@ -13,7 +13,7 @@
 - When committing from a linked worktree or a separate checkout, compare its effective hooks with the primary checkout. Linked worktrees share `.git/hooks` and tracked hook paths, but can miss hooks under an untracked or ignored `core.hooksPath` (or worktree-local config); source archives omit Git metadata and ignored local tools.
 - If a hook or generator reads the full working tree while later unstaged edits affect its inputs, partial staging does not isolate the commit. Stop before committing and ask how to isolate (for example, stashing later edits first); never simulate isolation by redirecting `GIT_WORK_TREE` or `GIT_INDEX_FILE` to a copied tree.
 - If a required hook is absent or cannot run safely, stop before committing and report the mismatch. Do not silently disable hooks, change Git configuration, or treat a manual build as proof that the hook ran.
-- When a hook may modify the index, record `git write-tree` before committing and inspect `git diff <pre-tree> HEAD` afterward to catch and verify any hook-introduced changes.
+- When a hook may modify the index, record `git write-tree` before committing. After a successful commit, inspect `git diff <pre-tree> HEAD`. After a failed commit, inspect `git diff --cached <pre-tree>` before re-staging or exiting so hook-introduced index changes are reported while preserving user work.
 
 ## Verify a committed snapshot
 
