@@ -15,7 +15,6 @@ SKILLS_DIR = ROOT / "agents/skills"
 OPTIONAL_SKILLS_DIR = ROOT / "xdg_config/agents/optional-skills"
 PROMPTS_DIR = ROOT / "xdg_config/pi/agent/prompts"
 EXTENSIONS_DIR = ROOT / "xdg_config/pi/agent/extensions"
-AGYPROMPTS = ROOT / "xdg_config/bin/agyprompts"
 SKILLSU = ROOT / "xdg_config/bin/skillsu"
 
 VALID_KINDS = {"strategy", "tactic", "practice"}
@@ -114,7 +113,6 @@ class AgentsLayoutTests(unittest.TestCase):
                 home / ".codex/AGENTS.md",
                 ROOT / "xdg_config/amp/AGENTS.md",
                 ROOT / "xdg_config/pi/agent/AGENTS.md",
-                home / ".gemini/config/AGENTS.md",
             ):
                 with self.subTest(target=target):
                     self.assertTrue(target.is_symlink())
@@ -259,117 +257,44 @@ class PromptContractTests(unittest.TestCase):
     def test_no_readme_in_prompts_dir(self) -> None:
         self.assertFalse((PROMPTS_DIR / "README.md").exists(), "prompts/README.md would register as /README")
 
-    def test_registered_prompts_structure_and_agyprompts_sync(self) -> None:
+    def test_registered_prompts_structure(self) -> None:
         templates = sorted(PROMPTS_DIR.glob("*.md"))
         self.assertTrue(templates, "expected at least one prompt template")
         prompt_names = {p.stem for p in templates}
         default_skill_names = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir()}
-        rendered_command_names = {"implementation-plan" if n == "plan" else n for n in prompt_names}
         self.assertTrue(
-            rendered_command_names.isdisjoint(default_skill_names),
-            f"command names collide with default skills: {rendered_command_names & default_skill_names}",
+            prompt_names.isdisjoint(default_skill_names),
+            f"command names collide with default skills: {prompt_names & default_skill_names}",
         )
 
-        with tempfile.TemporaryDirectory() as tmp:
-            dst = Path(tmp)
-            unrelated = dst / "custom-local"
-            unrelated.mkdir()
-            (unrelated / "SKILL.md").write_text("unrelated\n", encoding="utf-8")
+        for template in templates:
+            with self.subTest(template=template.name):
+                name = template.stem
+                self.assertRegex(name, r"^[a-z]+$")
+                fields, body = parse_frontmatter(template.read_text(encoding="utf-8"))
+                self.assertEqual(set(fields.keys()), {"description", "argument-hint"})
+                self.assertRegex(str(fields["argument-hint"]), r'^"\[.+\]"$')
+                self.assertRegex(
+                    body.splitlines()[0],
+                    rf"^{name.capitalize()}(?: [^:]+)?: \$\{{@:-[^}}]+\}}$",
+                )
 
-            stale = dst / "obsolete"
-            stale.mkdir()
-            (stale / "SKILL.md").write_text(
-                "---\nname: obsolete\ndescription: old\n---\n\n<!-- synced-from: pi/agent/prompts/obsolete.md -->\n\nold\n",
-                encoding="utf-8",
-            )
+                self.assert_prompt_sections(body)
 
-            dry = subprocess.run(
-                [str(AGYPROMPTS), "--src", str(PROMPTS_DIR), "--dst", str(dst), "--dry-run"],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            self.assertIn("[dry-run] synced:", dry.stdout)
-            self.assertIn("[dry-run] removed: obsolete", dry.stdout)
-            self.assertTrue(stale.exists(), "--dry-run must not mutate destination")
-
-            res = subprocess.run(
-                [str(AGYPROMPTS), "--src", str(PROMPTS_DIR), "--dst", str(dst)],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            self.assertIn("removed: obsolete", res.stdout)
-            self.assertFalse(stale.exists(), "stale managed skill must be removed")
-            self.assertEqual((unrelated / "SKILL.md").read_text(encoding="utf-8"), "unrelated\n")
-
-            second = subprocess.run(
-                [str(AGYPROMPTS), "--src", str(PROMPTS_DIR), "--dst", str(dst)],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(second.stdout.strip(), "up to date")
-
-            for template in templates:
-                with self.subTest(template=template.name):
-                    name = template.stem
-                    self.assertRegex(name, r"^[a-z]+$")
-                    fields, body = parse_frontmatter(template.read_text(encoding="utf-8"))
-                    self.assertEqual(set(fields.keys()), {"description", "argument-hint"})
-                    self.assertRegex(str(fields["argument-hint"]), r'^"\[.+\]"$')
-                    self.assertRegex(
-                        body.splitlines()[0],
-                        rf"^{name.capitalize()}(?: [^:]+)?: \$\{{@:-[^}}]+\}}$",
+                lower_body = body.lower()
+                for slogan in BANNED_SLOGANS:
+                    self.assertNotIn(slogan, lower_body)
+                for other in prompt_names:
+                    self.assertNotRegex(
+                        body,
+                        rf"(?<![\w/])/{re.escape(other)}\b",
+                        f"{name}.md must not hardcode /{other}",
                     )
-
-                    self.assert_prompt_sections(body)
-
-                    lower_body = body.lower()
-                    for slogan in BANNED_SLOGANS:
-                        self.assertNotIn(slogan, lower_body)
-                    for other in prompt_names:
-                        self.assertNotRegex(
-                            body,
-                            rf"(?<![\w/])/{re.escape(other)}\b",
-                            f"{name}.md must not hardcode /{other}",
-                        )
-                    for skill_name in default_skill_names:
-                        self.assertFalse(
-                            names_skill(body, skill_name),
-                            f"{name}.md must stay decoupled and not name skill {skill_name!r}",
-                        )
-
-                    output_name = "implementation-plan" if name == "plan" else name
-                    rendered_path = dst / output_name / "SKILL.md"
-                    rendered_text = rendered_path.read_text(encoding="utf-8")
-                    rendered_meta, rendered_body = parse_frontmatter(rendered_text)
-                    self.assertEqual(
-                        rendered_meta,
-                        {
-                            "name": output_name,
-                            "description": fields["description"],
-                            "disable-model-invocation": "true",
-                        },
+                for skill_name in default_skill_names:
+                    self.assertFalse(
+                        names_skill(body, skill_name),
+                        f"{name}.md must stay decoupled and not name skill {skill_name!r}",
                     )
-                    target, task_rules = body.split("\n", 1)
-                    action, default = target.split(": ${@:-", 1)
-                    expected_target = f"{action}: the user's target if provided, otherwise {default.removesuffix('}')}"
-                    marker = f"<!-- synced-from: pi/agent/prompts/{name}.md -->"
-                    self.assertEqual(rendered_body, f"{marker}\n\n{expected_target}\n{task_rules}")
-                    self.assertNotIn("${@:-", rendered_body)
-
-    def test_agyprompts_missing_src_fails_without_creating_dst(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            missing_src = Path(tmp) / "does-not-exist"
-            dst = Path(tmp) / "out"
-            res = subprocess.run(
-                [str(AGYPROMPTS), "--src", str(missing_src), "--dst", str(dst)],
-                capture_output=True,
-                text=True,
-            )
-            self.assertNotEqual(res.returncode, 0)
-            self.assertFalse(dst.exists())
 
 
 class ExtensionContractTests(unittest.TestCase):
