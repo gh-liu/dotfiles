@@ -1145,7 +1145,7 @@ local function run()
 
 	-- 12. Long paths refit on preview toggle and highlight the visible basename.
 	do
-		local rel = "very/long/directory/prefix/that/should/not/hide/channel.go"
+		local rel = "very/long/pi/directory/prefix/src/should/not/hide/channel.go"
 		local basename = "channel.go"
 		vim.fn.mkdir(vim.fs.dirname(project .. "/" .. rel), "p")
 		vim.fn.writefile({ "basename-visible" }, project .. "/" .. rel)
@@ -1156,6 +1156,10 @@ local function run()
 				return false
 			end
 			local start = assert(line:find(basename, 1, true), "Long path lost its basename")
+			assert(line:find("hi…/" .. basename, 1, true) ~= nil, "Shortened dir component must end with ellipsis: " .. line)
+			assert(line:find("pi…/", 1, true) == nil, "2-char dir component must not gain ellipsis: " .. line)
+			assert(line:find("sr…/", 1, true) == nil, "3-char dir component must not gain ellipsis: " .. line)
+			assert(line:find("no…/", 1, true) == nil, "3-char dir component must not gain ellipsis: " .. line)
 			assert(vim.fn.strdisplaywidth(line) <= api.nvim_win_get_width(win), "Path did not refit on layout change")
 			local ns = api.nvim_get_namespaces()["picker/results"]
 			local matched = {}
@@ -1214,7 +1218,7 @@ local function run()
 						if not query_is(query)() or not line or not preview then
 							return false
 						end
-						local shown_relative = line:find(relative, 1, true) or line:find(vim.fn.pathshorten(relative, 2), 1, true)
+						local shown_relative = line:find(relative, 1, true) or line:find("ne…/picker-preview.lua", 1, true)
 						assert(shown_relative and not line:find(project, 1, true), "Expected project-relative path, got " .. line)
 						assert(vim.trim(win_title("picker_preview")) == relative, mapping .. " preview title mismatch: " .. win_title("picker_preview"))
 						assert(api.nvim_buf_get_lines(preview, 0, 1, false)[1] == content, mapping .. " previewed the wrong content")

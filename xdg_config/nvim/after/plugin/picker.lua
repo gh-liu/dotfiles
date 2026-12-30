@@ -129,8 +129,27 @@ local function clip_to_width(text, width, from_end)
 	return best
 end
 
+local function shorten_dir_components(path, len, ellipsis, ell_w)
+	local base = path:match("([^/\\]+)$") or ""
+	local dir = path:sub(1, #path - #base)
+	if dir == "" then
+		return path
+	end
+	local shortened_dir = dir:gsub("([^/\\]+)([/\\])", function(seg, sep)
+		if seg == "." or seg == ".." then
+			return seg .. sep
+		end
+		local prefix = vim.fn.strcharpart(seg, 0, len, true)
+		if display_width(prefix) + ell_w >= display_width(seg) then
+			return seg .. sep
+		end
+		return prefix .. ellipsis .. sep
+	end)
+	return shortened_dir .. base
+end
+
 -- Filename-bearing entries keep the basename. When the full path does not fit,
--- shorten directory components with pathshorten(..., 2) before cutting further.
+-- shorten directory components with a trailing ellipsis before cutting further.
 local function fit_path(path, width)
 	path = sanitize_line(path)
 	if width <= 0 then
@@ -139,14 +158,14 @@ local function fit_path(path, width)
 	if display_width(path) <= width then
 		return path
 	end
-	local shortened = vim.fn.pathshorten(path, 2)
+	local ellipsis = "…"
+	local ell_w = display_width(ellipsis)
+	local shortened = shorten_dir_components(path, 2, ellipsis, ell_w)
 	if display_width(shortened) <= width then
 		return shortened
 	end
 	local base = shortened:match("([^/\\]+)$") or shortened
 	local base_w = display_width(base)
-	local ellipsis = "…"
-	local ell_w = display_width(ellipsis)
 	if base_w >= width then
 		return clip_to_width(base, width, true)
 	end
