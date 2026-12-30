@@ -36,7 +36,9 @@ Use this guidance when the instructions themselves are the deliverable. Reading 
 - Resolve linked paths and verify command names, prerequisites, and targets against the project. Run safe checks within scope. Distinguish static inspection from observed execution.
 - Compare a task that should trigger the rule with a nearby task that should remain unaffected. Check the effective instructions from each relevant starting directory. For a deletion, identify what still prevents the original mistake or why the risk has gone away.
 - To measure behavioral impact, replay the same request in fresh contexts with and without the rule. Hold the tool, model, starting directory, and repository state fixed apart from the instruction.
-- Check separately whether the tool loaded the rule, the agent changed its action, and the task succeeded. After a model or harness upgrade, replay the original failure without the workaround before carrying it forward. For efficiency claims, compare cost or time alongside task outcomes. Report untested cases and distinguish predicted effects from observations.
+- Check separately whether the tool loaded the rule, the agent changed its action, and the task succeeded; report untested cases and distinguish predicted effects from observations.
+- After a model or harness upgrade, replay the original failure without the workaround before carrying it forward.
+- For efficiency claims, compare cost or time alongside task outcomes rather than treating token reduction as proof of improvement.
 
 ## Examples
 

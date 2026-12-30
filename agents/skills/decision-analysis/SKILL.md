@@ -45,4 +45,8 @@ Evaluate supplied candidate options against explicit criteria and determine whet
 - Test plausible alternative weights and uncertain ratings consistent with the evidence while keeping scales fixed and weights normalized.
 - Report what changes the lead. Recommend only a unique leader that holds across plausible scenarios; otherwise report ties, switching conditions, or evidence gaps and withhold a recommendation. See [scoring examples](references/scoring-examples.md) for worked cases.
 
+## Examples
+
+**Unstable lead.** Option A scores `(1, 0)` and Option B scores `(0, 1)` on latency and cost. Because weights of `0.6 / 0.4` and `0.4 / 0.6` flip the leader across the `0.5` crossover, report the switching threshold and withhold a recommendation instead of picking a winner.
+
 References: Ralph L. Keeney and Howard Raiffa, *Decisions with Multiple Objectives*; NASA Systems Engineering Handbook, *6.8 Decision Analysis*; UK Government Analysis Function, *An Introductory Guide to Multi-Criteria Decision Analysis (MCDA)*; Lianmin Zheng et al., *Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena*.

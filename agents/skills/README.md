@@ -32,7 +32,7 @@ metadata:
 
 ## Structure and prose
 
-- **Language and clarity**: Write instructions in English following [technical-writing](../../xdg_config/agents/optional-skills/technical-writing/SKILL.md) (ASD-STE100 principles): use concrete subjects and imperative verbs, express one main idea per sentence, and keep terminology consistent. Keep each bullet to one focused rule (roughly 1–2 sentences, under ~55 words) instead of packing multiple independent rules into one paragraph.
+- **Language and clarity**: Write instructions in English following [technical-writing](../../xdg_config/agents/optional-skills/technical-writing/SKILL.md) (ASD-STE100 principles): use concrete subjects and imperative verbs, express one main idea per sentence, and keep terminology consistent. Keep each bullet to one focused decision—keeping its conditions and exceptions together—instead of packing multiple independent rules into one paragraph.
 - **Signal density and formatting**: Avoid hard line or word caps on the `SKILL.md` body (Goodhart's Law—only `description` has a 1024-character spec limit), and instead maximize signal-to-token ratio (Data-Ink Ratio / MDL / Omit Needless Words): keep only non-obvious deltas whose removal would cause the model to make a wrong decision, offload large templates, reference tables, datasets, or extended examples to `references/` via progressive disclosure, and keep one paragraph or bullet per line without hard column wrapping or decorative horizontal rules (`---`).
 - **Information order**: Present each skill in three layers without forcing fixed boilerplate headings (`What` / `Why` / `How`):
   1. **What it is**: Open under `# Title` with 1 sentence stating the skill's core purpose or stance—optionally with a brief failure-mode anchor showing what goes wrong without it. Do not open with procedural steps.
@@ -49,26 +49,19 @@ metadata:
   - `practice`: Tightly coupled strategy and execution hygiene for a single closed-loop task. Allow this only when the tactical hygiene has no standalone reuse outside that strategy and splitting them would risk partial loading; still separate judgment criteria from execution hygiene inside the file.
 - **Cross-skill boundaries**: Keep each skill self-contained and composable without conflicting defaults for the same decision. Split peer `strategy` skills along independently enterable decisions and deliverables; merge them when splitting would risk partial loading that breaks a closed loop (such as framing a problem together with its observable pass conditions). When a self-maintained skill overlaps with a third-party skill, narrow its scope in `description` via negative triggers rather than editing the third-party skill.
 - **Neighbor skills**: Skills that compete for similar requests must give shared words distinct meanings. A problem's pass condition is not an implementation plan or test suite; generating and qualitatively comparing designs is not formal weighted scoring of a fixed shortlist; tracing normal code behavior is not defect review or failure diagnosis; authoring tests is not formal Pass/Fail/Inconclusive verification.
-- **Progressive disclosure & lint**: Keep entry criteria, core judgment rules, stop conditions, and explicit links to `references/` inside `SKILL.md` so every positive promise in `description` stays verifiable in the main file (semantic lint does not expand linked files).
+- **Progressive disclosure & lint**: Keep entry criteria, core judgment rules, stop conditions, and explicit links to `references/` inside `SKILL.md` so every positive promise in `description` stays verifiable in the main file (semantic lint does not expand linked files). Keep only the judgment boundaries and links needed to anchor each promise; do not copy detailed procedures or examples from `references/` back into `SKILL.md` solely to satisfy lint.
 - **Decoupled from prompts**: L2 skills must not depend on a specific slash prompt, harness command, or install path; L3 prompts likewise stay decoupled and rely on skill descriptions for routing.
 - **Inventory vs. kind**: Keep the human inventory in [skill inventory](../../xdg_config/agents/README.md#6-自建-skills-清单). `metadata.kind` stays an authoring label and does not define that inventory.
 - **L0 overlap**: Treat [AGENTS.md](../../xdg_config/agents/AGENTS.md) as the source of global collaboration and engineering rules. Keep only skill-specific decisions, mechanics, and counterexamples. Mention internal process labels only where a workflow risks exposing them in the answer.
 
 ## Semantic lint
 
-Run these opt-in checks from the repository root with Node.js 24+ and `GEMINI_API_KEY` in the environment. They call the [Google Decisions API](https://aistudio.google.com/docs/decisions-api) directly with `gemini-decision-2`. The managed Pi SDK only parses local frontmatter. Set `PI_CODING_AGENT_DIR` if its installation is outside `~/.pi/agent`. An optional `GEMINI_API_HTTP_PROXY` requires a Node release with `http.setGlobalProxyFromEnv` (tested on Node 26.13.1).
+Run opt-in online checks from the repository root (`node script/skill/lint-fit.mjs`, `node script/skill/lint-mismatch.mjs`) and offline logic tests (`node --test script/skill/lint.test.mjs`). Online checks send skill content to an external API—only run on trusted, shareable content and do not enable by default in CI. See [script/skill/README.md](../../script/skill/README.md) for runtime prerequisites, environment variables, exit codes, and request cost.
 
-```sh
-node script/skill/lint-fit.mjs
-node script/skill/lint-mismatch.mjs
-```
-
-- **Fit:** Each skill must have P(aligned) ≥ 95%, P(overpromise) ≤ 10%, and P(missing) ≤ 10%. All three gates apply to every skill, not their average.
-- **Coverage:** One four-way question distinguishes an unadvertised independent task (`missing`), omitted supporting details (`detail`), explicit coverage (`complete`), and an extra promise (`extra`). Only P(missing) counts as omission, even if another label wins. Overpromise remains a separate check.
-- **Mismatch:** Pair each body with every other description in both directions. Fail if P(aligned) is highest, including ties with P(partial) or P(unrelated). The table lists failing pairs, body first.
-- Both commands use unrounded probabilities. Add `--json` for all rows. Exit status: `0` pass, `1` findings, `2` incomplete or invalid run. An incomplete run is not a verdict.
-- **Data and cost:** Each command sends one request per source skill to Google. The shared input contains the body and examples, excluding frontmatter, the leading title and the final references line. Each question includes only its target description. Fit asks three questions per body. Mismatch asks one per other description, for N × (N − 1) judgments. Neither command expands linked files or reads installed copies. Only run on trusted, shareable content. Do not enable online lint by default in CI.
-- Run `node --test script/skill/lint.test.mjs` for offline checks. Check findings against the actual guidance before editing. Agreement does not establish routing accuracy.
+- **Fit:** Each skill must have P(aligned) ≥ 95%, P(overpromise) ≤ 10%, and P(missing) ≤ 10% (all three gates apply to every skill, not their average).
+- **Coverage:** Distinguish an unadvertised independent task (`missing`), omitted supporting details (`detail`), explicit coverage (`complete`), and an extra promise (`extra`). Only P(missing) counts as omission; overpromise remains a separate check.
+- **Mismatch:** Pair each body with every other description in both directions; fail if P(aligned) is highest, including ties with P(partial) or P(unrelated).
+- Check findings against the actual guidance before editing. Semantic agreement does not establish routing accuracy.
 
 ## Validation and lifecycle
 

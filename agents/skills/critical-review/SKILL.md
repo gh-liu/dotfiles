@@ -1,6 +1,6 @@
 ---
 name: critical-review
-description: Assess a claim or work product for material issues without editing it. Use when reviewing an argument, proposal, spec, plan, commit, diff, or configuration change for defects, risks, unnecessary complexity, or missing evidence.
+description: Assess a claim or work product for material issues without editing it. Use when reviewing an argument, proposal, spec, plan, commit, diff, or configuration change for defects, risks, unnecessary complexity, or missing evidence. Skip neutral code walkthroughs and checklist sign-off.
 metadata:
   kind: strategy
 ---
@@ -42,5 +42,9 @@ Assess a claim, design artifact, or code change against its goals, constraints, 
 - Order findings by impact. When reporting multiple findings, assign stable IDs (`F1`, `F2`, ...) and retain them on follow-up.
 - Anchor each finding to a specific claim or `file:line`, explain the evidence and consequence, and suggest the smallest correction.
 - Separate confirmed defects, unverified risks, and optional preferences. State explicitly when no material issues emerge.
+
+## Examples
+
+**Refute before reporting.** A diff dereferences a nullable `tenantId` inside a handler. Check upstream middleware and the pre-change baseline first: if middleware already rejects missing `tenantId`, drop the finding; if the baseline already had the same unchecked path, report it as a pre-existing risk rather than a new regression.
 
 References: Karl E. Wiegers, *Peer Reviews in Software*; Google Engineering Practices, *The Code Reviewer's Guide*; Titus Winters et al., *Software Engineering at Google* (Code Review, Hyrum's Law); Alberto Bacchelli and Christian Bird, *Expectations, Outcomes, and Challenges of Modern Code Review*.
