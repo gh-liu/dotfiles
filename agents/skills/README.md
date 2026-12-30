@@ -18,7 +18,7 @@ metadata:
 
 - `name`：与父目录名一致（1–64 个小写 ASCII 字母、数字和单个内部连字符）。使用领域或对象在前的自然名词短语。
 - `description`：单行（不超过 1024 字符）。对 YAML 敏感字符（如 `: `、`# `）加引号，禁用多行块标量。
-- `metadata.kind`：符合规范的 `string -> string` 编写标签，由 `script/tests/test_agent_resources.py` 校验为 `{strategy, tactic, practice}`。
+- `metadata.kind`：符合规范的 `string -> string` 编写标签，取值为 `strategy`、`tactic` 或 `practice`。
 - **Routing**：先写任务本身，再用 `Use when ...` 给出具体触发条件。仅在需要区分易混淆的相邻任务时添加负向排除。不要在这里点名兄弟 Skill 或概括执行步骤。
 
 ## 结构与行文
