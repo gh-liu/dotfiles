@@ -972,13 +972,13 @@ local function find_pattern_line(lines, pattern)
 	end
 end
 
-local function render_preview(buf, ctx, lines, path, ft, lnum, col, pos_end, is_vcol)
+local function render_preview(buf, ctx, lines, path, ft, lnum, col, pos_end, is_vcol, end_lnum)
 	vim.bo[buf].modifiable = true
 	api.nvim_buf_set_lines(buf, 0, -1, false, lines)
 	apply_preview_syntax(buf, path, ft)
 	vim.bo[buf].modifiable = false
 	if lnum and lnum > 0 then
-		ctx.highlight_position(lnum, col, pos_end, is_vcol)
+		ctx.highlight_position(lnum, col, pos_end, is_vcol, end_lnum)
 	end
 end
 
@@ -1066,8 +1066,9 @@ function Preview.location(buf, item, ctx, find_line)
 		if not lnum and item.pattern then
 			lnum, col0 = find_pattern_line(lines, item.pattern)
 		end
-		render_preview(buf, ctx, lines, path, ft, lnum, col0, item.pos_end, item.vcol)
+		render_preview(buf, ctx, lines, path, ft, lnum, col0, item.pos_end, item.vcol, item.end_lnum)
 	end
+	local target_lnum = math.max(item.lnum or 0, item.end_lnum or 0, item.pos_end and item.pos_end[1] or 0)
 
 	if bufnr and api.nvim_buf_is_loaded(bufnr) then
 		local title = buffer_path and Location.display_path(buffer_path, ctx.cwd)
@@ -1077,13 +1078,13 @@ function Preview.location(buf, item, ctx, find_line)
 		if title and ctx.set_title then
 			ctx.set_title(title)
 		end
-		local limit = (item.pattern and not item.lnum) and -1 or preview_limit(item.lnum)
+		local limit = (item.pattern and not item.lnum) and -1 or preview_limit(target_lnum)
 		local lines = api.nvim_buf_get_lines(bufnr, 0, limit, false)
 		show_lines(lines, buffer_path or real_file, vim.bo[bufnr].filetype, false)
 		return
 	end
 	-- Help and pattern-based entries search the entire document within the file size limit.
-	local limit = (not find_line and not (item.pattern and not item.lnum)) and preview_limit(item.lnum) or nil
+	local limit = (not find_line and not (item.pattern and not item.lnum)) and preview_limit(target_lnum) or nil
 	local function show_file(path)
 		local lines, err = read_preview_file(path, limit)
 		if not lines then
@@ -1696,7 +1697,7 @@ function View.update_preview(session)
 		return
 	end
 
-	local function highlight_position(lnum, byte_col, pos_end, is_vcol)
+	local function highlight_position(lnum, byte_col, pos_end, is_vcol, end_lnum)
 		local cursor = Location.cursor(buf, lnum, byte_col or 0, is_vcol, win)
 		local row, col = cursor[1] - 1, cursor[2]
 		if pos_end then
@@ -1711,6 +1712,16 @@ function View.update_preview(session)
 					priority = 100,
 				})
 			end
+		elseif end_lnum and end_lnum > 0 then
+			local line_count = api.nvim_buf_line_count(buf)
+			local last_lnum = math.max(cursor[1], math.min(line_count, end_lnum))
+			api.nvim_buf_set_extmark(buf, ns_preview, row, 0, {
+				end_row = last_lnum,
+				end_col = 0,
+				hl_group = "PickerPreviewLine",
+				hl_eol = true,
+				priority = 100,
+			})
 		else
 			api.nvim_buf_set_extmark(buf, ns_preview, row, 0, {
 				line_hl_group = "PickerPreviewLine",
@@ -1735,9 +1746,9 @@ function View.update_preview(session)
 		cwd = session.cwd,
 		ns = ns_preview,
 		is_valid = valid_preview,
-		highlight_position = function(lnum, byte_col, pos_end, is_vcol)
+		highlight_position = function(lnum, byte_col, pos_end, is_vcol, end_lnum)
 			if valid_preview() then
-				highlight_position(lnum, byte_col, pos_end, is_vcol)
+				highlight_position(lnum, byte_col, pos_end, is_vcol, end_lnum)
 			end
 		end,
 		set_title = function(title)
@@ -2814,6 +2825,32 @@ function EditorActions.jump_to_pos(lnum, col, is_vcol, pattern)
 	end
 end
 
+function EditorActions.select_lines(lnum, end_lnum)
+	local line_count = api.nvim_buf_line_count(0)
+	local start_lnum = math.max(1, math.min(line_count, lnum))
+	local finish_lnum = math.max(1, math.min(line_count, end_lnum))
+	if finish_lnum < start_lnum then
+		start_lnum, finish_lnum = finish_lnum, start_lnum
+	end
+	if vim.wo.foldenable then
+		pcall(vim.cmd, ("silent! %d,%dfoldopen!"):format(start_lnum, finish_lnum))
+	end
+	pcall(api.nvim_win_set_cursor, 0, { finish_lnum, 0 })
+	pcall(vim.cmd, "normal! V")
+	if start_lnum ~= finish_lnum then
+		pcall(api.nvim_win_set_cursor, 0, { start_lnum, 0 })
+	end
+	pcall(vim.cmd, "normal! zz")
+end
+
+local function apply_item_position(item)
+	if item.select_lines and item.lnum and item.lnum > 0 and item.end_lnum and item.end_lnum > 0 then
+		EditorActions.select_lines(item.lnum, item.end_lnum)
+	else
+		EditorActions.jump_to_pos(item.lnum, item.col, item.vcol, item.pattern)
+	end
+end
+
 function EditorActions.open_location(item, ctx)
 	local action = ctx and ctx.action
 	if type(item) == "table" and Location.valid_buffer(item.bufnr) then
@@ -2822,7 +2859,7 @@ function EditorActions.open_location(item, ctx)
 			vim.cmd(cmd)
 		end
 		api.nvim_win_set_buf(0, item.bufnr)
-		EditorActions.jump_to_pos(item.lnum, item.col, item.vcol, item.pattern)
+		apply_item_position(item)
 		return
 	end
 
@@ -2836,7 +2873,7 @@ function EditorActions.open_location(item, ctx)
 	end
 	vim.cmd(EditorActions.open_cmd(action) .. " " .. vim.fn.fnameescape(full))
 	if type(item) == "table" then
-		EditorActions.jump_to_pos(item.lnum, item.col, item.vcol, item.pattern)
+		apply_item_position(item)
 	end
 end
 
@@ -3034,30 +3071,33 @@ local function list_location(bufnr, cwd, fallback_filename)
 	}
 end
 
--- Files (<leader>sf) with path:line support
+-- Files (<leader>sf) with path:line and path:line1-line2 support
 do
 	local function split_file_query(query)
 		if not query then
-			return nil, nil
+			return nil, nil, nil
 		end
-		local path_query, line = query:match("^(.+):([0-9]*)$")
+		local path_query, line, end_line = query:match("^(.+):([0-9]+)%-([0-9]*)$")
 		if not path_query then
-			return nil, nil
+			path_query, line = query:match("^(.+):([0-9]*)$")
+		end
+		if not path_query then
+			return nil, nil, nil
 		end
 		local last_tok
 		for _, tok in ipairs(tokenize_query(path_query)) do
 			if tok:match("^|+$") then
-				return nil, nil
+				return nil, nil, nil
 			end
 			last_tok = tok
 		end
 		if not last_tok or last_tok:sub(1, 1) == "!" then
-			return nil, nil
+			return nil, nil, nil
 		end
 		if not Matcher.parse_term(last_tok) then
-			return nil, nil
+			return nil, nil, nil
 		end
-		return path_query, line
+		return path_query, line, end_line
 	end
 
 	local function files_command()
@@ -3097,17 +3137,28 @@ do
 			if path_err then
 				return {}
 			end
-			local path_query, line = split_file_query(body)
+			local path_query, line, end_line = split_file_query(body)
 			local filtered_files = path_filters and vim.tbl_filter(function(path)
 				return PathFilter.matches(path, path_filters)
 			end, all_files) or all_files
 			local inds = Matcher.match_indices(filtered_files, path_query or body)
 			local lnum = tonumber(line)
 			lnum = lnum and lnum > 0 and lnum or nil
+			local end_lnum = lnum and tonumber(end_line) or nil
+			end_lnum = end_lnum and end_lnum > 0 and end_lnum or nil
+			if lnum and end_lnum and end_lnum < lnum then
+				lnum, end_lnum = end_lnum, lnum
+			end
 			local out = {}
 			for i = 1, #inds do
 				local path = filtered_files[inds[i]]
-				out[i] = lnum and { path = path, lnum = lnum } or path
+				if lnum and end_lnum then
+					out[i] = { path = path, lnum = lnum, end_lnum = end_lnum, select_lines = true }
+				elseif lnum then
+					out[i] = { path = path, lnum = lnum }
+				else
+					out[i] = path
+				end
 			end
 			return out
 		end

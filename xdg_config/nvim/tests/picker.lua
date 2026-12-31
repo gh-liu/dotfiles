@@ -3370,6 +3370,500 @@ local function run()
 			})
 		end
 	end
+
+	-- 26. Files (<leader>sf) path:line1-line2 range support
+	do
+		local range_file = project .. "/range.txt"
+		local long_range_file = project .. "/long_range.txt"
+		local range_lines = { "line 1", "line 2", "line 3", "line 4", "line 5", "line 6" }
+		vim.fn.writefile(range_lines, range_file)
+		local long_lines = {}
+		for i = 1, 500 do
+			long_lines[i] = ("long line %d"):format(i)
+		end
+		vim.fn.writefile(long_lines, long_range_file)
+
+		local preview_ns = api.nvim_get_namespaces()["picker/preview"]
+		local input_ns = api.nvim_get_namespaces()["picker/input"]
+
+		local function input_hl_spans()
+			local _, ibuf = find_win_by_ft("picker_input")
+			assert(ibuf and input_ns, "Expected picker_input buffer and picker/input namespace")
+			local line = api.nvim_buf_get_lines(ibuf, 0, 1, false)[1] or ""
+			local marks = api.nvim_buf_get_extmarks(ibuf, input_ns, 0, -1, { details = true })
+			local out = {}
+			for _, m in ipairs(marks) do
+				out[#out + 1] = { line:sub(m[3] + 1, m[4].end_col), m[4].hl_group }
+			end
+			return out
+		end
+
+		local function preview_ready_with_mark(min_lines)
+			return function()
+				local pwin, pbuf = find_win_by_ft("picker_preview")
+				if not pwin or not pbuf or not preview_ns then
+					return false
+				end
+				if min_lines and api.nvim_buf_line_count(pbuf) < min_lines then
+					return false
+				end
+				return #api.nvim_buf_get_extmarks(pbuf, preview_ns, 0, -1, { details = true }) > 0
+			end
+		end
+
+		local function preview_marks()
+			local pwin, pbuf = find_win_by_ft("picker_preview")
+			assert(pwin and pbuf and preview_ns, "Expected picker_preview buffer and namespace")
+			return api.nvim_buf_get_extmarks(pbuf, preview_ns, 0, -1, { details = true }), pwin, pbuf
+		end
+
+		local function exit_visual()
+			if vim.fn.mode() ~= "n" then
+				api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
+			end
+		end
+
+		local function assert_normal(expected_file, expected_line, label)
+			assert(
+				vim.wait(300, function()
+					return not picker.is_active()
+						and vim.fn.mode() == "n"
+						and api.nvim_buf_get_name(0) == expected_file
+						and (not expected_line or vim.fn.line(".") == expected_line)
+				end),
+				("%s: expected Normal %s:%s, got mode=%s %s:%d"):format(
+					label,
+					expected_file,
+					tostring(expected_line),
+					vim.fn.mode(),
+					api.nvim_buf_get_name(0),
+					vim.fn.line(".")
+				)
+			)
+		end
+
+		local function assert_visual_range(expected_file, expected_start, expected_end, label)
+			assert(
+				vim.wait(300, function()
+					return not picker.is_active()
+						and vim.fn.mode() == "V"
+						and api.nvim_buf_get_name(0) == expected_file
+						and vim.fn.line(".") == expected_start
+						and vim.fn.line("v") == expected_end
+				end),
+				("%s: expected Visual V %s:%d..%d (cursor on %d), got mode=%s %s dot=%d v=%d"):format(
+					label,
+					expected_file,
+					expected_start,
+					expected_end,
+					expected_start,
+					vim.fn.mode(),
+					api.nvim_buf_get_name(0),
+					vim.fn.line("."),
+					vim.fn.line("v")
+				)
+			)
+		end
+
+		-- 26.1 Intermediate typing `range.txt:2-` keeps result, highlights `:2-`, previews line 2, confirms in Normal mode
+		vim.cmd.edit(source_file)
+		interact(" sf", {
+			{ has_results, "range.txt:2-" },
+			{
+				function()
+					return query_is("range.txt:2-")() and cur_has("range.txt")() and preview_ready_with_mark()()
+				end,
+				function()
+					local spans = input_hl_spans()
+					assert(
+						vim.deep_equal(spans, { { ":2-", "PickerLine" } }),
+						"Expected :2- highlighted as PickerLine: " .. vim.inspect(spans)
+					)
+					local marks, pwin = preview_marks()
+					assert(
+						marks[1][2] == 1 and marks[1][4].line_hl_group == "PickerPreviewLine",
+						"Expected single-line preview highlight on line 2: " .. vim.inspect(marks[1])
+					)
+					assert(vim.deep_equal(api.nvim_win_get_cursor(pwin), { 2, 0 }))
+					api.nvim_input("<CR>")
+				end,
+			},
+		})
+		assert_normal(range_file, 2, "intermediate range.txt:2-")
+
+		-- 26.2 Range `range.txt:2-4` (Insert-mode <CR>), preview range, input hl, and yank
+		vim.cmd.edit(source_file)
+		interact(" sf", {
+			{ has_results, "range.txt:2-4" },
+			{
+				function()
+					return query_is("range.txt:2-4")() and cur_has("range.txt")() and preview_ready_with_mark()()
+				end,
+				function()
+					local spans = input_hl_spans()
+					assert(
+						vim.deep_equal(spans, { { ":2-4", "PickerLine" } }),
+						"Expected :2-4 highlighted as PickerLine: " .. vim.inspect(spans)
+					)
+					local marks, pwin = preview_marks()
+					local m = marks[1]
+					assert(
+						m[2] == 1
+							and m[3] == 0
+							and m[4].end_row == 4
+							and m[4].end_col == 0
+							and m[4].hl_eol == true
+							and m[4].hl_group == "PickerPreviewLine",
+						"Unexpected preview range extmark: " .. vim.inspect(m)
+					)
+					assert(vim.deep_equal(api.nvim_win_get_cursor(pwin), { 2, 0 }))
+					api.nvim_input("<CR>")
+				end,
+			},
+		})
+		assert_visual_range(range_file, 2, 4, "range.txt:2-4")
+		api.nvim_feedkeys('"ry', "nx", false)
+		assert(vim.fn.mode() == "n", "Yank from Visual Line must return to Normal mode")
+		assert(
+			vim.fn.getreg("r") == "line 2\nline 3\nline 4\n",
+			"Unexpected yanked range: " .. vim.inspect(vim.fn.getreg("r"))
+		)
+
+		-- Path filter combined with anchors and range suffix highlighting
+		interact(" sf", {
+			{ has_results, "{path}=*.txt -- ^range.txt$:2-4" },
+			{
+				function()
+					return query_is("{path}=*.txt -- ^range.txt$:2-4")() and cur_has("range.txt")()
+				end,
+				function()
+					local spans = input_hl_spans()
+					assert(
+						vim.deep_equal(spans, {
+							{ "{path}", "PickerFilterField" },
+							{ "=", "PickerFilterOp" },
+							{ "*.txt", "PickerFilterGlob" },
+							{ "--", "PickerFilterSep" },
+							{ "^", "PickerFilterOp" },
+							{ "range.txt", "PickerFilterGlob" },
+							{ "$", "PickerFilterOp" },
+							{ ":2-4", "PickerLine" },
+						}),
+						"Unexpected path-filter + range input spans: " .. vim.inspect(spans)
+					)
+					api.nvim_input("<Esc>")
+				end,
+			},
+		})
+
+		-- 26.3 Normal-mode confirm (`<C-\><C-n><CR>`)
+		vim.cmd.edit(source_file)
+		interact(" sf", {
+			{ has_results, "range.txt:2-4" },
+			{
+				function()
+					return query_is("range.txt:2-4")() and cur_has("range.txt")()
+				end,
+				"<C-\\><C-n><CR>",
+			},
+		})
+		assert_visual_range(range_file, 2, 4, "Normal-mode confirm range.txt:2-4")
+		exit_visual()
+
+		-- 26.4 Split action (`<C-v>`)
+		vim.cmd.edit(source_file)
+		local win_count_before = #api.nvim_tabpage_list_wins(0)
+		interact(" sf", {
+			{ has_results, "range.txt:2-4" },
+			{
+				function()
+					return query_is("range.txt:2-4")() and cur_has("range.txt")()
+				end,
+				"<C-v>",
+			},
+		})
+		assert_visual_range(range_file, 2, 4, "vsplit range.txt:2-4")
+		assert(#api.nvim_tabpage_list_wins(0) == win_count_before + 1, "Expected <C-v> to open vertical split")
+		exit_visual()
+		vim.cmd.close()
+
+		-- 26.5 Reversed range (`range.txt:4-2`)
+		vim.cmd.edit(source_file)
+		interact(" sf", {
+			{ has_results, "range.txt:4-2" },
+			{
+				function()
+					return query_is("range.txt:4-2")() and cur_has("range.txt")() and preview_ready_with_mark()()
+				end,
+				function()
+					local marks, pwin = preview_marks()
+					local m = marks[1]
+					assert(
+						m[2] == 1 and m[3] == 0 and m[4].end_row == 4 and m[4].end_col == 0 and m[4].hl_eol == true,
+						"Reversed range preview must normalize to 2..4: " .. vim.inspect(m)
+					)
+					assert(vim.deep_equal(api.nvim_win_get_cursor(pwin), { 2, 0 }))
+					api.nvim_input("<CR>")
+				end,
+			},
+		})
+		assert_visual_range(range_file, 2, 4, "reversed range.txt:4-2")
+		exit_visual()
+
+		-- 26.6 Same-line range (`range.txt:3-3`)
+		vim.cmd.edit(source_file)
+		interact(" sf", {
+			{ has_results, "range.txt:3-3" },
+			{
+				function()
+					return query_is("range.txt:3-3")() and cur_has("range.txt")() and preview_ready_with_mark()()
+				end,
+				function()
+					local marks = preview_marks()
+					local m = marks[1]
+					assert(
+						m[2] == 2 and m[3] == 0 and m[4].end_row == 3 and m[4].end_col == 0 and m[4].hl_eol == true,
+						"Same-line range preview must highlight line 3: " .. vim.inspect(m)
+					)
+					api.nvim_input("<CR>")
+				end,
+			},
+		})
+		assert_visual_range(range_file, 3, 3, "same-line range.txt:3-3")
+		exit_visual()
+
+		-- 26.7 Out-of-bounds clamping
+		vim.cmd.edit(source_file)
+		interact(" sf", {
+			{ has_results, "range.txt:4-999" },
+			{
+				function()
+					return query_is("range.txt:4-999")() and cur_has("range.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert_visual_range(range_file, 4, 6, "clamped end range.txt:4-999")
+		exit_visual()
+
+		vim.cmd.edit(source_file)
+		interact(" sf", {
+			{ has_results, "range.txt:500-999" },
+			{
+				function()
+					return query_is("range.txt:500-999")() and cur_has("range.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert_visual_range(range_file, 6, 6, "clamped both range.txt:500-999")
+		exit_visual()
+
+		-- 26.8 Zero / malformed bounds
+		vim.cmd.edit(source_file)
+		interact(" sf", {
+			{ has_results, "range.txt:0-4" },
+			{
+				function()
+					return query_is("range.txt:0-4")() and cur_has("range.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert_normal(range_file, 6, "zero start range.txt:0-4")
+
+		vim.cmd.edit(source_file)
+		interact(" sf", {
+			{ has_results, "range.txt:2-0" },
+			{
+				function()
+					return query_is("range.txt:2-0")() and cur_has("range.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert_normal(range_file, 2, "zero end range.txt:2-0")
+
+		interact(" sf", {
+			{ has_results, "range.txt:-4" },
+			{
+				function()
+					return query_is("range.txt:-4")() and #results_lines() == 0
+				end,
+				"<Esc>",
+			},
+		})
+
+		-- 26.9 Paste `<C-r>a` and history recall `<C-k>`
+		vim.cmd.edit(source_file)
+		vim.fn.setreg("a", "range.txt:2-4")
+		interact(" sf", {
+			{ has_results, "<C-r>a" },
+			{
+				function()
+					return query_is("range.txt:2-4")() and cur_has("range.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert_visual_range(range_file, 2, 4, "pasted range.txt:2-4")
+		exit_visual()
+
+		vim.cmd.edit(source_file)
+		interact(" sf", {
+			{ has_results, "<C-k>" },
+			{
+				function()
+					return query_is("range.txt:2-4")() and cur_has("range.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert_visual_range(range_file, 2, 4, "recalled range.txt:2-4")
+		exit_visual()
+
+		-- 26.10 Safety guards: OR and negation must NOT split `:2-4`
+		vim.cmd.edit(source_file)
+		api.nvim_win_set_cursor(0, { 1, 0 })
+		vim.cmd.edit(outside_file)
+		interact(" sf", {
+			{ has_results, "source.txt | range.txt:2-4" },
+			{
+				function()
+					return query_is("source.txt | range.txt:2-4")() and cur_has("source.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert_normal(source_file, 1, "OR guard source.txt | range.txt:2-4")
+
+		vim.cmd.edit(outside_file)
+		interact(" sf", {
+			{ has_results, "source.txt !range.txt:2-4" },
+			{
+				function()
+					return query_is("source.txt !range.txt:2-4")() and cur_has("source.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert_normal(source_file, 1, "negation guard source.txt !range.txt:2-4")
+
+		-- 26.11 Fold behavior
+		local fold_range_file = project .. "/fold_range.txt"
+		vim.fn.writefile({ "top", "-- {{{", "inner", "-- }}}", "bottom" }, fold_range_file)
+		vim.cmd.edit(fold_range_file)
+		vim.wo.foldmethod = "marker"
+		vim.wo.foldlevel = 0
+		vim.wo.foldenable = true
+		assert(
+			vim.fn.foldlevel(2) == 1 and vim.fn.foldclosed(2) == 2,
+			"Expected marker fold on lines 2..4 to start closed"
+		)
+		api.nvim_win_set_cursor(0, { 1, 0 })
+		interact(" sf", {
+			{ has_results, "fold_range.txt:2-4" },
+			{
+				function()
+					return query_is("fold_range.txt:2-4")() and cur_has("fold_range.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert_visual_range(fold_range_file, 2, 4, "closed fold fold_range.txt:2-4")
+		assert(
+			vim.fn.foldlevel(2) == 1 and vim.fn.foldclosed(2) == -1 and vim.fn.foldclosed(4) == -1,
+			"Expected marker fold covering selected range to be opened"
+		)
+		exit_visual()
+
+		vim.wo.foldenable = false
+		api.nvim_win_set_cursor(0, { 1, 0 })
+		interact(" sf", {
+			{ has_results, "fold_range.txt:2-4" },
+			{
+				function()
+					return query_is("fold_range.txt:2-4")() and cur_has("fold_range.txt")()
+				end,
+				"<CR>",
+			},
+		})
+		assert_visual_range(fold_range_file, 2, 4, "foldenable=false fold_range.txt:2-4")
+		assert(vim.wo.foldenable == false, "select_lines must not enable folding when foldenable is false")
+		exit_visual()
+		vim.wo.foldmethod = "manual"
+		vim.wo.foldlevel = 99
+
+		-- 26.12 Large end line preview limit (`long_range.txt:10-480`)
+		vim.cmd.edit(source_file)
+		interact(" sf", {
+			{ has_results, "long_range.txt:10-480" },
+			{
+				function()
+					return query_is("long_range.txt:10-480")()
+						and cur_has("long_range.txt")()
+						and preview_ready_with_mark(480)()
+				end,
+				function()
+					local marks, pwin, pbuf = preview_marks()
+					assert(api.nvim_buf_line_count(pbuf) >= 480, "Expected preview to load >= 480 lines")
+					local m = marks[1]
+					assert(
+						m[2] == 9
+							and m[3] == 0
+							and m[4].end_row == 480
+							and m[4].end_col == 0
+							and m[4].hl_eol == true
+							and m[4].hl_group == "PickerPreviewLine",
+						"Unexpected long range preview extmark: " .. vim.inspect(m)
+					)
+					assert(vim.deep_equal(api.nvim_win_get_cursor(pwin), { 10, 0 }))
+					api.nvim_input("<Esc>")
+				end,
+			},
+		})
+
+		-- 26.13 Quickfix export & isolation
+		vim.fn.setqflist({}, "r")
+		vim.cmd.edit(source_file)
+		interact(" sf", {
+			{ has_results, "range.txt:2-4" },
+			{
+				function()
+					return query_is("range.txt:2-4")() and cur_has("range.txt")()
+				end,
+				"<M-CR>",
+			},
+		})
+		assert(
+			vim.wait(500, function()
+				return not picker.is_active()
+					and vim.fn.mode() == "n"
+					and vim.bo.buftype == "quickfix"
+					and #vim.fn.getqflist() == 1
+			end),
+			"range.txt:2-4 <M-CR> must export to quickfix in Normal mode"
+		)
+		local range_qf = vim.fn.getqflist()[1]
+		assert(
+			range_qf.lnum == 2 and range_qf.end_lnum == 4,
+			"Expected quickfix entry lnum=2 end_lnum=4, got " .. vim.inspect(range_qf)
+		)
+		interact("cp", {
+			{ has_results, "range.txt" },
+			{ cur_has("range.txt"), "<CR>" },
+		})
+		assert_normal(range_file, 2, "quickfix cp confirm must stay in Normal mode")
+		vim.cmd.cclose()
+
+		for _, path in ipairs({ range_file, fold_range_file, long_range_file }) do
+			local b = vim.fn.bufnr(path)
+			if b > 0 then
+				pcall(api.nvim_buf_delete, b, { force = true })
+			end
+			pcall(vim.uv.fs_unlink, path)
+		end
+	end
 end
 
 vim.defer_fn(function()
