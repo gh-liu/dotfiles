@@ -1,6 +1,6 @@
 ---
 name: performance-profiling
-description: Diagnose system or application performance bottlenecks and compare performance measurements under a representative workload. Use when characterizing load, checking resource or thread-state waits, profiling On-CPU and Off-CPU time, auditing benchmark or before/after comparability, or estimating speedup limits. Skip formal requirement sign-off.
+description: Diagnose system or application performance bottlenecks and compare performance measurements under a representative workload. Use when characterizing load, checking resource or thread-state waits, profiling On-CPU and Off-CPU time, auditing benchmark or before/after comparability, or estimating speedup limits. Skip functional defect diagnosis and formal requirement sign-off.
 metadata:
   kind: practice
   uses: problem-definition
@@ -8,7 +8,7 @@ metadata:
 
 # Performance profiling
 
-Locate the dominant bottleneck and validate measurement comparability under representative workloads before claiming a cause or speedup. Intuition, streetlight tool-picking, and biased benchmarks routinely point at work that barely moves end-to-end performance. Skip profiling when the cost is already proven negligible against an agreed budget, except when baseline exploration is explicitly requested.
+Locate the dominant bottleneck and validate measurement comparability under representative workloads before claiming a cause or speedup. Intuition, streetlight tool-picking, and biased benchmarks routinely point at work that barely moves end-to-end performance. Skip profiling when the cost is already proven negligible against an agreed budget (unless baseline exploration is requested), or when slowdowns stem from functional errors or outage-level failures rather than resource limits.
 
 ## Establish the symptom, workload, and stopping condition
 
@@ -24,25 +24,21 @@ Locate the dominant bottleneck and validate measurement comparability under repr
 ## Validate measurement conditions
 
 - Practice active benchmarking: while a benchmark runs in steady state, inspect all involved components with resource and profiling tools to identify the true limiter and explain why the result is `X` rather than `2X`, rather than only reporting summary numbers.
-- Profile release-like builds with realistic input sizes and data distributions; debug builds and toy inputs distort inlining, allocation, and cache locality.
-- Match the load model to production. Closed-loop clients wait for responses, which can hide arrivals during a stall (coordinated omission) when the target workload has independent arrivals. For independent arrivals, compare scheduled, started, dropped, and completed requests; a saturated generator can hide queueing delays even in an open-loop test.
-- Separate cold starts from steady state. Prevent dead-code elimination in microbenchmarks and alternate run order to reduce drift.
-- Cross-check steady-state concurrency, throughput, and mean latency with Little's Law (`L = λW`). Large disagreements expose mismatched measurement boundaries, dropped work, or non-steady-state distortion.
-- In before/after comparisons, hold workload, build mode, environment, and measurement boundaries fixed, and report failed or timed-out runs alongside latency and throughput rather than dropping them. Compare differences against run-to-run variation; to claim no material difference, pre-specify the acceptable margin and support it with an interval or equivalence check rather than a non-significant p-value alone.
-- Treat unexpectedly large gains or regressions with skepticism (Twyman's law): audit instrumentation, caching, dead-code elimination, and routing before attributing the shift to a single factor. Re-measure the end-to-end path after any microbenchmark finding.
+- Profile release-like builds with realistic input sizes, data distributions, and a production-matched load model (accounting for coordinated omission on open-loop workloads).
+- In before/after comparisons, hold workload, build mode, environment, and measurement boundaries fixed, report failed or timed-out runs alongside latency and throughput, and re-measure the end-to-end path after any microbenchmark finding.
+- Follow [profiling checklists](references/profiling-checklists.md) for cold-start isolation, Little's Law (`L = λW`) cross-checks, run-to-run equivalence margins, and Twyman's law audits.
 
 ## Locate the limiting resource or thread state
 
-- Inventory potentially relevant physical and software resources on the path (CPU, memory, disk, network, connection pools, cgroup limits), then check utilization, saturation, and errors (the USE method). Investigate recoverable errors and retries because they degrade latency silently.
-- Use Thread State Analysis (TSA) to divide each relevant thread's time by primary wait reason and investigate from largest to smallest: **Executing** (On-CPU user, kernel, or lock spinning), **Runnable** (run-queue saturation or scheduling limits), **Anonymous paging** (waiting for swapped-out memory residency), **Lock** (synchronization waits), **Idle** (waiting for work), and **Sleeping** (remaining waits such as I/O, file page-ins, or timers).
+- Check utilization, saturation, and errors (USE) across physical and software resources on the path, and divide thread time by primary wait reason (Thread State Analysis) from largest to smallest; see [profiling checklists](references/profiling-checklists.md) for the resource inventory and six TSA states.
 - Pair **On-CPU profiling** (instructions, cache stalls, branch misprediction, allocator or GC CPU work) with **Off-CPU analysis** (scheduler-level blocking stacks plus runnable/run-queue latency events) so neither waits nor CPU starvation stay hidden.
-- Separate live or retained heap growth from cumulative allocation rate. Short-lived allocation churn can hurt CPU, throughput, and tail latency even when the live heap stays flat; do not treat high resident memory as a leak unless retained memory grows without bound or causes measurable pressure.
-- When On-CPU time dominates, separate algorithmic or allocation waste from hardware stalls (memory cache misses vs. core execution limits) before naming a low-level cause. Inspect active and blocked task counts alongside lock contention to catch unbounded fan-out or parked tasks invisible to CPU profiles.
+- Separate live or retained heap growth from cumulative allocation rate; short-lived allocation churn can hurt CPU and tail latency even when the live heap stays flat, and high resident memory is not a leak unless retained memory grows without bound or causes measurable pressure.
+- When On-CPU time dominates, separate algorithmic or allocation waste from hardware stalls before naming a low-level cause, and inspect active/blocked task counts alongside lock contention to catch unbounded fan-out or parked tasks.
 
 ## Estimate impact and report uncertainty
 
-- After gathering measurements, use Amdahl's law to bound speedup for serial work with unchanged remaining costs. For tail latency, trace slow requests and their queueing delays; aggregate time shares cannot bound percentile gains. With throughput across multiple concurrency levels, investigate saturation or retrograde scaling with direct contention or coherency evidence rather than guessing from curve shape alone.
-- Name the dominant cost (or list unresolved candidate limiters), the workload that exposed it, the limiting factor confirmed during measurement, and evidence that other sites are smaller. When stopping without confirmation, state the remaining hypotheses and the next observation that would distinguish them. Avoid random-change tuning or prescribing code fixes inside this skill.
+- After gathering measurements, use Amdahl's law to bound speedup for serial work with unchanged remaining costs, and trace slow requests and queueing delays for tail latency (aggregate time shares cannot bound percentile gains). Across concurrency levels, verify saturation or retrograde scaling with direct contention or coherency evidence rather than curve shape alone.
+- Name the dominant cost (or list unresolved candidate limiters), the workload that exposed it, the limiting factor confirmed during measurement, and evidence that other sites are smaller. When stopping without confirmation, state the remaining hypotheses and the next observation that would distinguish them; avoid random-change tuning or prescribing code fixes inside this skill.
 - Report latency distributions (median, tail percentiles, spread, sample count), throughput, error/timeout rates, and per-operation resource counts (allocations, bytes, query counts), together with workload parameters, build mode, and environment.
 
 ## Examples
