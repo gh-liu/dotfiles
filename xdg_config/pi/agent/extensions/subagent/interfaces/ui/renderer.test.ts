@@ -5,6 +5,7 @@ import { SessionTelemetry } from "../../infrastructure/telemetry.ts";
 import { createRealTheme } from "../../test-helpers.ts";
 import type { Details, TimelineEntry, ToolCallEntry } from "../../domain/types.ts";
 import { duration, formatTokenUsage, formatToolCall } from "./format.ts";
+import { formatJsForDisplay } from "./format-js.ts";
 import { configureRoleIcons } from "./role-icons.ts";
 import { createRenderCall, renderResult } from "./renderer.ts";
 
@@ -636,4 +637,40 @@ test("renderResult shimmers running thinking states on a real theme, keeps tool/
     if (savedNoColor === undefined) delete process.env.NO_COLOR;
     else process.env.NO_COLOR = savedNoColor;
   }
+});
+
+test("formatJsForDisplay expands minified codemode scripts and preserves clean or truncated code", () => {
+  const clean = "await tools.read({});\nawait tools.grep({});";
+  expect(formatJsForDisplay(clean)).toBe(clean);
+
+  const commented = "// @options: {\"timeout_ms\": 1000}\n// Score options\nreturn 1;";
+  expect(formatJsForDisplay(commented)).toBe(commented);
+
+  const minified =
+    'const paths=load("paths").filter(f=>f.startsWith("agents/skills/"));'
+    + 'const links=paths.flatMap(s=>[...load(s).matchAll(/\\]\\(([^\\s)]+(?:\\s+[^\\s)]+)?)\\)/gm)].filter(m=>!m[1].includes(\'://\')).map(m=>{const target=s.split(\'/\');target.pop();for(const part of m[1].split(\'#\')[0].split(\'/\'))part===\'..\'?target.pop():target.push(part);return [s,target.join(\'/\'),m[1].split(\'#\')[1]]}));'
+    + 'text({links:links.length,p99Gain:590/90,meanGain:100/90});';
+  const formatted = formatJsForDisplay(minified);
+  expect(formatted.split("\n").length).toBeGreaterThan(8);
+  expect(formatted).toContain('const paths = load("paths").filter(f => f.startsWith("agents/skills/"));');
+  expect(formatted).toContain("/\\]\\(([^\\s)]+(?:\\s+[^\\s)]+)?)\\)/gm");
+  expect(formatted).toContain("for (const part of m[1].split('#')[0].split('/'))");
+  expect(formatted).toContain("part === '..' ? target.pop() : target.push(part);");
+  expect(formatted).toContain("p99Gain: 590 / 90");
+
+  const truncated = 'const r=await Promise.allSettled([tools.bash({command:"git status --short",timeout:7}),tools.read({path:"a';
+  const truncOut = formatJsForDisplay(truncated);
+  expect(truncOut).toContain("const r = await Promise.allSettled(");
+  expect(truncOut).toContain('tools.read({ path: "a');
+
+  const demo =
+    'const pct=(xs,k)=>[xs.reduce((x,y)=>x+y,0)/xs.length,xs[Math.ceil(xs.length*k)-1]];'
+    + 'const files=r[0].status==="fulfilled"?String(r[0].value).split(/\\r?\\n/).filter(Boolean):[];'
+    + 'const hits=r[1].status==="fulfilled"?String(r[1].value).split(/\\r?\\n/).filter(Boolean).map(line=>{const m=line.match(/^([^:]+):(\\d+):/);return m?{file:m[1],line:Number(m[2])}:{raw:line.slice(0,40)}}):[];';
+  const demoOut = formatJsForDisplay(demo);
+  expect(demoOut).toContain("const pct = (xs, k) =>");
+  expect(demoOut).toContain("String(r[0].value)");
+  expect(demoOut).toContain(") : [];");
+  expect(demoOut).toContain("\n  .split(/\\r?\\n/).filter(Boolean).map(line => {\n    const m = line.match(");
+  expect(demoOut).toContain("\n  }) : [];");
 });

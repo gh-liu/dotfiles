@@ -7,6 +7,7 @@ import { getCapabilities, hyperlink } from "@earendil-works/pi-tui";
 import { ARGS_TRUNCATED_SUFFIX } from "../../domain/bounds.ts";
 import type { RunStatus, Thinking, ToolCallEntry } from "../../domain/types.ts";
 import { badgeIcon } from "./role-icons.ts";
+import { formatJsForDisplay } from "./format-js.ts";
 
 export const THINKING_COLOR: Record<Thinking, ThemeColor> = {
   off: "thinkingOff",
@@ -198,7 +199,7 @@ function highlightInlineBash(cmd: string, theme: Theme): string {
 }
 
 export function highlightJsLines(code: string, theme: Theme): string[] {
-  const clean = display(code.replace(/\r/g, "").trimEnd());
+  const clean = display(formatJsForDisplay(code));
   try {
     return highlightCode(clean, "javascript");
   } catch {
