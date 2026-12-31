@@ -324,7 +324,7 @@ function renderToolEntry(
   const durPart = entry.durationMs === undefined
     ? ""
     : theme.fg(durationColor(entry.durationMs, "tool"), ` ${duration(entry.durationMs)}`);
-  const summary = `${indent}${theme.fg(color, icon)} ${formatToolCall(entry, theme, expanded, cwd, nested, true)}`;
+  const summary = `${indent}${theme.fg(color, icon)} ${formatToolCall(entry, theme, expanded, cwd, nested, true, !expanded && parentName !== "codemode")}`;
   if (parentName === "codemode") {
     const durationWidth = visibleWidth(durPart);
     component.addChild({

@@ -1,6 +1,7 @@
 import type { ExtensionAPI, ExtensionContext, Theme, ToolExecutionEndEvent, ToolExecutionStartEvent, ToolExecutionUpdateEvent } from "@earendil-works/pi-coding-agent";
 import { Container, stripTerminalSequences, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
 import { afterEach, expect, test, vi } from "vitest";
+import { ARGS_TRUNCATED_SUFFIX } from "../../domain/bounds.ts";
 import { createRealTheme } from "../../test-helpers.ts";
 import type { Details, ToolCallEntry } from "../../domain/types.ts";
 import { SHIMMER_FRAME_MS } from "./shimmer.ts";
@@ -154,6 +155,57 @@ test("a long oracle task leaves room for live activity and fills the remaining r
   const narrow = renderWidgetRow(item, 80, theme, 3000);
   expect(stripTerminalSequences(narrow)).toMatch(/^● oracle · ◌: 请独立复审.*… · Thinking… · 2\.0s$/);
   expect(visibleWidth(narrow)).toBeGreaterThanOrEqual(79);
+});
+
+test("widget tool activities adapt to terminal width without fixed-char pre-truncation", () => {
+  const bashCmd = `npm run test -- ${"long-suite-name-".repeat(8)}end`;
+  expect(bashCmd.length).toBeGreaterThan(140);
+  const grepPattern = `pattern_${"segment_".repeat(8)}end`;
+  expect(grepPattern.length).toBeGreaterThan(60);
+  const findPattern = `**/${"nested-dir/".repeat(6)}*.ts`;
+  expect(findPattern.length).toBeGreaterThan(60);
+  const codemodeComment = `Inspect ${"detail ".repeat(13)}summary`;
+  expect(codemodeComment.length).toBeGreaterThan(90);
+  const mcpArgs = { query: `lookup_${"token_".repeat(15)}end` };
+  const mcpArgsJson = JSON.stringify(mcpArgs);
+  expect(mcpArgsJson.length).toBeGreaterThan(100);
+
+  const withEntry = (entry: ToolCallEntry) => run({ details: details({ entries: [entry] }) });
+
+  const bashRun = withEntry(call("b1", "bash", { command: bashCmd }));
+  const bashWide = stripTerminalSequences(renderWidgetRow(bashRun, 240, theme, 3000));
+  expect(bashWide).toContain(`bash $ ${bashCmd}`);
+
+  const bashMedium = renderWidgetRow(bashRun, 140, theme, 3000);
+  expect(visibleWidth(bashMedium)).toBeGreaterThan(120);
+  expect(visibleWidth(bashMedium)).toBeLessThanOrEqual(140);
+
+  for (const width of [80, 45]) {
+    const line = renderWidgetRow(bashRun, width, theme, 3000);
+    expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+    expect(stripTerminalSequences(line)).toMatch(width >= 80 ? /^● .*Review 配置.*bash.*2\.0s$/ : /^● .*Review.*bash.*2\.0s$/);
+  }
+
+  expect(stripTerminalSequences(renderWidgetRow(
+    withEntry(call("g1", "grep", { pattern: grepPattern })), 240, theme, 3000,
+  ))).toContain(`grep /${grepPattern}/`);
+
+  expect(stripTerminalSequences(renderWidgetRow(
+    withEntry(call("f1", "find", { pattern: findPattern })), 240, theme, 3000,
+  ))).toContain(`find ${findPattern}`);
+
+  expect(stripTerminalSequences(renderWidgetRow(
+    withEntry(call("c1", "codemode", { code: `// ${codemodeComment}\nreturn 1;` })), 240, theme, 3000,
+  ))).toContain(`codemode ${codemodeComment}`);
+
+  expect(stripTerminalSequences(renderWidgetRow(
+    withEntry(call("m1", "custom_mcp", mcpArgs)), 240, theme, 3000,
+  ))).toContain(`custom_mcp ${mcpArgsJson}`);
+
+  const truncatedBash = withEntry(call("b2", "bash", { command: `echo ${"x".repeat(90)}${ARGS_TRUNCATED_SUFFIX}` }));
+  const truncatedActivity = stripTerminalSequences(formatRunActivity(truncatedBash, theme));
+  expect(truncatedActivity).toContain(`echo ${"x".repeat(90)}…`);
+  expect(truncatedActivity).not.toContain(ARGS_TRUNCATED_SUFFIX);
 });
 
 function harness(settings: unknown = {}, dock = 6) {

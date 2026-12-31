@@ -236,7 +236,7 @@ function summarizeNestedChildren(children: ToolCallEntry[], runningParent: boole
   return `${theme.fg("muted", "(")}${list}${failPart}${theme.fg("muted", ")")}`;
 }
 
-function summarizeCodemodeScript(rawCode: string, codeLines: number | undefined, expanded: boolean): string {
+function summarizeCodemodeScript(rawCode: string, codeLines: number | undefined, noClip: boolean): string {
   const code = rawCode.endsWith(ARGS_TRUNCATED_SUFFIX)
     ? rawCode.slice(0, -ARGS_TRUNCATED_SUFFIX.length)
     : rawCode;
@@ -258,7 +258,7 @@ function summarizeCodemodeScript(rawCode: string, codeLines: number | undefined,
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith("// @options:"));
   const comment = lines[0]?.startsWith("//") ? lines[0].replace(/^\/\/\s*/, "").trim() : "";
-  if (comment) return clipInline(comment, 72, expanded);
+  if (comment) return clipInline(comment, 72, noClip);
   const totalLines = codeLines ?? (code ? code.split(/\r?\n/).length : 0);
   return totalLines > 0 ? `· ${totalLines} line${totalLines === 1 ? "" : "s"}` : "";
 }
@@ -270,6 +270,7 @@ export function formatToolCall(
   cwd?: string,
   nestedChildren?: ToolCallEntry[],
   linkPaths = false,
+  clipInlineArgs = !expanded,
 ): string {
   const parsed = parseJsonObject(call.argsJson);
   const formatPath = (rawPath: string) => {
@@ -282,7 +283,7 @@ export function formatToolCall(
       return `${boldTitle(theme, "codemode")}${summary ? ` ${summary}` : ""}`;
     }
     const rawCode = parsed && typeof parsed.code === "string" ? parsed.code : "";
-    const summary = summarizeCodemodeScript(rawCode, call.codeLines, expanded);
+    const summary = summarizeCodemodeScript(rawCode, call.codeLines, !clipInlineArgs);
     if (summary) return `${boldTitle(theme, "codemode")} ${theme.fg("muted", summary)}`;
     if (call.argsTruncated) return `${boldTitle(theme, "codemode")} ${theme.fg("muted", "· truncated")}`;
     return boldTitle(theme, "codemode");
@@ -295,11 +296,12 @@ export function formatToolCall(
           const stripped = parsed.command.endsWith(ARGS_TRUNCATED_SUFFIX);
           const rawCmd = stripped ? parsed.command.slice(0, -ARGS_TRUNCATED_SUFFIX.length) : parsed.command;
           const clean = singleLine(rawCmd);
-          const cmd = expanded || clean.length <= 80 ? clean : `${clean.slice(0, 79)}…`;
+          const clipped = clipInlineArgs && clean.length > 80;
+          const cmd = clipped ? `${clean.slice(0, 79)}…` : clean;
           const suffix = stripped
             ? expanded
               ? theme.fg("muted", ARGS_TRUNCATED_SUFFIX)
-              : clean.length <= 80 ? theme.fg("muted", "…") : ""
+              : clipped ? "" : theme.fg("muted", "…")
             : "";
           return `${boldTitle(theme, "bash")} ${theme.fg("bashMode", "$ ")}${highlightInlineBash(cmd, theme)}${suffix}`;
         }
@@ -335,7 +337,7 @@ export function formatToolCall(
       }
       case "grep": {
         if (typeof parsed.pattern === "string") {
-          const pat = clipInline(parsed.pattern, 48, expanded);
+          const pat = clipInline(parsed.pattern, 48, !clipInlineArgs);
           const trimmedPath = typeof parsed.path === "string" ? parsed.path.trim() : "";
           const inPath = trimmedPath ? ` ${theme.fg("dim", "in")} ${formatPath(trimmedPath)}` : "";
           return `${boldTitle(theme, "grep")} ${theme.fg("syntaxString", `/${pat}/`)}${inPath}`;
@@ -346,7 +348,7 @@ export function formatToolCall(
         if (typeof parsed.pattern === "string") {
           const trimmedPath = typeof parsed.path === "string" ? parsed.path.trim() : "";
           const inPath = trimmedPath ? ` ${theme.fg("dim", "in")} ${formatPath(trimmedPath)}` : "";
-          return `${boldTitle(theme, "find")} ${theme.fg("syntaxString", clipInline(parsed.pattern, 48, expanded))}${inPath}`;
+          return `${boldTitle(theme, "find")} ${theme.fg("syntaxString", clipInline(parsed.pattern, 48, !clipInlineArgs))}${inPath}`;
         }
         break;
       }
@@ -354,6 +356,6 @@ export function formatToolCall(
   }
 
   const cleanArgs = singleLine(call.argsJson);
-  const args = expanded || cleanArgs.length <= 80 ? cleanArgs : `${cleanArgs.slice(0, 77)}…`;
+  const args = !clipInlineArgs || cleanArgs.length <= 80 ? cleanArgs : `${cleanArgs.slice(0, 77)}…`;
   return `${boldTitle(theme, singleLine(call.name))}${args ? ` ${theme.fg("muted", args)}` : ""}`;
 }

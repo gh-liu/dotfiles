@@ -186,6 +186,32 @@ test("only codemode child summaries truncate to one line without resetting the b
   expect(component.render(120).map(stripTerminalSequences)).toContain(`  ✓ bash $ ${command} 81ms`);
 });
 
+test("collapsed running codemode child summaries adapt to wide widths while top-level bash stays clipped at 80 chars", () => {
+  const command = `echo ${"segment-".repeat(12)}end`;
+  expect(command.length).toBeGreaterThan(100);
+  const argsJson = JSON.stringify({ command });
+  const entries: ToolCallEntry[] = [
+    { kind: "tool", id: "direct", name: "bash", argsJson, status: "running", startedAt: 1_000 },
+    { kind: "tool", id: "root", name: "codemode", argsJson: '{"code":"a"}', status: "running", startedAt: 1_000 },
+    { kind: "tool", id: "child", parentId: "root", name: "bash", argsJson, status: "running", startedAt: 1_000 },
+  ];
+  const component = renderResult(
+    { content: [], details: makeDetails({ status: "running", entries }) },
+    { expanded: false, isPartial: true },
+    createRealTheme(),
+    {} as any,
+  );
+  const wide = component.render(180).map(stripTerminalSequences);
+  expect(wide).not.toContain(`… bash $ ${command}`);
+  expect(wide.some((line) => line.startsWith(`… bash $ ${command.slice(0, 79)}…`))).toBe(true);
+  expect(wide).toContain(`  … bash $ ${command}`);
+
+  const narrow = component.render(60).map(stripTerminalSequences);
+  const childNarrow = narrow.find((line) => line.startsWith("  … bash $ "));
+  expect(childNarrow).toMatch(/\.\.\.$/);
+  expect(visibleWidth(childNarrow!)).toBeLessThanOrEqual(60);
+});
+
 test("OSC 8 hyperlinks are emitted in renderer when supported, and omitted by default in formatToolCall", () => {
   setCapabilityOverrides({ hyperlinks: true });
   const readEntry: ToolCallEntry = {

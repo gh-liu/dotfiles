@@ -35,7 +35,9 @@ export function formatRunActivity(run: WidgetRun, theme: Theme, now = Date.now()
   const nested = latest.name === "codemode" ? running.filter((entry) => entry.parentId === latest.id) : [];
   const child = nested.at(-1);
   const cwd = details?.effectiveCwd ?? run.cwd;
-  const text = child ? `codemode${SEPARATOR}${formatToolCall(child, theme, false, cwd)}` : formatToolCall(latest, theme, false, cwd);
+  const text = child
+    ? `codemode${SEPARATOR}${formatToolCall(child, theme, false, cwd, undefined, false, false)}`
+    : formatToolCall(latest, theme, false, cwd, undefined, false, false);
   const extra = roots.length - 1 + Math.max(0, nested.length - 1);
   return extra ? `${text} (+${extra})` : text;
 }
