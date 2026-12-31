@@ -134,6 +134,9 @@ if [[ -f "$USERPLUGINSHOME/fzf-tab/fzf-tab.plugin.zsh" ]] && (( $+commands[fzf] 
 	(( $+functions[enable-fzf-tab] )) || source "$USERPLUGINSHOME/fzf-tab/fzf-tab.plugin.zsh"
 
 	zstyle ':fzf-tab:*' use-fzf-default-opts yes
+	# Account for --border=rounded (2 extra lines) and keep previews usable on small lists.
+	zstyle ':fzf-tab:*' fzf-pad 4
+	zstyle ':fzf-tab:*' fzf-min-height 15
 	zstyle ':fzf-tab:*' switch-group '<' '>'
 
 	zstyle ':fzf-tab:complete:cd:*'          fzf-preview 'ls -la $realpath 2>/dev/null'
@@ -142,6 +145,7 @@ if [[ -f "$USERPLUGINSHOME/fzf-tab/fzf-tab.plugin.zsh" ]] && (( $+commands[fzf] 
 	zstyle ':fzf-tab:complete:(kill|ps):argument-rest' fzf-preview \
 		'[[ $group == "[process ID]" ]] && ps -p $word -o pid,ppid,user,%cpu,%mem,etime,command'
 	zstyle ':fzf-tab:complete:(kill|ps):argument-rest' fzf-flags --preview-window=down:3:wrap
+	zstyle ':fzf-tab:complete:(kill|ps):argument-rest' fzf-pad 9
 	zstyle ':fzf-tab:complete:git-(add|diff|restore):*' fzf-preview \
 		'git diff --color=always -- $word 2>/dev/null | head -n 200'
 	zstyle ':fzf-tab:complete:git-(log|show|checkout|switch):*' fzf-preview \
