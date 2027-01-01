@@ -1,8 +1,8 @@
 ## Codemode
 
-For bulk or multi-step work, split execution into two loops: run the inner loop in `codemode` (fetch, filter, run checks, triage noisy items with `models.classify`, and persist progress/results with `store()`/`load()`), and return only high-signal or high-risk items to the outer loop for reasoning and strategy adjustment.
+Use `codemode` to batch independent calls, process large results, or run repeated checks. Return the evidence, exceptions, and uncertainties needed for the next decision. Use `store()`/`load()` for small state needed across calls.
 
-Use `models.classify` for bulk triage rather than as a sole gate—keep deterministic checks and explicit rules for high-risk paths. Pi exposes decision models such as Jev under the `classifier` model type; this is an API category, not a claim that Jev is a chat model. Google's Gemini Decisions API (`gemini-decision-2`) is not supported via Pi's `codemode` (`models.classify`); call it directly via `google-genai` (`>= 3.2`, `v1beta`) or REST using `GEMINI_API_KEY` — consult https://aistudio.google.com/docs/decisions-api.
+For repeated judgments that deterministic checks cannot settle, consider an authorized `classifier`. Pi exposes System One / decision models such as Jev under the `classifier` model type; this is an API category, not a claim that Jev is a text classifier or chat model. External decision APIs not exposed as `classifier` (such as Gemini Decisions API) must be called via their SDK/API instead of `models.classify`. Verify consequential findings against primary evidence.
 
 If a codemode script fails with a syntax error, fix the script before retrying; do not treat that as evidence that the underlying tool or model is unavailable.
 
@@ -14,4 +14,4 @@ Prefer Pi's built-in Mermaid renderer for `flowchart`, `sequenceDiagram`, `state
 
 Keep diagrams within the terminal width. Prefer `TB`/`TD` flowcharts, short labels, and few parallel branches.
 
-If the diagram is unsupported or hard to read in the terminal, render a PNG locally and display it via `read` or `image()` in `codemode`.
+If Mermaid is unsupported or hard to read, prefer a simpler diagram, table, or text. Render a PNG only when useful and writing files is permitted.
