@@ -148,7 +148,8 @@ install_bunjs() {
 	if have_cmd bun; then
 		bun upgrade
 	else
-		curl -fsSL https://bun.sh/install | bash
+		# Prevent bun.sh/install from editing shell rc files or adding completions.
+		curl -fsSL https://bun.sh/install | SHELL=/bin/sh bash
 	fi
 }
 
