@@ -21,13 +21,21 @@
 ---| "client.font.increase"
 ---| "client.font.reset"
 ---| "client.host.add"
+---| "client.host.close_port_forward"
+---| "client.host.connect"
+---| "client.host.disconnect"
 ---| "client.host.forward_port"
 ---| "client.host.remove"
 ---| "client.host.switch"
 ---| "client.key.forward"
+---| "client.key_hints.show"
+---| "client.list.next"
+---| "client.list.previous"
 ---| "client.mode.enter"
 ---| "client.mode.exit"
 ---| "client.mode.exit_all"
+---| "client.navigate.back"
+---| "client.navigate.forward"
 ---| "client.notice.dismiss"
 ---| "client.onboarding"
 ---| "client.pair_device"
@@ -37,8 +45,13 @@
 ---| "client.prompt.next"
 ---| "client.prompt.previous"
 ---| "client.quick_look"
+---| "client.quick_terminal.toggle"
+---| "client.scroll.bottom"
+---| "client.scroll.lines"
 ---| "client.scroll.page_down"
 ---| "client.scroll.page_up"
+---| "client.scroll.pages"
+---| "client.scroll.top"
 ---| "client.server.restart"
 ---| "client.setting.developer.experimental.new_quick_switcher"
 ---| "client.setting.developer.experimental.terminal_anchor"
@@ -47,16 +60,15 @@
 ---| "client.setting.interface.active_panes.active_border_animation"
 ---| "client.setting.interface.active_panes.active_border_color"
 ---| "client.setting.interface.active_panes.active_border_opacity"
----| "client.setting.interface.active_panes.fade"
----| "client.setting.interface.active_panes.inactive_window"
 ---| "client.setting.interface.animation.style"
 ---| "client.setting.interface.app_icon.selection"
 ---| "client.setting.interface.app_icon.show_app_icon"
----| "client.setting.interface.appearance.glass"
 ---| "client.setting.interface.appearance.scheme"
 ---| "client.setting.interface.appearance.style"
 ---| "client.setting.interface.appearance.tint"
----| "client.setting.interface.gestures.use_gestures"
+---| "client.setting.interface.inactive_panes.content_opacity"
+---| "client.setting.interface.inactive_panes.surface_opacity"
+---| "client.setting.interface.keyboard_trackpad.use_gestures"
 ---| "client.setting.interface.launch.show_window"
 ---| "client.setting.interface.pane_padding.color"
 ---| "client.setting.interface.pane_padding.horizontal"
@@ -67,11 +79,13 @@
 ---| "client.setting.interface.splits_focus.autobalance"
 ---| "client.setting.interface.splits_focus.focus_follows_mouse"
 ---| "client.setting.interface.tab_behavior.fill"
+---| "client.setting.interface.tab_closing.last_tab"
 ---| "client.setting.interface.tabs.color"
 ---| "client.setting.interface.tabs.count"
 ---| "client.setting.interface.tabs.shell_icon_theme"
 ---| "client.setting.interface.toolbar.auto_hide_toolbar"
 ---| "client.setting.interface.toolbar.layout"
+---| "client.setting.interface.undo_close.confirm"
 ---| "client.setting.interface.window.sidebar_swipe"
 ---| "client.setting.interface.window.sidebar_text_size"
 ---| "client.setting.interface.window.window_width"
@@ -95,6 +109,7 @@
 ---| "client.setting.terminal.advanced_fonts.ligatures"
 ---| "client.setting.terminal.advanced_fonts.smoothing"
 ---| "client.setting.terminal.advanced_fonts.synthesize"
+---| "client.setting.terminal.colors.bold_bright"
 ---| "client.setting.terminal.colors.contrast"
 ---| "client.setting.terminal.colors.display_p3"
 ---| "client.setting.terminal.colors.palette"
@@ -107,6 +122,7 @@
 ---| "client.setting.terminal.keyboard.option"
 ---| "client.setting.terminal.keyboard.sequence_hints"
 ---| "client.setting.terminal.links.custom_schemes"
+---| "client.setting.terminal.new_sessions.default_folder"
 ---| "client.setting.terminal.path_browser.recent_paths"
 ---| "client.setting.terminal.resizing.smooth"
 ---| "client.setting.terminal.scrolling.smooth"
@@ -132,8 +148,6 @@
 ---| "client.sidebar.activity.toggle"
 ---| "client.sidebar.filter.focus"
 ---| "client.sidebar.toggle"
----| "client.tab.back"
----| "client.tab.back.in_session"
 ---| "client.tab.close"
 ---| "client.tab.close_others"
 ---| "client.tab.goto"
@@ -141,13 +155,14 @@
 ---| "client.tab.move.backward"
 ---| "client.tab.move.forward"
 ---| "client.tab.move_to_new_window"
+---| "client.tab.move_to_next_session"
+---| "client.tab.move_to_previous_session"
 ---| "client.tab.mute"
 ---| "client.tab.new"
 ---| "client.tab.next"
 ---| "client.tab.previous"
----| "client.tab.recent"
----| "client.tab.recent.in_session"
 ---| "client.tab.rename"
+---| "client.tab.unread"
 ---| "client.tab_style.toggle"
 ---| "client.theme.change"
 ---| "client.theme.import"
@@ -159,6 +174,7 @@
 ---| "client.update.set_automation"
 ---| "client.update.set_channel"
 ---| "client.update.status"
+---| "client.url.open"
 ---| "client.version.copy"
 ---| "client.visibility.toggle"
 ---| "client.window.close"
@@ -187,13 +203,8 @@
 ---| "pane.focus.left"
 ---| "pane.focus.right"
 ---| "pane.focus.up"
----| "pane.focus_back"
----| "pane.focus_back.in_session"
----| "pane.focus_back.in_tab"
 ---| "pane.focus_next"
 ---| "pane.focus_previous"
----| "pane.focus_recent"
----| "pane.focus_recent.in_tab"
 ---| "pane.go_to"
 ---| "pane.go_to_directory"
 ---| "pane.insert_file"
@@ -222,7 +233,6 @@
 ---| "pane.split.up"
 ---| "pane.view_activity"
 ---| "pane.zoom"
----| "session.back"
 ---| "session.close"
 ---| "session.collapse"
 ---| "session.collapse_others"
@@ -231,11 +241,11 @@
 ---| "session.new.on_host"
 ---| "session.next"
 ---| "session.previous"
----| "session.recent"
 ---| "session.refresh"
 ---| "session.rename"
 ---| "session.select"
 ---| "session.switch"
+---| "session.undo_close"
 
 ---@class RexBlockCloseArgs
 ---The block to close. It may be a detached block. Send this or window_id, not both.
@@ -244,6 +254,8 @@
 ---@field keep_last? boolean
 ---The session that holds the block.
 ---@field session_id string
+---If true, hold the block for about a minute so that the calling client can bring it back with client.undo_close. Send it when a person closed the block. It only has an effect for a client attached to the session, and for a block that is in a window and has started.
+---@field undoable? boolean
 ---The window whose focused block to close. It doesn't have to be the active window. Send this or block_id, not both.
 ---@field window_id? string
 
@@ -367,6 +379,14 @@
 ---Use light or dark appearance, or toggle the currently visible appearance.
 ---@field mode "light"|"dark"|"toggle"
 
+---@class RexClientHostConnectActionArgs
+---A saved host's name or identifier. If omitted, the action lists the hosts to choose from.
+---@field host? string
+
+---@class RexClientHostDisconnectActionArgs
+---A saved host's name or identifier. If omitted, the action lists the hosts to choose from.
+---@field host? string
+
 ---@class RexClientInspectArgs
 ---The client to describe. It can be any client, not only the one calling.
 ---@field client_id string
@@ -433,7 +453,7 @@
 ---@field display string
 ---The client's Unix group ID. Only for kind peer.
 ---@field gid? nil|integer
----How the server identified the client: 'peer' (Unix socket credentials), 'windows_peer' (named pipe credentials), 'tailscale' (a Tailscale login), or 'anonymous' (not identified). Show a kind you don't know by its name.
+---How the server identified the client: 'peer' (Unix socket credentials), 'windows_peer' (named pipe credentials), 'tailscale' (a Tailscale login), 'paired_device' (a paired device), or 'anonymous' (not identified). Show a kind you don't know by its name.
 ---@field kind string
 ---The client's Tailscale login name, usually an email address. For display only.
 ---@field login_name? string
@@ -449,7 +469,7 @@
 ---@field sid? string
 ---The Tailscale tags of the client's device. Any tag means the client is a machine, such as a CI runner, not a person.
 ---@field tags? nil|string[]
----How the client first reached Rex: 'unix', 'named_pipe', 'tcp', or 'tailscale'. A login server passes it on unchanged.
+---How the client first reached Rex: 'unix', 'named_pipe', 'tcp', 'tailscale', or 'pairing'. A login server passes it on unchanged. Show a transport you don't know by its name.
 ---@field transport string
 ---The client's Unix user ID. Only for kind peer.
 ---@field uid? nil|integer
@@ -697,7 +717,7 @@
 ---@field display string
 ---The client's Unix group ID. Only for kind peer.
 ---@field gid? nil|integer
----How the server identified the client: 'peer' (Unix socket credentials), 'windows_peer' (named pipe credentials), 'tailscale' (a Tailscale login), or 'anonymous' (not identified). Show a kind you don't know by its name.
+---How the server identified the client: 'peer' (Unix socket credentials), 'windows_peer' (named pipe credentials), 'tailscale' (a Tailscale login), 'paired_device' (a paired device), or 'anonymous' (not identified). Show a kind you don't know by its name.
 ---@field kind string
 ---The client's Tailscale login name, usually an email address. For display only.
 ---@field login_name? string
@@ -713,7 +733,7 @@
 ---@field sid? string
 ---The Tailscale tags of the client's device. Any tag means the client is a machine, such as a CI runner, not a person.
 ---@field tags? nil|string[]
----How the client first reached Rex: 'unix', 'named_pipe', 'tcp', or 'tailscale'. A login server passes it on unchanged.
+---How the client first reached Rex: 'unix', 'named_pipe', 'tcp', 'tailscale', or 'pairing'. A login server passes it on unchanged. Show a transport you don't know by its name.
 ---@field transport string
 ---The client's Unix user ID. Only for kind peer.
 ---@field uid? nil|integer
@@ -764,6 +784,14 @@
 ---@field message string
 
 ---@class RexClientReplyResult
+
+---@class RexClientScrollLinesActionArgs
+---How many rows to scroll. Negative scrolls back through the scrollback.
+---@field count integer
+
+---@class RexClientScrollPagesActionArgs
+---How many pages to scroll, where 0.5 is half a page. Negative scrolls back through the scrollback.
+---@field count number
 
 ---@class RexClientSetLabelArgs
 ---The label to set, such as studio. An empty string removes it. At most 64 bytes, with no control characters.
@@ -837,29 +865,17 @@
 ---The number to set. A number outside the setting's range moves to the nearest end of it.
 ---@field value? number
 
----@class RexClientSettingInterfaceActivePanesFadeActionArgs
----The choice to select. Omit to move to the next choice.
----@field value? "off"|"surface"|"content"|"both"
-
----@class RexClientSettingInterfaceActivePanesInactiveWindowActionArgs
----true turns the setting on and false turns it off. Omit to toggle.
----@field value? boolean
-
 ---@class RexClientSettingInterfaceAnimationStyleActionArgs
 ---The choice to select. Omit to move to the next choice.
 ---@field value? "snappy"|"natural"|"off"
 
 ---@class RexClientSettingInterfaceAppIconSelectionActionArgs
 ---The choice to select. Omit to move to the next choice.
----@field value? "default"|"bright"|"twilight"
+---@field value? "default"|"bright"|"twilight"|"vibe"|"shell"|"spook"
 
 ---@class RexClientSettingInterfaceAppIconShowAppIconActionArgs
 ---The choice to select. Omit to move to the next choice.
 ---@field value? "dock_and_menu_bar"|"dock_only"|"menu_bar_only"
-
----@class RexClientSettingInterfaceAppearanceGlassActionArgs
----true turns the setting on and false turns it off. Omit to toggle.
----@field value? boolean
 
 ---@class RexClientSettingInterfaceAppearanceSchemeActionArgs
 ---The choice to select. Omit to move to the next choice.
@@ -873,7 +889,27 @@
 ---true turns the setting on and false turns it off. Omit to toggle.
 ---@field value? boolean
 
----@class RexClientSettingInterfaceGesturesUseGesturesActionArgs
+---@class RexClientSettingInterfaceInactivePanesContentOpacityActionArgs
+---How many steps to lower the number by, as the Settings control steps.
+---@field decrease? integer
+---How many steps to raise the number by, as the Settings control steps.
+---@field increase? integer
+---true restores the setting's default.
+---@field reset? boolean
+---The number to set. A number outside the setting's range moves to the nearest end of it.
+---@field value? number
+
+---@class RexClientSettingInterfaceInactivePanesSurfaceOpacityActionArgs
+---How many steps to lower the number by, as the Settings control steps.
+---@field decrease? integer
+---How many steps to raise the number by, as the Settings control steps.
+---@field increase? integer
+---true restores the setting's default.
+---@field reset? boolean
+---The number to set. A number outside the setting's range moves to the nearest end of it.
+---@field value? number
+
+---@class RexClientSettingInterfaceKeyboardTrackpadUseGesturesActionArgs
 ---true turns the setting on and false turns it off. Omit to toggle.
 ---@field value? boolean
 
@@ -929,6 +965,10 @@
 ---true turns the setting on and false turns it off. Omit to toggle.
 ---@field value? boolean
 
+---@class RexClientSettingInterfaceTabClosingLastTabActionArgs
+---The choice to select. Omit to move to the next choice.
+---@field value? "close_session"|"keep_session"
+
 ---@class RexClientSettingInterfaceTabsColorActionArgs
 ---The choice to select. Omit to move to the next choice.
 ---@field value? "always"|"active_panes"|"active_tabs"|"never"
@@ -954,6 +994,10 @@
 ---@class RexClientSettingInterfaceToolbarLayoutActionArgs
 ---The choice to select. Omit to move to the next choice.
 ---@field value? "above"|"left"|"right"
+
+---@class RexClientSettingInterfaceUndoCloseConfirmActionArgs
+---The choice to select. Omit to move to the next choice.
+---@field value? "never"|"automatic"|"always"
 
 ---@class RexClientSettingInterfaceWindowSidebarSwipeActionArgs
 ---The choice to select. Omit to move to the next choice.
@@ -1099,6 +1143,10 @@
 ---true turns the setting on and false turns it off. Omit to toggle.
 ---@field value? boolean
 
+---@class RexClientSettingTerminalColorsBoldBrightActionArgs
+---The choice to select. Omit to move to the next choice.
+---@field value? "off"|"always"|"light_themes"|"dark_themes"
+
 ---@class RexClientSettingTerminalColorsContrastActionArgs
 ---true turns the setting on and false turns it off. Omit to toggle.
 ---@field value? boolean
@@ -1152,6 +1200,10 @@
 ---@class RexClientSettingTerminalLinksCustomSchemesActionArgs
 ---The choice to select. Omit to move to the next choice.
 ---@field value? "ask"|"always"|"never"
+
+---@class RexClientSettingTerminalNewSessionsDefaultFolderActionArgs
+---The text to set.
+---@field value string
 
 ---@class RexClientSettingTerminalPathBrowserRecentPathsActionArgs
 ---true turns the setting on and false turns it off. Omit to toggle.
@@ -1250,6 +1302,14 @@
 ---The identifier that the tab's server assigned to its window. If omitted, the selected tab.
 ---@field window_id? string
 
+---@class RexClientTabUnreadActionArgs
+---The pane to mark. If omitted, a pane of the tab window_id names, or else the selected tab's focused pane.
+---@field block_id? string
+---true marks the tab or pane as unread and false marks it read. Omit to toggle.
+---@field unread? boolean
+---The identifier that the tab's server assigned to its window. If omitted, the tab that holds block_id, or else the selected tab.
+---@field window_id? string
+
 ---@class RexClientThemeChangeActionArgs
 ---Theme name or ID to fuzzy-match. Omit to open the theme picker.
 ---@field name? string
@@ -1258,13 +1318,67 @@
 ---Absolute path of a Ghostty theme or iTerm color file on this machine.
 ---@field path string
 
+---@class RexClientUndoCloseArgs
+
+---@class RexClientUndoCloseResult
+---The reopened block, or the focused block of the reopened window. For a session that came back, it is the focused block of its active window. Left out if that window has no focused block.
+---@field block_id? string
+---The session that holds what came back, or the session that came back. It may not be the session the client is showing.
+---@field session_id? string
+---The window that holds the reopened block, or the reopened window. It is that session's active window. For a session that came back, it is the session's active window, and is left out if the session has none.
+---@field window_id? string
+
 ---@class RexClientUpdateSetAutomationActionArgs
 ---notify offers a found update, download also downloads it, and install also relaunches into it once Rex is out of sight.
 ---@field level "notify"|"download"|"install"
 
 ---@class RexClientUpdateSetChannelActionArgs
----preview follows tagged builds for testers, and snapshot follows every commit that passes CI.
----@field channel "preview"|"snapshot"
+---stable follows releases for everyone, preview follows tagged builds for testers, and snapshot follows every commit that passes CI.
+---@field channel "stable"|"preview"|"snapshot"
+
+---@class RexClientUrlOpenActionArgs
+---The URL to open, with its scheme, such as https://example.com.
+---@field url string
+
+---@class RexComSuperlogicalFsDownloadBeginArgs
+---The files and directories to send. Each is absolute, or starts with ~ for the home directory, or is relative to the block's working directory, and may be a pattern with *, ? and [...] as Go's filepath.Match reads them. On Windows, a path that starts with a single slash or backslash is read the way Windows reads it. /C:/x means C:\x, so the path from a file:///C:/x URL can be sent unchanged, and \x means x at the top of the working directory's drive. Percent escapes such as %20 are not decoded. A path or pattern that matches nothing fails the request. Each match becomes one top-level entry of the tar, named after the last part of its path.
+---@field paths nil|string[]
+---Send directories, with everything in them. Without it a directory among the matches fails the request.
+---@field recursive? boolean
+---The ref for the download's data stream: download: followed by a UUID the client chooses, in canonical form.
+---@field ref string
+
+---@class RexComSuperlogicalFsDownloadBeginResult
+---How many files, directories and symbolic links the tar will hold in all.
+---@field entries integer
+---How long the ticket stays valid after the server issues it, in milliseconds. A download whose stream has not arrived by then is given up.
+---@field expires_in_ms integer
+---How many top-level entries the tar will hold.
+---@field roots integer
+---How many bytes of file content the tar will hold.
+---@field size integer
+---The single-use ticket for the download's data stream.
+---@field ticket string
+
+---@class RexComSuperlogicalFsUploadBeginArgs
+---How many files, directories and symbolic links the tar will hold in all, top-level entries included.
+---@field entries integer
+---Where the files go. If it is an existing directory, each top-level entry of the tar goes inside it. Otherwise the directory that would hold it must exist, the tar must have exactly one top-level entry, and that entry takes this name, replacing a file already there. A trailing separator says it must be a directory. Absolute, or starting with ~ for the home directory, or relative to the block's working directory. Empty means the working directory. On Windows, a path that starts with a single slash or backslash is read the way Windows reads it. /C:/x means C:\x, so the path from a file:///C:/x URL can be sent unchanged, and \x means x at the top of the working directory's drive. Percent escapes such as %20 are not decoded.
+---@field path? string
+---The ref for the upload's data stream: upload: followed by a UUID the client chooses, in canonical form.
+---@field ref string
+---How many top-level entries the tar will hold. At least 1.
+---@field roots integer
+---How many bytes of file content the tar will hold. The upload is refused if the destination's filesystem has too little room for them.
+---@field size integer
+
+---@class RexComSuperlogicalFsUploadBeginResult
+---How long the ticket stays valid after the server issues it, in milliseconds. An upload whose stream has not arrived by then is given up.
+---@field expires_in_ms integer
+---The absolute path of the destination, for showing to people.
+---@field path string
+---The single-use ticket for the upload's data stream.
+---@field ticket string
 
 ---@class RexComSuperlogicalOnboardingSetStepArgs
 ---The step to move to. Empty means the first step.
@@ -1327,7 +1441,7 @@
 ---@class RexComSuperlogicalTerminalDownloadBeginArgs
 ---The version of the copy the client already has, from an earlier result for the same path. If the file still has it, the result has not_modified and no ticket.
 ---@field if_none_match? string
----The file to download. A relative path is relative to the working directory of the terminal's foreground process, and a leading ~ is the home directory.
+---The file to download. A relative path is relative to the working directory of the terminal's foreground process, and a leading ~ is the home directory. On Windows, /C:/x names C:\x, so the path of a file:///C:/x URL can be sent as it is, and any other path that starts with a single slash or backslash, such as \x, is on the drive of the working directory. Percent escapes are not decoded.
 ---@field path string
 ---The data reference for the file's stream: download: followed by a new UUID in lower-case canonical form, which the client chooses.
 ---@field ref string
@@ -1409,7 +1523,7 @@
 ---@field files? boolean
 ---The most entries to return. Zero, negative, or left out means 2000.
 ---@field limit? integer
----The directory to list: an absolute path, ~ or a path under ~/ for the home directory, or a path relative to the working directory of the terminal's foreground process. Empty lists that working directory.
+---The directory to list: an absolute path, ~ or a path under ~/ for the home directory, or a path relative to the working directory of the terminal's foreground process. Empty lists that working directory. On Windows, /C:/x names C:\x, so the path of a file:///C:/x URL can be sent as it is, and any other path that starts with a single slash or backslash, such as \x, is on the drive of the working directory. Percent escapes are not decoded.
 ---@field path? string
 ---Keep only entries whose names start with this text, ignoring case. Use it to narrow a listing that came back truncated.
 ---@field prefix? string
@@ -1583,6 +1697,45 @@
 ---The program's exit code, or -1 if it has none, as when a signal ended it.
 ---@field exit_code integer
 
+---@class RexComSuperlogicalTerminalProgramResumeRecordsArgs
+
+---@class RexComSuperlogicalTerminalProgramResumeRecordsResult
+---The terminal's records, newest report first. An empty array when it has none, including when the terminal doesn't support Program Resume.
+---@field records RexComSuperlogicalTerminalProgramResumeRecordsResultRecordsItem[]
+
+---@class RexComSuperlogicalTerminalProgramResumeRecordsResultRecordsItem
+---True for the one record a restart of the terminal would resume. Left out for the others.
+---@field chosen? boolean
+---The command that starts the program again, as a list of arguments that begins with the program. For a trusted record, it is the command a restart would run, which Rex builds from the rule and the command line the process was started with. Otherwise it is the reported command, or only the program's name for a detected record. It can hold a secret, such as a token passed as a flag, so don't log it.
+---@field command string[]
+---The directory to run the command in. Left out when it isn't known, and the program then starts where a new shell would.
+---@field cwd? string
+---The environment variables a restart would set for command, as NAME=value entries sorted by name. Set only for a trusted record, and left out when there are none. Rex reads them from the environment the process was started with, and the trust rule decides which of them come back. A value can hold a secret, so don't log it.
+---@field env? string[]
+---The process the record belongs to. name is empty if the process exited before the server read its name.
+---@field owner RexComSuperlogicalTerminalProgramResumeRecordsResultRecordsItemOwner
+---The last element of the command's program, such as claude. Show it to name the record.
+---@field program string
+---The time the report gave, as an RFC 3339 timestamp. For a detected record, the time the terminal detected the program.
+---@field reported_at string
+---The command from the report, when it differs from command. Left out when they are the same. It can hold a secret, so don't log it.
+---@field reported_command? string[]
+---The name of the rule that trusts the record, such as claude. Set only when trusted is true.
+---@field rule? string
+---Where the record came from. Left out when the program reported the record itself. 'detected': the program never reported, and a trust rule with detect set named it while it ran in the terminal's foreground. Rex built the command from the command line the program was started with. Treat a value you don't know as a record that no report set, and show it like any other.
+---@field source? string
+---True if Rex would run the command without asking the user first, because a trust rule names the start of it. Left out for a record that isn't trusted.
+---@field trusted? boolean
+---Why Rex doesn't trust the record. 'wrapped': its process runs under a program, such as bwrap, that running the command alone would leave out. 'no_rule': no trust rule names the command. 'program_differs': its process isn't the program the command starts. 'flag_not_listed': its process was started with a flag the rule doesn't list. 'flag_value': a flag's values don't fit the rule. 'word_excepted': its process was started with a subcommand, such as run in crush run, that the rule lists in except because it means there is no interactive session. 'flags_differ': the command goes on after the part the rule names, and the rule allows nothing there. 'extra_argument': a detected program's command line has an argument that the rule doesn't name. 'dir_not_allowed': the command would start outside the directories the rule allows. 'launch_unreadable': the server couldn't read its process's command line. 'config_incomplete': init.lua failed before it finished loading, so nothing is trusted. Treat a value you don't know as not trusted, for a reason you can't name. Left out when there is no reason to give.
+---@field untrusted_reason? string
+
+---The process the record belongs to. name is empty if the process exited before the server read its name.
+---@class RexComSuperlogicalTerminalProgramResumeRecordsResultRecordsItemOwner
+---The process's name, found the same way as name in the result of process. Compare it as well as pid, because the system reuses process IDs.
+---@field name string
+---The process ID.
+---@field pid integer
+
 ---@class RexComSuperlogicalTerminalProgramStatusArgs
 
 ---@class RexComSuperlogicalTerminalProgramStatusResult
@@ -1735,7 +1888,7 @@
 ---@class RexComSuperlogicalTunnelInfoArgs
 
 ---@class RexComSuperlogicalTunnelInfoResult
----For a listen tunnel, the IP address and port it listens on, including the port it picked if it was asked for port 0. Left out for a dial tunnel.
+---For a listen tunnel, the IP address and port it listens on, including the port it picked if it was asked for port 0, or the absolute path of the Unix socket it listens on. A path starts with a slash, which an IP address and port never do. Left out for a dial tunnel.
 ---@field address? string
 ---For a dial tunnel, where the owner said it listens, if it said. Left out for a listen tunnel.
 ---@field client_address? string
@@ -1747,7 +1900,11 @@
 ---@field flavor string
 ---The client that owned the tunnel most recently. It stays set after the tunnel loses its owner, as it does as soon as the owner's connection drops, so it can be the owner of a tunnel that has none now. Left out if the tunnel has had no owner since it was created or restored.
 ---@field last_owner? string
----For a dial tunnel, the host and port it connects to. Left out for a listen tunnel.
+---For a tunnel on a Unix socket, the path option it was created with, exactly as it was sent. target or address holds the path the server resolved it to, which differs for a path that started with ~/. Left out for a tunnel on a TCP address.
+---@field requested_path? string
+---True for a listen tunnel that is the SSH agent of the terminals in its session. address holds the Unix socket the server chose for it. Left out otherwise.
+---@field ssh_agent? boolean
+---For a dial tunnel, the host and port it connects to, or the absolute path of the Unix socket it connects to. A path starts with a slash, which a host and port never do. Left out for a listen tunnel.
 ---@field target? string
 
 ---@class RexDataConnectArgs
@@ -1765,6 +1922,30 @@
 ---@field expires_in_ms integer
 ---A single-use ticket to send in the HELLO message that opens the data connection. Only a data connection from the same user can use it.
 ---@field ticket string
+
+---@class RexFocusHistoryReverseArgs
+---The cursor from an earlier result, to keep stepping back from where that call stopped. Leave it out to start from where focus is now.
+---@field cursor? integer
+---Only go back to a block in another session than this one.
+---@field not_session_id? string
+---Only go back to a block in another window than this one.
+---@field not_window_id? string
+---Only go back to a block in this session. The client must be attached to it.
+---@field session_id? string
+---Only go back to a block in this window.
+---@field window_id? string
+
+---@class RexFocusHistoryReverseResult
+---The block focus moved to.
+---@field block_id? string
+---Pass this as cursor in the next call to keep stepping back.
+---@field cursor? integer
+---Whether the call moved focus. False means no place the request allows was left to go back to, and the other fields are left out.
+---@field reversed boolean
+---The session that holds the block focus moved to. It may not be the session the client is showing.
+---@field session_id? string
+---The window that holds the block focus moved to. It is that session's active window.
+---@field window_id? string
 
 ---@class RexHostsListArgs
 
@@ -1881,7 +2062,9 @@
 ---@class RexPaneCopyModeMoveActionArgs
 ---How many times to repeat the motion. The default is the count typed before it, or 1.
 ---@field count? integer
----@field to "left"|"right"|"up"|"down"|"word_forward"|"word_backward"|"word_end"|"big_word_forward"|"big_word_backward"|"big_word_end"|"line_start"|"line_first_non_blank"|"line_end"|"screen_top"|"screen_middle"|"screen_bottom"|"half_page_up"|"half_page_down"|"page_up"|"page_down"|"history_top"|"history_bottom"|"paragraph_backward"|"paragraph_forward"
+---Whether to start a character selection at the cursor when there isn't one, so the motion extends it, as Shift with a movement key does in Windows Terminal's mark mode. The default is false.
+---@field select? boolean
+---@field to "left"|"right"|"up"|"down"|"word_forward"|"word_backward"|"word_end"|"big_word_forward"|"big_word_backward"|"big_word_end"|"line_start"|"line_first_non_blank"|"line_end"|"screen_top"|"screen_middle"|"screen_bottom"|"half_page_up"|"half_page_down"|"page_up"|"page_down"|"scroll_up"|"scroll_down"|"history_top"|"history_bottom"|"paragraph_backward"|"paragraph_forward"|"matching_bracket"
 
 ---@class RexPaneCopyModeSearchActionArgs
 ---@field direction "forward"|"backward"
@@ -1925,6 +2108,7 @@
 ---@field block_id string
 ---@field call RexRuntimeCall
 ---@field client RexRuntimeClient
+---@field client_id string
 ---Exported by Rex; no signature schema is available.
 ---@field every function
 ---@field exec RexRuntimeExec
@@ -1935,6 +2119,7 @@
 ---@field layout RexRuntimeLayout
 ---Exported by Rex; no signature schema is available.
 ---@field log function
+---@field match RexRuntimeMatch
 ---Exported by Rex; no signature schema is available.
 ---@field mode function
 ---Exported by Rex; no signature schema is available.
@@ -1947,6 +2132,8 @@
 ---@field servers function
 ---@field session RexRuntimeSession
 ---@field session_id string
+---Exported by Rex; no signature schema is available.
+---@field set function
 ---Exported by Rex; no signature schema is available.
 ---@field sleep function
 ---Exported by Rex; no signature schema is available.
@@ -1961,7 +2148,11 @@
 
 ---@class RexRuntimeBind
 ---@overload fun(key: string, action: "client.appearance.switch_mode", args: RexClientAppearanceSwitchModeActionArgs)
+---@overload fun(key: string, action: "client.host.connect", args: RexClientHostConnectActionArgs?)
+---@overload fun(key: string, action: "client.host.disconnect", args: RexClientHostDisconnectActionArgs?)
 ---@overload fun(key: string, action: "client.mode.enter", args: RexClientModeEnterActionArgs)
+---@overload fun(key: string, action: "client.scroll.lines", args: RexClientScrollLinesActionArgs)
+---@overload fun(key: string, action: "client.scroll.pages", args: RexClientScrollPagesActionArgs)
 ---@overload fun(key: string, action: "client.setting.developer.experimental.new_quick_switcher", args: RexClientSettingDeveloperExperimentalNewQuickSwitcherActionArgs?)
 ---@overload fun(key: string, action: "client.setting.developer.experimental.terminal_anchor", args: RexClientSettingDeveloperExperimentalTerminalAnchorActionArgs?)
 ---@overload fun(key: string, action: "client.setting.developer.mode.enabled", args: RexClientSettingDeveloperModeEnabledActionArgs?)
@@ -1969,16 +2160,15 @@
 ---@overload fun(key: string, action: "client.setting.interface.active_panes.active_border_animation", args: RexClientSettingInterfaceActivePanesActiveBorderAnimationActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.active_panes.active_border_color", args: RexClientSettingInterfaceActivePanesActiveBorderColorActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.active_panes.active_border_opacity", args: RexClientSettingInterfaceActivePanesActiveBorderOpacityActionArgs?)
----@overload fun(key: string, action: "client.setting.interface.active_panes.fade", args: RexClientSettingInterfaceActivePanesFadeActionArgs?)
----@overload fun(key: string, action: "client.setting.interface.active_panes.inactive_window", args: RexClientSettingInterfaceActivePanesInactiveWindowActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.animation.style", args: RexClientSettingInterfaceAnimationStyleActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.app_icon.selection", args: RexClientSettingInterfaceAppIconSelectionActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.app_icon.show_app_icon", args: RexClientSettingInterfaceAppIconShowAppIconActionArgs?)
----@overload fun(key: string, action: "client.setting.interface.appearance.glass", args: RexClientSettingInterfaceAppearanceGlassActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.appearance.scheme", args: RexClientSettingInterfaceAppearanceSchemeActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.appearance.style", args: RexClientSettingInterfaceAppearanceStyleActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.appearance.tint", args: RexClientSettingInterfaceAppearanceTintActionArgs?)
----@overload fun(key: string, action: "client.setting.interface.gestures.use_gestures", args: RexClientSettingInterfaceGesturesUseGesturesActionArgs?)
+---@overload fun(key: string, action: "client.setting.interface.inactive_panes.content_opacity", args: RexClientSettingInterfaceInactivePanesContentOpacityActionArgs?)
+---@overload fun(key: string, action: "client.setting.interface.inactive_panes.surface_opacity", args: RexClientSettingInterfaceInactivePanesSurfaceOpacityActionArgs?)
+---@overload fun(key: string, action: "client.setting.interface.keyboard_trackpad.use_gestures", args: RexClientSettingInterfaceKeyboardTrackpadUseGesturesActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.launch.show_window", args: RexClientSettingInterfaceLaunchShowWindowActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.pane_padding.color", args: RexClientSettingInterfacePanePaddingColorActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.pane_padding.horizontal", args: RexClientSettingInterfacePanePaddingHorizontalActionArgs?)
@@ -1989,11 +2179,13 @@
 ---@overload fun(key: string, action: "client.setting.interface.splits_focus.autobalance", args: RexClientSettingInterfaceSplitsFocusAutobalanceActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.splits_focus.focus_follows_mouse", args: RexClientSettingInterfaceSplitsFocusFocusFollowsMouseActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.tab_behavior.fill", args: RexClientSettingInterfaceTabBehaviorFillActionArgs?)
+---@overload fun(key: string, action: "client.setting.interface.tab_closing.last_tab", args: RexClientSettingInterfaceTabClosingLastTabActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.tabs.color", args: RexClientSettingInterfaceTabsColorActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.tabs.count", args: RexClientSettingInterfaceTabsCountActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.tabs.shell_icon_theme", args: RexClientSettingInterfaceTabsShellIconThemeActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.toolbar.auto_hide_toolbar", args: RexClientSettingInterfaceToolbarAutoHideToolbarActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.toolbar.layout", args: RexClientSettingInterfaceToolbarLayoutActionArgs?)
+---@overload fun(key: string, action: "client.setting.interface.undo_close.confirm", args: RexClientSettingInterfaceUndoCloseConfirmActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.window.sidebar_swipe", args: RexClientSettingInterfaceWindowSidebarSwipeActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.window.sidebar_text_size", args: RexClientSettingInterfaceWindowSidebarTextSizeActionArgs?)
 ---@overload fun(key: string, action: "client.setting.interface.window.window_width", args: RexClientSettingInterfaceWindowWindowWidthActionArgs?)
@@ -2017,6 +2209,7 @@
 ---@overload fun(key: string, action: "client.setting.terminal.advanced_fonts.ligatures", args: RexClientSettingTerminalAdvancedFontsLigaturesActionArgs?)
 ---@overload fun(key: string, action: "client.setting.terminal.advanced_fonts.smoothing", args: RexClientSettingTerminalAdvancedFontsSmoothingActionArgs?)
 ---@overload fun(key: string, action: "client.setting.terminal.advanced_fonts.synthesize", args: RexClientSettingTerminalAdvancedFontsSynthesizeActionArgs?)
+---@overload fun(key: string, action: "client.setting.terminal.colors.bold_bright", args: RexClientSettingTerminalColorsBoldBrightActionArgs?)
 ---@overload fun(key: string, action: "client.setting.terminal.colors.contrast", args: RexClientSettingTerminalColorsContrastActionArgs?)
 ---@overload fun(key: string, action: "client.setting.terminal.colors.display_p3", args: RexClientSettingTerminalColorsDisplayP3ActionArgs?)
 ---@overload fun(key: string, action: "client.setting.terminal.colors.palette", args: RexClientSettingTerminalColorsPaletteActionArgs?)
@@ -2029,6 +2222,7 @@
 ---@overload fun(key: string, action: "client.setting.terminal.keyboard.option", args: RexClientSettingTerminalKeyboardOptionActionArgs?)
 ---@overload fun(key: string, action: "client.setting.terminal.keyboard.sequence_hints", args: RexClientSettingTerminalKeyboardSequenceHintsActionArgs?)
 ---@overload fun(key: string, action: "client.setting.terminal.links.custom_schemes", args: RexClientSettingTerminalLinksCustomSchemesActionArgs?)
+---@overload fun(key: string, action: "client.setting.terminal.new_sessions.default_folder", args: RexClientSettingTerminalNewSessionsDefaultFolderActionArgs)
 ---@overload fun(key: string, action: "client.setting.terminal.path_browser.recent_paths", args: RexClientSettingTerminalPathBrowserRecentPathsActionArgs?)
 ---@overload fun(key: string, action: "client.setting.terminal.resizing.smooth", args: RexClientSettingTerminalResizingSmoothActionArgs?)
 ---@overload fun(key: string, action: "client.setting.terminal.scrolling.smooth", args: RexClientSettingTerminalScrollingSmoothActionArgs?)
@@ -2050,10 +2244,12 @@
 ---@overload fun(key: string, action: "client.tab.goto", args: RexClientTabGotoActionArgs)
 ---@overload fun(key: string, action: "client.tab.move", args: RexClientTabMoveActionArgs)
 ---@overload fun(key: string, action: "client.tab.mute", args: RexClientTabMuteActionArgs?)
+---@overload fun(key: string, action: "client.tab.unread", args: RexClientTabUnreadActionArgs?)
 ---@overload fun(key: string, action: "client.theme.change", args: RexClientThemeChangeActionArgs?)
 ---@overload fun(key: string, action: "client.theme.import", args: RexClientThemeImportActionArgs)
 ---@overload fun(key: string, action: "client.update.set_automation", args: RexClientUpdateSetAutomationActionArgs)
 ---@overload fun(key: string, action: "client.update.set_channel", args: RexClientUpdateSetChannelActionArgs)
+---@overload fun(key: string, action: "client.url.open", args: RexClientUrlOpenActionArgs)
 ---@overload fun(key: string, action: "pane.copy_mode.count", args: RexPaneCopyModeCountActionArgs)
 ---@overload fun(key: string, action: "pane.copy_mode.find", args: RexPaneCopyModeFindActionArgs)
 ---@overload fun(key: string, action: "pane.copy_mode.find_again", args: RexPaneCopyModeFindAgainActionArgs)
@@ -2077,6 +2273,8 @@
 ---@field call RexRuntimeBlockCall
 
 ---@class RexRuntimeBlockCall
+---@overload fun(creator: "com.superlogical.fs", method: "download_begin", args: RexComSuperlogicalFsDownloadBeginArgs): RexComSuperlogicalFsDownloadBeginResult|nil, string?
+---@overload fun(creator: "com.superlogical.fs", method: "upload_begin", args: RexComSuperlogicalFsUploadBeginArgs): RexComSuperlogicalFsUploadBeginResult|nil, string?
 ---@overload fun(creator: "com.superlogical.onboarding", method: "set_step", args: RexComSuperlogicalOnboardingSetStepArgs): RexComSuperlogicalOnboardingSetStepResult|nil, string?
 ---@overload fun(creator: "com.superlogical.onboarding", method: "state", args: RexComSuperlogicalOnboardingStateArgs?): RexComSuperlogicalOnboardingStateResult|nil, string?
 ---@overload fun(creator: "com.superlogical.terminal", method: "blob_read", args: RexComSuperlogicalTerminalBlobReadArgs?): RexComSuperlogicalTerminalBlobReadResult|nil, string?
@@ -2089,6 +2287,7 @@
 ---@overload fun(creator: "com.superlogical.terminal", method: "modes", args: RexComSuperlogicalTerminalModesArgs?): RexComSuperlogicalTerminalModesResult|nil, string?
 ---@overload fun(creator: "com.superlogical.terminal", method: "ports", args: RexComSuperlogicalTerminalPortsArgs?): RexComSuperlogicalTerminalPortsResult|nil, string?
 ---@overload fun(creator: "com.superlogical.terminal", method: "process", args: RexComSuperlogicalTerminalProcessArgs?): RexComSuperlogicalTerminalProcessResult|nil, string?
+---@overload fun(creator: "com.superlogical.terminal", method: "program_resume_records", args: RexComSuperlogicalTerminalProgramResumeRecordsArgs?): RexComSuperlogicalTerminalProgramResumeRecordsResult|nil, string?
 ---@overload fun(creator: "com.superlogical.terminal", method: "program_status", args: RexComSuperlogicalTerminalProgramStatusArgs?): RexComSuperlogicalTerminalProgramStatusResult|nil, string?
 ---@overload fun(creator: "com.superlogical.terminal", method: "pwd", args: RexComSuperlogicalTerminalPwdArgs?): RexComSuperlogicalTerminalPwdResult|nil, string?
 ---@overload fun(creator: "com.superlogical.terminal", method: "reset", args: RexComSuperlogicalTerminalResetArgs?): RexComSuperlogicalTerminalResetResult|nil, string?
@@ -2115,7 +2314,9 @@
 ---@overload fun(method: "client.reply", args: RexClientReplyArgs): RexClientReplyResult|nil, string?
 ---@overload fun(method: "client.set_label", args: RexClientSetLabelArgs): RexClientSetLabelResult|nil, string?
 ---@overload fun(method: "client.set_script", args: RexClientSetScriptArgs): RexClientSetScriptResult|nil, string?
+---@overload fun(method: "client.undo_close", args: RexClientUndoCloseArgs?): RexClientUndoCloseResult|nil, string?
 ---@overload fun(method: "data.connect", args: RexDataConnectArgs): RexDataConnectResult|nil, string?
+---@overload fun(method: "focus_history.reverse", args: RexFocusHistoryReverseArgs?): RexFocusHistoryReverseResult|nil, string?
 ---@overload fun(method: "help.all", args: any?): any|nil, string?
 ---@overload fun(method: "hosts.list", args: RexHostsListArgs?): RexHostsListResult|nil, string?
 ---@overload fun(method: "hosts.put", args: RexHostsPutArgs): RexHostsPutResult|nil, string?
@@ -2123,6 +2324,11 @@
 ---@overload fun(method: "server.apple.grant_file_access", args: RexServerAppleGrantFileAccessArgs): RexServerAppleGrantFileAccessResult|nil, string?
 ---@overload fun(method: "server.apple.privacy_status", args: RexServerApplePrivacyStatusArgs?): RexServerApplePrivacyStatusResult|nil, string?
 ---@overload fun(method: "server.config_reload", args: RexServerConfigReloadArgs?): RexServerConfigReloadResult|nil, string?
+---@overload fun(method: "server.pairing.close", args: RexServerPairingCloseArgs?): RexServerPairingCloseResult|nil, string?
+---@overload fun(method: "server.pairing.confirm", args: RexServerPairingConfirmArgs): RexServerPairingConfirmResult|nil, string?
+---@overload fun(method: "server.pairing.open", args: RexServerPairingOpenArgs?): RexServerPairingOpenResult|nil, string?
+---@overload fun(method: "server.pairing.reject", args: RexServerPairingRejectArgs): RexServerPairingRejectResult|nil, string?
+---@overload fun(method: "server.pairing.remove", args: RexServerPairingRemoveArgs): RexServerPairingRemoveResult|nil, string?
 ---@overload fun(method: "server.status", args: RexServerStatusArgs?): RexServerStatusResult|nil, string?
 ---@overload fun(method: "server.stop", args: RexServerStopArgs?): RexServerStopResult|nil, string?
 ---@overload fun(method: "server.tailscale.disable", args: RexServerTailscaleDisableArgs?): RexServerTailscaleDisableResult|nil, string?
@@ -2172,6 +2378,7 @@
 ---@overload fun(method: "session.set_layer_state", args: RexSessionSetLayerStateArgs): RexSessionSetLayerStateResult|nil, string?
 ---@overload fun(method: "session.set_window_label", args: RexSessionSetWindowLabelArgs): RexSessionSetWindowLabelResult|nil, string?
 ---@overload fun(method: "session.swap_blocks", args: RexSessionSwapBlocksArgs): RexSessionSwapBlocksResult|nil, string?
+---@overload fun(method: "session.transfer_window", args: RexSessionTransferWindowArgs): RexSessionTransferWindowResult|nil, string?
 ---@overload fun(method: "session.view", args: RexSessionViewArgs): RexSessionViewResult|nil, string?
 ---@overload fun(method: "session.zoom_block", args: RexSessionZoomBlockArgs): RexSessionZoomBlockResult|nil, string?
 ---@overload fun(method: "target.complete", args: RexTargetCompleteArgs): RexTargetCompleteResult|nil, string?
@@ -2183,7 +2390,11 @@
 
 ---@class RexRuntimeClientQueue
 ---@overload fun(action: "client.appearance.switch_mode", args: RexClientAppearanceSwitchModeActionArgs)
+---@overload fun(action: "client.host.connect", args: RexClientHostConnectActionArgs?)
+---@overload fun(action: "client.host.disconnect", args: RexClientHostDisconnectActionArgs?)
 ---@overload fun(action: "client.mode.enter", args: RexClientModeEnterActionArgs)
+---@overload fun(action: "client.scroll.lines", args: RexClientScrollLinesActionArgs)
+---@overload fun(action: "client.scroll.pages", args: RexClientScrollPagesActionArgs)
 ---@overload fun(action: "client.setting.developer.experimental.new_quick_switcher", args: RexClientSettingDeveloperExperimentalNewQuickSwitcherActionArgs?)
 ---@overload fun(action: "client.setting.developer.experimental.terminal_anchor", args: RexClientSettingDeveloperExperimentalTerminalAnchorActionArgs?)
 ---@overload fun(action: "client.setting.developer.mode.enabled", args: RexClientSettingDeveloperModeEnabledActionArgs?)
@@ -2191,16 +2402,15 @@
 ---@overload fun(action: "client.setting.interface.active_panes.active_border_animation", args: RexClientSettingInterfaceActivePanesActiveBorderAnimationActionArgs?)
 ---@overload fun(action: "client.setting.interface.active_panes.active_border_color", args: RexClientSettingInterfaceActivePanesActiveBorderColorActionArgs?)
 ---@overload fun(action: "client.setting.interface.active_panes.active_border_opacity", args: RexClientSettingInterfaceActivePanesActiveBorderOpacityActionArgs?)
----@overload fun(action: "client.setting.interface.active_panes.fade", args: RexClientSettingInterfaceActivePanesFadeActionArgs?)
----@overload fun(action: "client.setting.interface.active_panes.inactive_window", args: RexClientSettingInterfaceActivePanesInactiveWindowActionArgs?)
 ---@overload fun(action: "client.setting.interface.animation.style", args: RexClientSettingInterfaceAnimationStyleActionArgs?)
 ---@overload fun(action: "client.setting.interface.app_icon.selection", args: RexClientSettingInterfaceAppIconSelectionActionArgs?)
 ---@overload fun(action: "client.setting.interface.app_icon.show_app_icon", args: RexClientSettingInterfaceAppIconShowAppIconActionArgs?)
----@overload fun(action: "client.setting.interface.appearance.glass", args: RexClientSettingInterfaceAppearanceGlassActionArgs?)
 ---@overload fun(action: "client.setting.interface.appearance.scheme", args: RexClientSettingInterfaceAppearanceSchemeActionArgs?)
 ---@overload fun(action: "client.setting.interface.appearance.style", args: RexClientSettingInterfaceAppearanceStyleActionArgs?)
 ---@overload fun(action: "client.setting.interface.appearance.tint", args: RexClientSettingInterfaceAppearanceTintActionArgs?)
----@overload fun(action: "client.setting.interface.gestures.use_gestures", args: RexClientSettingInterfaceGesturesUseGesturesActionArgs?)
+---@overload fun(action: "client.setting.interface.inactive_panes.content_opacity", args: RexClientSettingInterfaceInactivePanesContentOpacityActionArgs?)
+---@overload fun(action: "client.setting.interface.inactive_panes.surface_opacity", args: RexClientSettingInterfaceInactivePanesSurfaceOpacityActionArgs?)
+---@overload fun(action: "client.setting.interface.keyboard_trackpad.use_gestures", args: RexClientSettingInterfaceKeyboardTrackpadUseGesturesActionArgs?)
 ---@overload fun(action: "client.setting.interface.launch.show_window", args: RexClientSettingInterfaceLaunchShowWindowActionArgs?)
 ---@overload fun(action: "client.setting.interface.pane_padding.color", args: RexClientSettingInterfacePanePaddingColorActionArgs?)
 ---@overload fun(action: "client.setting.interface.pane_padding.horizontal", args: RexClientSettingInterfacePanePaddingHorizontalActionArgs?)
@@ -2211,11 +2421,13 @@
 ---@overload fun(action: "client.setting.interface.splits_focus.autobalance", args: RexClientSettingInterfaceSplitsFocusAutobalanceActionArgs?)
 ---@overload fun(action: "client.setting.interface.splits_focus.focus_follows_mouse", args: RexClientSettingInterfaceSplitsFocusFocusFollowsMouseActionArgs?)
 ---@overload fun(action: "client.setting.interface.tab_behavior.fill", args: RexClientSettingInterfaceTabBehaviorFillActionArgs?)
+---@overload fun(action: "client.setting.interface.tab_closing.last_tab", args: RexClientSettingInterfaceTabClosingLastTabActionArgs?)
 ---@overload fun(action: "client.setting.interface.tabs.color", args: RexClientSettingInterfaceTabsColorActionArgs?)
 ---@overload fun(action: "client.setting.interface.tabs.count", args: RexClientSettingInterfaceTabsCountActionArgs?)
 ---@overload fun(action: "client.setting.interface.tabs.shell_icon_theme", args: RexClientSettingInterfaceTabsShellIconThemeActionArgs?)
 ---@overload fun(action: "client.setting.interface.toolbar.auto_hide_toolbar", args: RexClientSettingInterfaceToolbarAutoHideToolbarActionArgs?)
 ---@overload fun(action: "client.setting.interface.toolbar.layout", args: RexClientSettingInterfaceToolbarLayoutActionArgs?)
+---@overload fun(action: "client.setting.interface.undo_close.confirm", args: RexClientSettingInterfaceUndoCloseConfirmActionArgs?)
 ---@overload fun(action: "client.setting.interface.window.sidebar_swipe", args: RexClientSettingInterfaceWindowSidebarSwipeActionArgs?)
 ---@overload fun(action: "client.setting.interface.window.sidebar_text_size", args: RexClientSettingInterfaceWindowSidebarTextSizeActionArgs?)
 ---@overload fun(action: "client.setting.interface.window.window_width", args: RexClientSettingInterfaceWindowWindowWidthActionArgs?)
@@ -2239,6 +2451,7 @@
 ---@overload fun(action: "client.setting.terminal.advanced_fonts.ligatures", args: RexClientSettingTerminalAdvancedFontsLigaturesActionArgs?)
 ---@overload fun(action: "client.setting.terminal.advanced_fonts.smoothing", args: RexClientSettingTerminalAdvancedFontsSmoothingActionArgs?)
 ---@overload fun(action: "client.setting.terminal.advanced_fonts.synthesize", args: RexClientSettingTerminalAdvancedFontsSynthesizeActionArgs?)
+---@overload fun(action: "client.setting.terminal.colors.bold_bright", args: RexClientSettingTerminalColorsBoldBrightActionArgs?)
 ---@overload fun(action: "client.setting.terminal.colors.contrast", args: RexClientSettingTerminalColorsContrastActionArgs?)
 ---@overload fun(action: "client.setting.terminal.colors.display_p3", args: RexClientSettingTerminalColorsDisplayP3ActionArgs?)
 ---@overload fun(action: "client.setting.terminal.colors.palette", args: RexClientSettingTerminalColorsPaletteActionArgs?)
@@ -2251,6 +2464,7 @@
 ---@overload fun(action: "client.setting.terminal.keyboard.option", args: RexClientSettingTerminalKeyboardOptionActionArgs?)
 ---@overload fun(action: "client.setting.terminal.keyboard.sequence_hints", args: RexClientSettingTerminalKeyboardSequenceHintsActionArgs?)
 ---@overload fun(action: "client.setting.terminal.links.custom_schemes", args: RexClientSettingTerminalLinksCustomSchemesActionArgs?)
+---@overload fun(action: "client.setting.terminal.new_sessions.default_folder", args: RexClientSettingTerminalNewSessionsDefaultFolderActionArgs)
 ---@overload fun(action: "client.setting.terminal.path_browser.recent_paths", args: RexClientSettingTerminalPathBrowserRecentPathsActionArgs?)
 ---@overload fun(action: "client.setting.terminal.resizing.smooth", args: RexClientSettingTerminalResizingSmoothActionArgs?)
 ---@overload fun(action: "client.setting.terminal.scrolling.smooth", args: RexClientSettingTerminalScrollingSmoothActionArgs?)
@@ -2272,10 +2486,12 @@
 ---@overload fun(action: "client.tab.goto", args: RexClientTabGotoActionArgs)
 ---@overload fun(action: "client.tab.move", args: RexClientTabMoveActionArgs)
 ---@overload fun(action: "client.tab.mute", args: RexClientTabMuteActionArgs?)
+---@overload fun(action: "client.tab.unread", args: RexClientTabUnreadActionArgs?)
 ---@overload fun(action: "client.theme.change", args: RexClientThemeChangeActionArgs?)
 ---@overload fun(action: "client.theme.import", args: RexClientThemeImportActionArgs)
 ---@overload fun(action: "client.update.set_automation", args: RexClientUpdateSetAutomationActionArgs)
 ---@overload fun(action: "client.update.set_channel", args: RexClientUpdateSetChannelActionArgs)
+---@overload fun(action: "client.url.open", args: RexClientUrlOpenActionArgs)
 ---@overload fun(action: "pane.copy_mode.count", args: RexPaneCopyModeCountActionArgs)
 ---@overload fun(action: "pane.copy_mode.find", args: RexPaneCopyModeFindActionArgs)
 ---@overload fun(action: "pane.copy_mode.find_again", args: RexPaneCopyModeFindAgainActionArgs)
@@ -2301,7 +2517,11 @@
 
 ---@class RexRuntimeInvoke
 ---@overload fun(action: "client.appearance.switch_mode", args: RexClientAppearanceSwitchModeActionArgs): any|nil, string?
+---@overload fun(action: "client.host.connect", args: RexClientHostConnectActionArgs?): any|nil, string?
+---@overload fun(action: "client.host.disconnect", args: RexClientHostDisconnectActionArgs?): any|nil, string?
 ---@overload fun(action: "client.mode.enter", args: RexClientModeEnterActionArgs): any|nil, string?
+---@overload fun(action: "client.scroll.lines", args: RexClientScrollLinesActionArgs): any|nil, string?
+---@overload fun(action: "client.scroll.pages", args: RexClientScrollPagesActionArgs): any|nil, string?
 ---@overload fun(action: "client.setting.developer.experimental.new_quick_switcher", args: RexClientSettingDeveloperExperimentalNewQuickSwitcherActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.developer.experimental.terminal_anchor", args: RexClientSettingDeveloperExperimentalTerminalAnchorActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.developer.mode.enabled", args: RexClientSettingDeveloperModeEnabledActionArgs?): any|nil, string?
@@ -2309,16 +2529,15 @@
 ---@overload fun(action: "client.setting.interface.active_panes.active_border_animation", args: RexClientSettingInterfaceActivePanesActiveBorderAnimationActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.active_panes.active_border_color", args: RexClientSettingInterfaceActivePanesActiveBorderColorActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.active_panes.active_border_opacity", args: RexClientSettingInterfaceActivePanesActiveBorderOpacityActionArgs?): any|nil, string?
----@overload fun(action: "client.setting.interface.active_panes.fade", args: RexClientSettingInterfaceActivePanesFadeActionArgs?): any|nil, string?
----@overload fun(action: "client.setting.interface.active_panes.inactive_window", args: RexClientSettingInterfaceActivePanesInactiveWindowActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.animation.style", args: RexClientSettingInterfaceAnimationStyleActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.app_icon.selection", args: RexClientSettingInterfaceAppIconSelectionActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.app_icon.show_app_icon", args: RexClientSettingInterfaceAppIconShowAppIconActionArgs?): any|nil, string?
----@overload fun(action: "client.setting.interface.appearance.glass", args: RexClientSettingInterfaceAppearanceGlassActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.appearance.scheme", args: RexClientSettingInterfaceAppearanceSchemeActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.appearance.style", args: RexClientSettingInterfaceAppearanceStyleActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.appearance.tint", args: RexClientSettingInterfaceAppearanceTintActionArgs?): any|nil, string?
----@overload fun(action: "client.setting.interface.gestures.use_gestures", args: RexClientSettingInterfaceGesturesUseGesturesActionArgs?): any|nil, string?
+---@overload fun(action: "client.setting.interface.inactive_panes.content_opacity", args: RexClientSettingInterfaceInactivePanesContentOpacityActionArgs?): any|nil, string?
+---@overload fun(action: "client.setting.interface.inactive_panes.surface_opacity", args: RexClientSettingInterfaceInactivePanesSurfaceOpacityActionArgs?): any|nil, string?
+---@overload fun(action: "client.setting.interface.keyboard_trackpad.use_gestures", args: RexClientSettingInterfaceKeyboardTrackpadUseGesturesActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.launch.show_window", args: RexClientSettingInterfaceLaunchShowWindowActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.pane_padding.color", args: RexClientSettingInterfacePanePaddingColorActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.pane_padding.horizontal", args: RexClientSettingInterfacePanePaddingHorizontalActionArgs?): any|nil, string?
@@ -2329,11 +2548,13 @@
 ---@overload fun(action: "client.setting.interface.splits_focus.autobalance", args: RexClientSettingInterfaceSplitsFocusAutobalanceActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.splits_focus.focus_follows_mouse", args: RexClientSettingInterfaceSplitsFocusFocusFollowsMouseActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.tab_behavior.fill", args: RexClientSettingInterfaceTabBehaviorFillActionArgs?): any|nil, string?
+---@overload fun(action: "client.setting.interface.tab_closing.last_tab", args: RexClientSettingInterfaceTabClosingLastTabActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.tabs.color", args: RexClientSettingInterfaceTabsColorActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.tabs.count", args: RexClientSettingInterfaceTabsCountActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.tabs.shell_icon_theme", args: RexClientSettingInterfaceTabsShellIconThemeActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.toolbar.auto_hide_toolbar", args: RexClientSettingInterfaceToolbarAutoHideToolbarActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.toolbar.layout", args: RexClientSettingInterfaceToolbarLayoutActionArgs?): any|nil, string?
+---@overload fun(action: "client.setting.interface.undo_close.confirm", args: RexClientSettingInterfaceUndoCloseConfirmActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.window.sidebar_swipe", args: RexClientSettingInterfaceWindowSidebarSwipeActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.window.sidebar_text_size", args: RexClientSettingInterfaceWindowSidebarTextSizeActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.interface.window.window_width", args: RexClientSettingInterfaceWindowWindowWidthActionArgs?): any|nil, string?
@@ -2357,6 +2578,7 @@
 ---@overload fun(action: "client.setting.terminal.advanced_fonts.ligatures", args: RexClientSettingTerminalAdvancedFontsLigaturesActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.terminal.advanced_fonts.smoothing", args: RexClientSettingTerminalAdvancedFontsSmoothingActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.terminal.advanced_fonts.synthesize", args: RexClientSettingTerminalAdvancedFontsSynthesizeActionArgs?): any|nil, string?
+---@overload fun(action: "client.setting.terminal.colors.bold_bright", args: RexClientSettingTerminalColorsBoldBrightActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.terminal.colors.contrast", args: RexClientSettingTerminalColorsContrastActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.terminal.colors.display_p3", args: RexClientSettingTerminalColorsDisplayP3ActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.terminal.colors.palette", args: RexClientSettingTerminalColorsPaletteActionArgs?): any|nil, string?
@@ -2369,6 +2591,7 @@
 ---@overload fun(action: "client.setting.terminal.keyboard.option", args: RexClientSettingTerminalKeyboardOptionActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.terminal.keyboard.sequence_hints", args: RexClientSettingTerminalKeyboardSequenceHintsActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.terminal.links.custom_schemes", args: RexClientSettingTerminalLinksCustomSchemesActionArgs?): any|nil, string?
+---@overload fun(action: "client.setting.terminal.new_sessions.default_folder", args: RexClientSettingTerminalNewSessionsDefaultFolderActionArgs): any|nil, string?
 ---@overload fun(action: "client.setting.terminal.path_browser.recent_paths", args: RexClientSettingTerminalPathBrowserRecentPathsActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.terminal.resizing.smooth", args: RexClientSettingTerminalResizingSmoothActionArgs?): any|nil, string?
 ---@overload fun(action: "client.setting.terminal.scrolling.smooth", args: RexClientSettingTerminalScrollingSmoothActionArgs?): any|nil, string?
@@ -2390,10 +2613,12 @@
 ---@overload fun(action: "client.tab.goto", args: RexClientTabGotoActionArgs): any|nil, string?
 ---@overload fun(action: "client.tab.move", args: RexClientTabMoveActionArgs): any|nil, string?
 ---@overload fun(action: "client.tab.mute", args: RexClientTabMuteActionArgs?): any|nil, string?
+---@overload fun(action: "client.tab.unread", args: RexClientTabUnreadActionArgs?): any|nil, string?
 ---@overload fun(action: "client.theme.change", args: RexClientThemeChangeActionArgs?): any|nil, string?
 ---@overload fun(action: "client.theme.import", args: RexClientThemeImportActionArgs): any|nil, string?
 ---@overload fun(action: "client.update.set_automation", args: RexClientUpdateSetAutomationActionArgs): any|nil, string?
 ---@overload fun(action: "client.update.set_channel", args: RexClientUpdateSetChannelActionArgs): any|nil, string?
+---@overload fun(action: "client.url.open", args: RexClientUrlOpenActionArgs): any|nil, string?
 ---@overload fun(action: "pane.copy_mode.count", args: RexPaneCopyModeCountActionArgs): any|nil, string?
 ---@overload fun(action: "pane.copy_mode.find", args: RexPaneCopyModeFindActionArgs): any|nil, string?
 ---@overload fun(action: "pane.copy_mode.find_again", args: RexPaneCopyModeFindAgainActionArgs): any|nil, string?
@@ -2425,6 +2650,8 @@
 ---@field horizontal function
 ---Exported by Rex; no signature schema is available.
 ---@field vertical function
+
+---@class RexRuntimeMatch
 
 ---@class RexRuntimeSession
 ---Attach to a session: start receiving its events and get its current view.
@@ -2708,6 +2935,216 @@
 ---Where the problem is, as file:line, such as init.lua:22. Left out when it isn't known.
 ---@field source? string
 
+---@class RexServerPairingCloseArgs
+
+---@class RexServerPairingCloseResult
+---The pairing status after the call.
+---@field pairing RexServerPairingCloseResultPairing
+
+---The pairing status after the call.
+---@class RexServerPairingCloseResultPairing
+---The paired devices, oldest first. Left out when there are none.
+---@field devices? nil|RexServerPairingCloseResultPairingDevicesItem[]
+---Why pairing couldn't come online, such as no network. Left out when there is no problem.
+---@field error? string
+---Until when a new device can ask to pair, as an RFC 3339 timestamp. Left out when no new device can. Allowing a device closes the window early.
+---@field open_until? string
+---The device that has asked to pair and is waiting for an answer. Left out when no device is waiting. Answer it with server.pairing.confirm or server.pairing.reject.
+---@field request? RexServerPairingCloseResultPairingRequest
+---'off' (no device is paired and no pairing window is open), 'starting' (coming online), or 'on' (paired devices can connect). Treat a value you don't know as 'starting'.
+---@field state string
+
+---@class RexServerPairingCloseResultPairingDevicesItem
+---True while the device has a connection to the server open. Left out when it has none.
+---@field connected? boolean
+---Identifies the device, such as nodekey:7a10…. Pass it to server.pairing.remove.
+---@field id string
+---What the device called itself when it paired, such as Jack's iPhone. Left out when the device gave none.
+---@field name? string
+---When the device paired, as an RFC 3339 timestamp. Left out when the server didn't record it.
+---@field paired_at? string
+
+---The device that has asked to pair and is waiting for an answer. Left out when no device is waiting. Answer it with server.pairing.confirm or server.pairing.reject.
+---@class RexServerPairingCloseResultPairingRequest
+---Six digits that the device also shows. Confirm only if the device in hand shows the same code.
+---@field code string
+---Identifies the device that asked, such as nodekey:2de6…. Pass it to server.pairing.confirm or server.pairing.reject.
+---@field device_id string
+---What the device calls itself, such as Jack's iPhone. The device chose it, so it proves nothing. Left out when the device gave none.
+---@field name? string
+---When the device asked, as an RFC 3339 timestamp.
+---@field requested_at string
+
+---@class RexServerPairingConfirmArgs
+---The device_id of the request to confirm, from the pairing status.
+---@field device_id string
+
+---@class RexServerPairingConfirmResult
+---The pairing status after the call.
+---@field pairing RexServerPairingConfirmResultPairing
+
+---The pairing status after the call.
+---@class RexServerPairingConfirmResultPairing
+---The paired devices, oldest first. Left out when there are none.
+---@field devices? nil|RexServerPairingConfirmResultPairingDevicesItem[]
+---Why pairing couldn't come online, such as no network. Left out when there is no problem.
+---@field error? string
+---Until when a new device can ask to pair, as an RFC 3339 timestamp. Left out when no new device can. Allowing a device closes the window early.
+---@field open_until? string
+---The device that has asked to pair and is waiting for an answer. Left out when no device is waiting. Answer it with server.pairing.confirm or server.pairing.reject.
+---@field request? RexServerPairingConfirmResultPairingRequest
+---'off' (no device is paired and no pairing window is open), 'starting' (coming online), or 'on' (paired devices can connect). Treat a value you don't know as 'starting'.
+---@field state string
+
+---@class RexServerPairingConfirmResultPairingDevicesItem
+---True while the device has a connection to the server open. Left out when it has none.
+---@field connected? boolean
+---Identifies the device, such as nodekey:7a10…. Pass it to server.pairing.remove.
+---@field id string
+---What the device called itself when it paired, such as Jack's iPhone. Left out when the device gave none.
+---@field name? string
+---When the device paired, as an RFC 3339 timestamp. Left out when the server didn't record it.
+---@field paired_at? string
+
+---The device that has asked to pair and is waiting for an answer. Left out when no device is waiting. Answer it with server.pairing.confirm or server.pairing.reject.
+---@class RexServerPairingConfirmResultPairingRequest
+---Six digits that the device also shows. Confirm only if the device in hand shows the same code.
+---@field code string
+---Identifies the device that asked, such as nodekey:2de6…. Pass it to server.pairing.confirm or server.pairing.reject.
+---@field device_id string
+---What the device calls itself, such as Jack's iPhone. The device chose it, so it proves nothing. Left out when the device gave none.
+---@field name? string
+---When the device asked, as an RFC 3339 timestamp.
+---@field requested_at string
+
+---@class RexServerPairingOpenArgs
+---What the link calls this server, such as Studio. The device saves the server under this name. If left out, the server uses the machine's host name. Longer than 64 bytes is cut.
+---@field name? string
+
+---@class RexServerPairingOpenResult
+---The pairing link, such as rex://pair?a=…&n=Studio&t=…. Show it as a QR code or copy it to the new device. Every call returns a new link, and a device can use it to ask to pair only until pairing.open_until. Don't log it.
+---@field link string
+---The pairing status after the call.
+---@field pairing RexServerPairingOpenResultPairing
+
+---The pairing status after the call.
+---@class RexServerPairingOpenResultPairing
+---The paired devices, oldest first. Left out when there are none.
+---@field devices? nil|RexServerPairingOpenResultPairingDevicesItem[]
+---Why pairing couldn't come online, such as no network. Left out when there is no problem.
+---@field error? string
+---Until when a new device can ask to pair, as an RFC 3339 timestamp. Left out when no new device can. Allowing a device closes the window early.
+---@field open_until? string
+---The device that has asked to pair and is waiting for an answer. Left out when no device is waiting. Answer it with server.pairing.confirm or server.pairing.reject.
+---@field request? RexServerPairingOpenResultPairingRequest
+---'off' (no device is paired and no pairing window is open), 'starting' (coming online), or 'on' (paired devices can connect). Treat a value you don't know as 'starting'.
+---@field state string
+
+---@class RexServerPairingOpenResultPairingDevicesItem
+---True while the device has a connection to the server open. Left out when it has none.
+---@field connected? boolean
+---Identifies the device, such as nodekey:7a10…. Pass it to server.pairing.remove.
+---@field id string
+---What the device called itself when it paired, such as Jack's iPhone. Left out when the device gave none.
+---@field name? string
+---When the device paired, as an RFC 3339 timestamp. Left out when the server didn't record it.
+---@field paired_at? string
+
+---The device that has asked to pair and is waiting for an answer. Left out when no device is waiting. Answer it with server.pairing.confirm or server.pairing.reject.
+---@class RexServerPairingOpenResultPairingRequest
+---Six digits that the device also shows. Confirm only if the device in hand shows the same code.
+---@field code string
+---Identifies the device that asked, such as nodekey:2de6…. Pass it to server.pairing.confirm or server.pairing.reject.
+---@field device_id string
+---What the device calls itself, such as Jack's iPhone. The device chose it, so it proves nothing. Left out when the device gave none.
+---@field name? string
+---When the device asked, as an RFC 3339 timestamp.
+---@field requested_at string
+
+---@class RexServerPairingRejectArgs
+---The device_id of the request to reject, from the pairing status.
+---@field device_id string
+
+---@class RexServerPairingRejectResult
+---The pairing status after the call.
+---@field pairing RexServerPairingRejectResultPairing
+
+---The pairing status after the call.
+---@class RexServerPairingRejectResultPairing
+---The paired devices, oldest first. Left out when there are none.
+---@field devices? nil|RexServerPairingRejectResultPairingDevicesItem[]
+---Why pairing couldn't come online, such as no network. Left out when there is no problem.
+---@field error? string
+---Until when a new device can ask to pair, as an RFC 3339 timestamp. Left out when no new device can. Allowing a device closes the window early.
+---@field open_until? string
+---The device that has asked to pair and is waiting for an answer. Left out when no device is waiting. Answer it with server.pairing.confirm or server.pairing.reject.
+---@field request? RexServerPairingRejectResultPairingRequest
+---'off' (no device is paired and no pairing window is open), 'starting' (coming online), or 'on' (paired devices can connect). Treat a value you don't know as 'starting'.
+---@field state string
+
+---@class RexServerPairingRejectResultPairingDevicesItem
+---True while the device has a connection to the server open. Left out when it has none.
+---@field connected? boolean
+---Identifies the device, such as nodekey:7a10…. Pass it to server.pairing.remove.
+---@field id string
+---What the device called itself when it paired, such as Jack's iPhone. Left out when the device gave none.
+---@field name? string
+---When the device paired, as an RFC 3339 timestamp. Left out when the server didn't record it.
+---@field paired_at? string
+
+---The device that has asked to pair and is waiting for an answer. Left out when no device is waiting. Answer it with server.pairing.confirm or server.pairing.reject.
+---@class RexServerPairingRejectResultPairingRequest
+---Six digits that the device also shows. Confirm only if the device in hand shows the same code.
+---@field code string
+---Identifies the device that asked, such as nodekey:2de6…. Pass it to server.pairing.confirm or server.pairing.reject.
+---@field device_id string
+---What the device calls itself, such as Jack's iPhone. The device chose it, so it proves nothing. Left out when the device gave none.
+---@field name? string
+---When the device asked, as an RFC 3339 timestamp.
+---@field requested_at string
+
+---@class RexServerPairingRemoveArgs
+---The id of the device to unpair, from the pairing status.
+---@field device_id string
+
+---@class RexServerPairingRemoveResult
+---The pairing status after the call.
+---@field pairing RexServerPairingRemoveResultPairing
+
+---The pairing status after the call.
+---@class RexServerPairingRemoveResultPairing
+---The paired devices, oldest first. Left out when there are none.
+---@field devices? nil|RexServerPairingRemoveResultPairingDevicesItem[]
+---Why pairing couldn't come online, such as no network. Left out when there is no problem.
+---@field error? string
+---Until when a new device can ask to pair, as an RFC 3339 timestamp. Left out when no new device can. Allowing a device closes the window early.
+---@field open_until? string
+---The device that has asked to pair and is waiting for an answer. Left out when no device is waiting. Answer it with server.pairing.confirm or server.pairing.reject.
+---@field request? RexServerPairingRemoveResultPairingRequest
+---'off' (no device is paired and no pairing window is open), 'starting' (coming online), or 'on' (paired devices can connect). Treat a value you don't know as 'starting'.
+---@field state string
+
+---@class RexServerPairingRemoveResultPairingDevicesItem
+---True while the device has a connection to the server open. Left out when it has none.
+---@field connected? boolean
+---Identifies the device, such as nodekey:7a10…. Pass it to server.pairing.remove.
+---@field id string
+---What the device called itself when it paired, such as Jack's iPhone. Left out when the device gave none.
+---@field name? string
+---When the device paired, as an RFC 3339 timestamp. Left out when the server didn't record it.
+---@field paired_at? string
+
+---The device that has asked to pair and is waiting for an answer. Left out when no device is waiting. Answer it with server.pairing.confirm or server.pairing.reject.
+---@class RexServerPairingRemoveResultPairingRequest
+---Six digits that the device also shows. Confirm only if the device in hand shows the same code.
+---@field code string
+---Identifies the device that asked, such as nodekey:2de6…. Pass it to server.pairing.confirm or server.pairing.reject.
+---@field device_id string
+---What the device calls itself, such as Jack's iPhone. The device chose it, so it proves nothing. Left out when the device gave none.
+---@field name? string
+---When the device asked, as an RFC 3339 timestamp.
+---@field requested_at string
+
 ---@class RexServerStatusArgs
 
 ---@class RexServerStatusResult
@@ -2725,6 +3162,8 @@
 ---@field instance_id string
 ---Each endpoint the server accepts connections on, primary first. Servers older than API revision 12 leave it out. Doesn't include built-in Tailscale, which the tailscale member describes.
 ---@field listeners? nil|RexServerStatusResultListenersItem[]
+---The status of pairing: whether paired devices can reach the server, a device that is asking to pair, and the paired devices. Present only when the server can pair and the caller connected through the server's Unix socket or named pipe, where pairing is managed.
+---@field pairing? RexServerStatusResultPairing
 ---The server's process ID.
 ---@field pid integer
 ---How many sessions the server has.
@@ -2752,6 +3191,40 @@
 ---@field primary? boolean
 ---How the listener identifies its callers: 'unix', 'named_pipe', 'tcp', or 'tailscale'. Show a value you don't know as it is.
 ---@field transport string
+
+---The status of pairing: whether paired devices can reach the server, a device that is asking to pair, and the paired devices. Present only when the server can pair and the caller connected through the server's Unix socket or named pipe, where pairing is managed.
+---@class RexServerStatusResultPairing
+---The paired devices, oldest first. Left out when there are none.
+---@field devices? nil|RexServerStatusResultPairingDevicesItem[]
+---Why pairing couldn't come online, such as no network. Left out when there is no problem.
+---@field error? string
+---Until when a new device can ask to pair, as an RFC 3339 timestamp. Left out when no new device can. Allowing a device closes the window early.
+---@field open_until? string
+---The device that has asked to pair and is waiting for an answer. Left out when no device is waiting. Answer it with server.pairing.confirm or server.pairing.reject.
+---@field request? RexServerStatusResultPairingRequest
+---'off' (no device is paired and no pairing window is open), 'starting' (coming online), or 'on' (paired devices can connect). Treat a value you don't know as 'starting'.
+---@field state string
+
+---@class RexServerStatusResultPairingDevicesItem
+---True while the device has a connection to the server open. Left out when it has none.
+---@field connected? boolean
+---Identifies the device, such as nodekey:7a10…. Pass it to server.pairing.remove.
+---@field id string
+---What the device called itself when it paired, such as Jack's iPhone. Left out when the device gave none.
+---@field name? string
+---When the device paired, as an RFC 3339 timestamp. Left out when the server didn't record it.
+---@field paired_at? string
+
+---The device that has asked to pair and is waiting for an answer. Left out when no device is waiting. Answer it with server.pairing.confirm or server.pairing.reject.
+---@class RexServerStatusResultPairingRequest
+---Six digits that the device also shows. Confirm only if the device in hand shows the same code.
+---@field code string
+---Identifies the device that asked, such as nodekey:2de6…. Pass it to server.pairing.confirm or server.pairing.reject.
+---@field device_id string
+---What the device calls itself, such as Jack's iPhone. The device chose it, so it proves nothing. Left out when the device gave none.
+---@field name? string
+---When the device asked, as an RFC 3339 timestamp.
+---@field requested_at string
 
 ---The status of built-in Tailscale. Present only when the server can run it.
 ---@class RexServerStatusResultTailscale
@@ -3026,7 +3499,7 @@
 ---@field dirty boolean
 ---The operating system and CPU the server was built for, such as darwin_arm64 or linux_amd64.
 ---@field platform string
----The version of Rex the server runs, as rex version prints it, such as 0.0.1780750825-g9a754d.
+---The version of Rex the server runs, as rex version prints it, such as 1.2.0-snapshot.214.
 ---@field rex_version string
 
 ---@class RexServerWhoamiArgs
@@ -3043,7 +3516,7 @@
 ---@field display string
 ---The client's Unix group ID. Only for kind peer.
 ---@field gid? nil|integer
----How the server identified the client: 'peer' (Unix socket credentials), 'windows_peer' (named pipe credentials), 'tailscale' (a Tailscale login), or 'anonymous' (not identified). Show a kind you don't know by its name.
+---How the server identified the client: 'peer' (Unix socket credentials), 'windows_peer' (named pipe credentials), 'tailscale' (a Tailscale login), 'paired_device' (a paired device), or 'anonymous' (not identified). Show a kind you don't know by its name.
 ---@field kind string
 ---The client's Tailscale login name, usually an email address. For display only.
 ---@field login_name? string
@@ -3059,7 +3532,7 @@
 ---@field sid? string
 ---The Tailscale tags of the client's device. Any tag means the client is a machine, such as a CI runner, not a person.
 ---@field tags? nil|string[]
----How the client first reached Rex: 'unix', 'named_pipe', 'tcp', or 'tailscale'. A login server passes it on unchanged.
+---How the client first reached Rex: 'unix', 'named_pipe', 'tcp', 'tailscale', or 'pairing'. A login server passes it on unchanged. Show a transport you don't know by its name.
 ---@field transport string
 ---The client's Unix user ID. Only for kind peer.
 ---@field uid? nil|integer
@@ -3110,9 +3583,11 @@
 ---@field label? string
 ---The window's layers, from back to front. The first is the tiled layer, which holds the window's layout and fills the window.
 ---@field layers nil|RexSessionAttachResultViewWindowsItemLayersItem[]
+---The block of the tiled layer zoomed to fill the window, if any. Focus can be on it or in a floating layer. Draw it over the whole window, behind the floating layers. Layouts keep their normal sizes.
+---@field tiled_zoomed_block_id? string|nil
 ---The window's ID.
 ---@field window_id string|nil
----The block zoomed to fill the window, if any. Layouts keep their normal sizes, so draw this block over the whole window.
+---The focused block, if it is zoomed to fill the window. If it equals tiled_zoomed_block_id, draw it as that field says. Otherwise it is in a floating layer, so draw it over the whole window, in front of every layer. Layouts keep their normal sizes.
 ---@field zoomed_block_id? string|nil
 
 ---@class RexSessionAttachResultViewWindowsItemLayersItem
@@ -3172,7 +3647,7 @@
 ---@field data_tickets? nil|RexSessionBootstrapArgsDataTicketsItem[]
 ---Which events to receive. 'session' sends every session's events except block_event, plus session_created, session_destroyed, session_moved, and tailscale_status_changed. 'all' also sends block_event and the client events, such as client_joined.
 ---@field event_scope string
----The session to attach to, if it exists. Otherwise the server attaches the first session. Ignored when attach_session_ids is set.
+---The session to attach to, if it exists. Otherwise the server attaches the first session it can. Ignored when attach_session_ids is set.
 ---@field preferred_session_id? string
 
 ---@class RexSessionBootstrapArgsDataTicketsItem
@@ -3186,13 +3661,13 @@
 ---@class RexSessionBootstrapResult
 ---What session.attach_all returns: every session on the server when this connection started receiving events.
 ---@field attach_all RexSessionBootstrapResultAttachAll
----The sessions attached from attach_session_ids, in the order requested. Sessions that don't exist are left out.
+---The sessions attached from attach_session_ids, in the order requested. Sessions that don't exist are left out, and so may be sessions that are being destroyed.
 ---@field attached_sessions? nil|RexSessionBootstrapResultAttachedSessionsItem[]
 ---This connection's client ID, the same one session.attach returns. Present even when no session is attached.
 ---@field client_id string
 ---A data ticket for each visible block in the returned views that matches an entry of the request's data_tickets. Call data.connect for a block that has none.
 ---@field data_tickets? nil|RexSessionBootstrapResultDataTicketsItem[]
----The session the server chose and attached. Null if you sent attach_session_ids or there are no sessions.
+---The session the server chose and attached. Null if you sent attach_session_ids, or if no session could be attached.
 ---@field selected_session nil|RexSessionBootstrapResultSelectedSession
 ---The server's status, as server.status returns it.
 ---@field server_status RexSessionBootstrapResultServerStatus
@@ -3241,9 +3716,11 @@
 ---@field label? string
 ---The window's layers, from back to front. The first is the tiled layer, which holds the window's layout and fills the window.
 ---@field layers nil|RexSessionBootstrapResultAttachedSessionsItemViewWindowsItemLayersItem[]
+---The block of the tiled layer zoomed to fill the window, if any. Focus can be on it or in a floating layer. Draw it over the whole window, behind the floating layers. Layouts keep their normal sizes.
+---@field tiled_zoomed_block_id? string|nil
 ---The window's ID.
 ---@field window_id string|nil
----The block zoomed to fill the window, if any. Layouts keep their normal sizes, so draw this block over the whole window.
+---The focused block, if it is zoomed to fill the window. If it equals tiled_zoomed_block_id, draw it as that field says. Otherwise it is in a floating layer, so draw it over the whole window, in front of every layer. Layouts keep their normal sizes.
 ---@field zoomed_block_id? string|nil
 
 ---@class RexSessionBootstrapResultAttachedSessionsItemViewWindowsItemLayersItem
@@ -3310,7 +3787,7 @@
 ---A single-use ticket to send in the HELLO message that opens the data connection. Only a data connection from the same user can use it.
 ---@field ticket string
 
----The session the server chose and attached. Null if you sent attach_session_ids or there are no sessions.
+---The session the server chose and attached. Null if you sent attach_session_ids, or if no session could be attached.
 ---@class RexSessionBootstrapResultSelectedSession
 ---The session's entry from attach_all.
 ---@field session RexSessionBootstrapResultSelectedSessionSession
@@ -3344,9 +3821,11 @@
 ---@field label? string
 ---The window's layers, from back to front. The first is the tiled layer, which holds the window's layout and fills the window.
 ---@field layers nil|RexSessionBootstrapResultSelectedSessionViewWindowsItemLayersItem[]
+---The block of the tiled layer zoomed to fill the window, if any. Focus can be on it or in a floating layer. Draw it over the whole window, behind the floating layers. Layouts keep their normal sizes.
+---@field tiled_zoomed_block_id? string|nil
 ---The window's ID.
 ---@field window_id string|nil
----The block zoomed to fill the window, if any. Layouts keep their normal sizes, so draw this block over the whole window.
+---The focused block, if it is zoomed to fill the window. If it equals tiled_zoomed_block_id, draw it as that field says. Otherwise it is in a floating layer, so draw it over the whole window, in front of every layer. Layouts keep their normal sizes.
 ---@field zoomed_block_id? string|nil
 
 ---@class RexSessionBootstrapResultSelectedSessionViewWindowsItemLayersItem
@@ -3415,6 +3894,8 @@
 ---@field instance_id string
 ---Each endpoint the server accepts connections on, primary first. Servers older than API revision 12 leave it out. Doesn't include built-in Tailscale, which the tailscale member describes.
 ---@field listeners? nil|RexSessionBootstrapResultServerStatusListenersItem[]
+---The status of pairing: whether paired devices can reach the server, a device that is asking to pair, and the paired devices. Present only when the server can pair and the caller connected through the server's Unix socket or named pipe, where pairing is managed.
+---@field pairing? RexSessionBootstrapResultServerStatusPairing
 ---The server's process ID.
 ---@field pid integer
 ---How many sessions the server has.
@@ -3442,6 +3923,40 @@
 ---@field primary? boolean
 ---How the listener identifies its callers: 'unix', 'named_pipe', 'tcp', or 'tailscale'. Show a value you don't know as it is.
 ---@field transport string
+
+---The status of pairing: whether paired devices can reach the server, a device that is asking to pair, and the paired devices. Present only when the server can pair and the caller connected through the server's Unix socket or named pipe, where pairing is managed.
+---@class RexSessionBootstrapResultServerStatusPairing
+---The paired devices, oldest first. Left out when there are none.
+---@field devices? nil|RexSessionBootstrapResultServerStatusPairingDevicesItem[]
+---Why pairing couldn't come online, such as no network. Left out when there is no problem.
+---@field error? string
+---Until when a new device can ask to pair, as an RFC 3339 timestamp. Left out when no new device can. Allowing a device closes the window early.
+---@field open_until? string
+---The device that has asked to pair and is waiting for an answer. Left out when no device is waiting. Answer it with server.pairing.confirm or server.pairing.reject.
+---@field request? RexSessionBootstrapResultServerStatusPairingRequest
+---'off' (no device is paired and no pairing window is open), 'starting' (coming online), or 'on' (paired devices can connect). Treat a value you don't know as 'starting'.
+---@field state string
+
+---@class RexSessionBootstrapResultServerStatusPairingDevicesItem
+---True while the device has a connection to the server open. Left out when it has none.
+---@field connected? boolean
+---Identifies the device, such as nodekey:7a10…. Pass it to server.pairing.remove.
+---@field id string
+---What the device called itself when it paired, such as Jack's iPhone. Left out when the device gave none.
+---@field name? string
+---When the device paired, as an RFC 3339 timestamp. Left out when the server didn't record it.
+---@field paired_at? string
+
+---The device that has asked to pair and is waiting for an answer. Left out when no device is waiting. Answer it with server.pairing.confirm or server.pairing.reject.
+---@class RexSessionBootstrapResultServerStatusPairingRequest
+---Six digits that the device also shows. Confirm only if the device in hand shows the same code.
+---@field code string
+---Identifies the device that asked, such as nodekey:2de6…. Pass it to server.pairing.confirm or server.pairing.reject.
+---@field device_id string
+---What the device calls itself, such as Jack's iPhone. The device chose it, so it proves nothing. Left out when the device gave none.
+---@field name? string
+---When the device asked, as an RFC 3339 timestamp.
+---@field requested_at string
 
 ---The status of built-in Tailscale. Present only when the server can run it.
 ---@class RexSessionBootstrapResultServerStatusTailscale
@@ -3491,6 +4006,8 @@
 ---@class RexSessionCloseWindowArgs
 ---The session to act on.
 ---@field session_id string
+---If true, hold the window's blocks for about a minute so that the calling client can bring the window back with client.undo_close. Send it when a person closed the window. It only has an effect for a client attached to the session.
+---@field undoable? boolean
 ---The window to close. Leave it out to close the active window. Every block in it closes too.
 ---@field window_id? string|nil
 
@@ -3507,6 +4024,8 @@
 ---@field session_id? string
 
 ---@class RexSessionCreateArgs
+---A key of up to 128 bytes, chosen by the caller, that makes the call safe to retry. A call that repeats the key of an earlier successful call to the same method by the same principal, a short time later, creates nothing and returns the earlier response.
+---@field idempotency_key? string
 ---Windows to create with the session, in order. The last one becomes the active window. If any of them fails, the server creates no session.
 ---@field initial_windows? nil|RexSessionCreateArgsInitialWindowsItem[]
 ---The session's label, up to 128 characters. Leave it out to let the server choose one, such as quiet-meadow.
@@ -3582,6 +4101,8 @@
 ---@class RexSessionDestroyArgs
 ---The session to destroy. Every block in it closes.
 ---@field session_id string
+---If true, hold the session for about a minute, hidden, so that the calling client can bring it back with client.undo_close. Send it when a person destroyed the session. It only has an effect for a client attached to the session, and for a session that has a window.
+---@field undoable? boolean
 
 ---@class RexSessionDestroyResult
 
@@ -3791,7 +4312,7 @@
 ---@field display string
 ---The client's Unix group ID. Only for kind peer.
 ---@field gid? nil|integer
----How the server identified the client: 'peer' (Unix socket credentials), 'windows_peer' (named pipe credentials), 'tailscale' (a Tailscale login), or 'anonymous' (not identified). Show a kind you don't know by its name.
+---How the server identified the client: 'peer' (Unix socket credentials), 'windows_peer' (named pipe credentials), 'tailscale' (a Tailscale login), 'paired_device' (a paired device), or 'anonymous' (not identified). Show a kind you don't know by its name.
 ---@field kind string
 ---The client's Tailscale login name, usually an email address. For display only.
 ---@field login_name? string
@@ -3807,7 +4328,7 @@
 ---@field sid? string
 ---The Tailscale tags of the client's device. Any tag means the client is a machine, such as a CI runner, not a person.
 ---@field tags? nil|string[]
----How the client first reached Rex: 'unix', 'named_pipe', 'tcp', or 'tailscale'. A login server passes it on unchanged.
+---How the client first reached Rex: 'unix', 'named_pipe', 'tcp', 'tailscale', or 'pairing'. A login server passes it on unchanged. Show a transport you don't know by its name.
 ---@field transport string
 ---The client's Unix user ID. Only for kind peer.
 ---@field uid? nil|integer
@@ -3881,6 +4402,8 @@
 ---@class RexSessionNewBlockArgs
 ---The flavor of block to create, such as com.superlogical.terminal.shell. block_creator.list lists them.
 ---@field flavor string
+---A key of up to 128 bytes, chosen by the caller, that makes the call safe to retry. A call that repeats the key of an earlier successful call to the same method by the same principal, a short time later, creates nothing and returns the earlier response.
+---@field idempotency_key? string
 ---The block's label, up to 128 characters. Defaults to the flavor's short name, such as shell.
 ---@field label? string
 ---Settings for the block's creator, in the shape of the flavor's options_schema from block_creator.list.
@@ -3899,6 +4422,8 @@
 ---@field bounds number[]|RexSessionNewLayerArgsBoundsVariant2
 ---Whether to make the window active and focus the first new block. Defaults to false.
 ---@field focus? boolean
+---A key of up to 128 bytes, chosen by the caller, that makes the call safe to retry. A call that repeats the key of an earlier successful call to the same method by the same principal, a short time later, creates nothing and returns the earlier response.
+---@field idempotency_key? string
 ---The blocks to create in the floating layer and how to arrange them. Each node holds either block, with a flavor and optional options and label, or split, with direction, before, after, and an optional ratio.
 ---@field layout nil|RexSessionNewLayerArgsLayout
 ---The session to act on.
@@ -3935,6 +4460,8 @@
 ---@field direction "horizontal"|"vertical"
 ---Whether to make the anchor's window active and focus the first new block. Defaults to false.
 ---@field focus? boolean
+---A key of up to 128 bytes, chosen by the caller, that makes the call safe to retry. A call that repeats the key of an earlier successful call to the same method by the same principal, a short time later, creates nothing and returns the earlier response.
+---@field idempotency_key? string
 ---The blocks to create beside the anchor and how to arrange them. Each node holds either block, with a flavor and optional options and label, or split, with direction, before, after, and an optional ratio.
 ---@field layout nil|RexSessionNewSplitArgsLayout
 ---The fraction of the space that the before part gets, greater than 0 and less than 1. Defaults to 0.5.
@@ -3962,6 +4489,8 @@
 ---@class RexSessionNewWindowArgs
 ---Whether to make the new window the active window. Defaults to true. A session with no active window always makes the new one active.
 ---@field focus? nil|boolean
+---A key of up to 128 bytes, chosen by the caller, that makes the call safe to retry. A call that repeats the key of an earlier successful call to the same method by the same principal, a short time later, creates nothing and returns the earlier response.
+---@field idempotency_key? string
 ---The blocks to create in the window and how to arrange them. Required. Each node holds either block, with a flavor and optional options and label, or split, with direction, before, after, and an optional ratio.
 ---@field layout? nil|RexSessionNewWindowArgsLayout
 ---The session to act on.
@@ -4115,6 +4644,24 @@
 ---The session's revision after this call. It is unchanged if the call changed nothing that session.view shows, unless the method's notes say otherwise.
 ---@field revision integer
 
+---@class RexSessionTransferWindowArgs
+---The window in the destination session to place it just before. Leave it out to put the window at the end.
+---@field before_window_id? nil|string
+---Whether to make the window the destination session's active window. Defaults to false. A session with no active window always makes it active.
+---@field focus? nil|boolean
+---The session that holds the window.
+---@field session_id string
+---The session to move the window to. It must be a different session.
+---@field to_session_id string
+---The window to move.
+---@field window_id string
+
+---@class RexSessionTransferWindowResult
+---The revision of the session the window left, after it left.
+---@field revision integer
+---The revision of the destination session, after the window arrived.
+---@field to_revision integer
+
 ---@class RexSessionViewArgs
 ---The session to act on.
 ---@field session_id string
@@ -4138,9 +4685,11 @@
 ---@field label? string
 ---The window's layers, from back to front. The first is the tiled layer, which holds the window's layout and fills the window.
 ---@field layers nil|RexSessionViewResultWindowsItemLayersItem[]
+---The block of the tiled layer zoomed to fill the window, if any. Focus can be on it or in a floating layer. Draw it over the whole window, behind the floating layers. Layouts keep their normal sizes.
+---@field tiled_zoomed_block_id? string|nil
 ---The window's ID.
 ---@field window_id string|nil
----The block zoomed to fill the window, if any. Layouts keep their normal sizes, so draw this block over the whole window.
+---The focused block, if it is zoomed to fill the window. If it equals tiled_zoomed_block_id, draw it as that field says. Otherwise it is in a floating layer, so draw it over the whole window, in front of every layer. Layouts keep their normal sizes.
 ---@field zoomed_block_id? string|nil
 
 ---@class RexSessionViewResultWindowsItemLayersItem
@@ -4212,7 +4761,7 @@
 ---@field zoomed boolean
 
 ---@class RexTargetCompleteArgs
----Where the caller is. Only session_id is used: without scope.session, windows and blocks come from that session.
+---Where the caller is. Only the caller's session is used, found from block_id or session_id as in target.resolve. Without scope.session, windows and blocks come from that session.
 ---@field context? nil|RexTargetCompleteArgsContext
 ---What to complete: session, window, block, or client, with the same rules as in target.resolve. Completions come back in this order.
 ---@field kinds nil|string[]
@@ -4221,18 +4770,18 @@
 ---Limits completion to one session, or block completion to one window, as in target.resolve.
 ---@field scope? nil|RexTargetCompleteArgsScope
 
----Where the caller is. Only session_id is used: without scope.session, windows and blocks come from that session.
+---Where the caller is. Only the caller's session is used, found from block_id or session_id as in target.resolve. Without scope.session, windows and blocks come from that session.
 ---@class RexTargetCompleteArgsContext
----The caller's block, such as the terminal a script runs in. In target.resolve, empty block and window queries default to it and its window.
+---The caller's block, such as the terminal a script runs in. The session that holds it is the caller's session, even if session_id names another. In target.resolve, empty block and window queries default to it and its window.
 ---@field block_id? string
 ---The caller's own client. In target.resolve, an empty client query selects it if it's among the clients searched.
 ---@field client_id? string
----The caller's session. Without scope.session, windows and blocks are searched only in this session, and an empty session query selects it.
+---The caller's session. It's used only when block_id is left out or no longer names an open block. Without scope.session, windows and blocks are searched only in the caller's session, and an empty session query selects it.
 ---@field session_id? string
 
 ---Limits completion to one session, or block completion to one window, as in target.resolve.
 ---@class RexTargetCompleteArgsScope
----The session to search in, named by ID, label, or the end of its ID. A client search then covers only clients attached to it.
+---The session to search in, named by ID, label, or the end of its ID. The full ID of a block, such as $REX_BLOCK, names the session that holds it. A client search then covers only clients attached to it.
 ---@field session? string
 ---The window to search in, named by ID, label, position, or the end of its ID. Allowed only when kinds is just block.
 ---@field window? string
@@ -4273,23 +4822,23 @@
 ---@field context? nil|RexTargetResolveArgsContext
 ---What each query may name: session, window, block, or client. List each kind once, and list client only on its own.
 ---@field kinds nil|string[]
----The names to look up. Each is a full ID, a label, a window position, the end of an ID, or an empty string for the default.
+---The names to look up. Each is a full ID, a label, a window position, the end of an ID, or an empty string for the default. When kinds includes session but not block, the full ID of a block names the session that holds it.
 ---@field queries nil|string[]
 ---Limits the search to one session, or a block search to one window. Not allowed when kinds includes session.
 ---@field scope? nil|RexTargetResolveArgsScope
 
 ---Where the caller is, such as the terminal a script runs in. IDs in it that no longer exist are ignored.
 ---@class RexTargetResolveArgsContext
----The caller's block, such as the terminal a script runs in. In target.resolve, empty block and window queries default to it and its window.
+---The caller's block, such as the terminal a script runs in. The session that holds it is the caller's session, even if session_id names another. In target.resolve, empty block and window queries default to it and its window.
 ---@field block_id? string
 ---The caller's own client. In target.resolve, an empty client query selects it if it's among the clients searched.
 ---@field client_id? string
----The caller's session. Without scope.session, windows and blocks are searched only in this session, and an empty session query selects it.
+---The caller's session. It's used only when block_id is left out or no longer names an open block. Without scope.session, windows and blocks are searched only in the caller's session, and an empty session query selects it.
 ---@field session_id? string
 
 ---Limits the search to one session, or a block search to one window. Not allowed when kinds includes session.
 ---@class RexTargetResolveArgsScope
----The session to search in, named by ID, label, or the end of its ID. A client search then covers only clients attached to it.
+---The session to search in, named by ID, label, or the end of its ID. The full ID of a block, such as $REX_BLOCK, names the session that holds it. A client search then covers only clients attached to it.
 ---@field session? string
 ---The window to search in, named by ID, label, position, or the end of its ID. Allowed only when kinds is just block.
 ---@field window? string
