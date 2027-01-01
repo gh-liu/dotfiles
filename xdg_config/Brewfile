@@ -1,21 +1,18 @@
-# Language runtimes live in `xdg_config/bin/ilangs`.
-# Most CLI/LSP/DAP tools live in `xdg_config/bin/ibins`.
-
 # Core CLI
+brew "tree"
 brew "btop"
 brew "cmake"
-brew "git-absorb"
 brew "git-flow"
-brew "tmux"
-brew "tmuxp"
-brew "tree"
+brew "git-absorb"
+# brew "tmux"
+# brew "tmuxp"
 # brew "neovim"
 
 # lua
 brew "lua"
-brew "lua-language-server"
 brew "luajit"
 brew "luarocks"
+brew "lua-language-server"
 
 # Rust CLI tools (installed via Homebrew to avoid cargo build time)
 brew "bat"
@@ -33,16 +30,16 @@ cask "font-jetbrains-mono-nerd-font"
 cask "font-maple-mono-nl-nf-cn"
 
 # Apps
+cask "kitty"
+cask "iterm2"
+cask "ghostty"
 cask "calibre"
 cask "discord"
 cask "dropbox"
-cask "ghostty"
 cask "google-chrome"
 cask "hammerspoon"
 cask "hiddenbar"
 cask "iina"
-cask "iterm2"
-cask "kitty"
 cask "lunarbar"
 cask "monitorcontrol"
 cask "obsidian"
@@ -50,4 +47,3 @@ cask "rar"
 cask "rectangle"
 cask "spotify"
 cask "stats"
-cask "visual-studio-code"
