@@ -111,7 +111,7 @@ local function setup_client()
         rex.client.queue("client.setting.themes.dark.extended_palette", { value = true })
 
         -- Terminal
-        rex.client.queue("client.setting.terminal.typography.font", { value = "Menlo" })
+        rex.client.queue("client.setting.terminal.typography.font", { value = "Maple Mono NL NF CN" })
         rex.client.queue("client.setting.terminal.typography.size", { value = 15 })
         -- rex.client.queue("client.setting.terminal.typography.style", { value = "Regular" })
         -- rex.client.queue("client.setting.terminal.typography.line_height", { value = 0 })
