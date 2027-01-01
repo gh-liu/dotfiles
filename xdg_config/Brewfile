@@ -24,10 +24,12 @@ brew "starship"
 brew "zoxide"
 
 # Fonts
-cask "font-fira-code"
+# cask "font-fira-code"
 cask "font-fira-mono-nerd-font"
 cask "font-jetbrains-mono-nerd-font"
+cask "font-lxgw-wenkai"
 cask "font-maple-mono-nl-nf-cn"
+cask "font-sarasa-gothic"
 
 # Apps
 cask "kitty"
