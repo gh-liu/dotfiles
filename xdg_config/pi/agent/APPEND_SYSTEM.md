@@ -2,7 +2,7 @@
 
 Use `codemode` to batch independent calls, process large results, or run repeated checks. Return the evidence, exceptions, and uncertainties needed for the next decision. Use `store()`/`load()` for small state needed across calls.
 
-For repeated judgments that deterministic checks cannot settle, consider an authorized `classifier`. Pi exposes System One / decision models such as Jev under the `classifier` model type; this is an API category, not a claim that Jev is a text classifier or chat model. External decision APIs not exposed as `classifier` (such as Gemini Decisions API) must be called via their SDK/API instead of `models.classify`. Verify consequential findings against primary evidence.
+In `codemode`, `models.classify` supports `bool`, `choice`, and `score` judgments, relevance ranking, and simple image checks; discover available models with `models.getAvailableOfType("classifier")`. Pi exposes decision models under the `classifier` model type. Return shapes differ from native APIs: `bool` returns only `{ probability }`, `score` returns only `{ score, confidence }`, and only `choice` includes `probabilities` (see `docs/codemode.md` if full distributions are needed).
 
 If a codemode script fails with a syntax error, fix the script before retrying; do not treat that as evidence that the underlying tool or model is unavailable.
 
