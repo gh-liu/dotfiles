@@ -12,7 +12,7 @@ A commit is the smallest coherent change that solves one stated problem and can 
 
 ## Design the series before staging
 
-- Inspect `git status --short` (use `-uall` only on targeted untracked directories), both `git diff --cached` and `git diff`, relevant untracked files, and recent commits. Record `<base>` and `<tip>`: use the requested range for an existing read-only series audit, or the post-action `HEAD` for new or rewritten commits.
+- Inspect full `git status` (to catch in-progress merges, rebases, cherry-picks, or reverts that `git status --short` hides, such as `git merge --no-commit`), `git status --short` (use `-uall` only on targeted untracked directories), both `git diff --cached` and `git diff`, relevant untracked files, and recent commits. Stop if an existing Git operation is in progress unless the task explicitly asks to continue it. Record `<base>` and `<tip>`: use the requested range for an existing read-only series audit, or the post-action `HEAD` for new or rewritten commits.
 - Derive the intended outcomes from the request, contracts, and tests before assigning files. Trace shared code to other callers, including those whose files did not change.
 - For a mixed change, follow [commit boundaries](references/commit-boundaries.md). Map each proposed subject to one problem, the observable result, prerequisites, a decisive check (able to distinguish before/after behavior or protect refactoring invariants), and the hunks that belong with it. Order by dependency, not implementation chronology.
 - Split independently useful outcomes. Keep necessary callers, tests, docs, and generated artifacts with the change they validate. Combine steps that need a later commit to fulfill their own claim. There is no target commit count.
@@ -35,14 +35,15 @@ A commit is the smallest coherent change that solves one stated problem and can 
 
 ## Fold follow-up edits into local commits
 
-Never rewrite, amend, or fold commits unless explicitly asked or confirmed. Stop on merges, already-published commits, or unknown remote state. Before running `git-absorb`, `--fixup`, `--amend`, or `rebase --autosquash`, read [references/rewriting-history.md](references/rewriting-history.md) for the required safety checks, folding commands, conflict recovery, and post-rewrite verification.
+Require explicit request or confirmation for every history rewrite except a direct `git commit --amend` of the current task's just-created, verified-unpublished, non-merge `HEAD` to fold in a related follow-up edit. Stop on merges, and verify `HEAD` still equals the target SHA created in this task before amending. Before running `git-absorb`, `--fixup`, `--amend`, or `rebase --autosquash`, read [references/rewriting-history.md](references/rewriting-history.md) for the required safety checks, folding commands, conflict recovery, and post-rewrite verification.
 
 ## Write clear commit messages
 
 - Match recent subject formats (`scope: subject` or `type(scope): subject`). For Conventional Commits, pick a type (`fix`, `feat`, etc.) and a scope for the affected component. Write imperative subjects (*"If applied, this commit will `<subject>`"*), around 50 characters, no trailing period, with a blank line before the body.
-- A subject alone suffices for a simple change. For non-trivial changes, write the message fresh (never reuse a stale message file) and follow the repository's body convention or template; if neither exists, use `Problem:` for the observable need and `Solution:` for how the change addresses it.
+- Default to a body using `Problem:` (the observable need or prior behavior) and `Solution:` (how the change addresses it), written fresh (never reuse a stale message file) unless the repository defines its own body convention or template. Skip the body only for purely mechanical, self-evident edits (e.g. a typo or simple reorder).
 - Use the project's terms. Describe the prior behavior or unmet requirement in `Problem:`, not a failure of a mechanism introduced by this commit. Tie each `Solution:` point to that need and claim only what this diff delivers.
-- Re-check the subject after drafting the body so it covers the entire staged change rather than only the initial task or part of `Solution:`. If one concise subject cannot cover every `Solution:` point without joining unrelated actions, split the commit.
+- Apply message requirements to each final commit's complete patch against its parent; temporary fixup commits are exempt. When folding edits into an existing commit, refresh the target subject, body, and verification claims if the combined patch requires it.
+- Re-check the subject after drafting the body so it covers the entire patch rather than only the initial task or part of `Solution:`. If one concise subject cannot cover every `Solution:` point without joining unrelated actions, split the commit.
 - For higher-risk or behavior-changing commits, add compact `Verified:` (exact checks run, baseline or mutation check, and counts) and `Not verified:` (untested environments, live accounts, or skipped suites) sections. Support scope and performance claims with the diff or measurements; use prose for a single point and bullets for distinct points:
 
 ```text

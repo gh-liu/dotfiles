@@ -2,14 +2,15 @@
 
 ## Stage selected hunks non-interactively
 
-- Export the file diff with `git diff -- <path>` into a temporary patch file and keep only the intended hunks.
+- For an untracked new file that clearly belongs to the task, record it first with `git add -N -- <path>` so it appears in `git diff`. If staging fails or is aborted, clear only the intent-to-add entry you created (`git reset -- <path>`).
+- Export the file diff with `git diff --no-ext-diff --no-textconv -- <path>` into a temporary patch file and keep only the intended hunks.
 - To split within a single hunk, keep skipped original lines as context (` `) and arrange the remaining additions so the patched text reads in the intended order.
 - Validate the edited patch with `git apply --cached --recount --check <patch>` before applying it with `git apply --cached --recount <patch>`.
 - Remove the temporary patch file afterward and verify staged content with `git diff --cached -- <path>`.
 
 ## Check hooks and commit isolation
 
-- Inspect the effective hook directory with `git rev-parse --path-format=absolute --git-path hooks` (and `git config --show-origin --get core.hooksPath` to trace overrides). Check required hook files, executability, dependencies, and whether they read the whole working tree or stage files.
+- On Git versions that support config-defined hooks, enumerate active hooks with `git hook list --show-scope <event>` to catch `hook.<name>.event` / `hook.<name>.command` entries. Also inspect the effective hook directory with `git rev-parse --path-format=absolute --git-path hooks` (and `git config --show-origin --get core.hooksPath` to trace overrides). Check required hook files/commands, executability, dependencies, and whether they read the whole working tree or stage files.
 - When committing from a linked worktree or a separate checkout, compare its effective hooks with the primary checkout. Linked worktrees share `.git/hooks` and tracked hook paths, but can miss hooks under an untracked or ignored `core.hooksPath` (or worktree-local config); source archives omit Git metadata and ignored local tools.
 - If a hook or generator reads the full working tree while later unstaged edits affect its inputs, partial staging does not isolate the commit. Stop before committing and ask how to isolate (for example, stashing later edits first); never simulate isolation by redirecting `GIT_WORK_TREE` or `GIT_INDEX_FILE` to a copied tree.
 - If a required hook is absent or cannot run safely, stop before committing and report the mismatch. Do not silently disable hooks, change Git configuration, or treat a manual build as proof that the hook ran.
