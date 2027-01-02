@@ -204,7 +204,7 @@ TODO: diffopt, diffanchors(Mark,Pattern,Visual,line)
 - **结构与排版**：`gJ` / `gS`（`treesj` 合并/拆分多行结构）、`gl` / `gL`（`mini.align` 对齐）、`<M-h/j/k/l>`（`mini.move` 移动行/选区）
 - **值与词形**：`<C-a>` / `<C-x>` / `g<C-a>` / `g<C-x>`（`dial.nvim` 增减数字/hex/bool/日期/`yes`/`no`）、`cr` / `cR`（`vim-abolish` 命名风格转换）
 - **快速修改与粘贴**：`gs`（Normal/Visual 锁定光标词/选区进入 `cgn`，按 `.` 连续替换）、`[p` / `]p`（向上/下按行粘贴）、`yY` / `dD`（整文件复制到 `+` / 清空）、Visual `p`（保留寄存器）、Visual `I`/`A`（行选块插入）
-- **格式化**：`<leader>=`（`conform.nvim`）、`gq=`（保光标全文件格式化）、`:FormatToggle[!]`（开关保存自动格式化）
+- **格式化**：`<leader>=`（`conform.nvim`）、`gq=`（保光标全文件格式化）、`yo=` / `1yo=`（开关当前 buffer / 全局保存自动格式化）
 
 ### gq, gw, =
 
