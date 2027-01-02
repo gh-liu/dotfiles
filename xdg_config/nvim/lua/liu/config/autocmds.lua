@@ -5,22 +5,6 @@ augroup liu/core
 	autocmd VimLeavePre * %argdel
 augroup END
 
-function! s:Autosave(cmd) abort
-	let l:confirm = &confirm
-	set noconfirm
-	try
-		execute a:cmd
-	finally
-		let &confirm = l:confirm
-	endtry
-endfunction
-
-augroup liu/focus
-	autocmd!
-	autocmd FocusLost * call s:Autosave('silent! lockmarks wall')
-	autocmd BufHidden * if &buftype ==# '' && filereadable(expand('%:p')) | call s:Autosave('silent lockmarks update') | endif
-augroup END
-
 augroup liu/last_location
 	autocmd!
 	autocmd BufReadPost * if str2nr(expand('<abuf>')) == bufnr('%')
@@ -40,6 +24,40 @@ local autocmd = api.nvim_create_autocmd
 local function augroup(name)
 	return api.nvim_create_augroup("liu/" .. name, { clear = true })
 end
+
+local function autosave(cmd)
+	local confirm = vim.o.confirm
+	vim.o.confirm = false
+	local ok, err = pcall(vim.cmd, cmd)
+	vim.o.confirm = confirm
+	if not ok then
+		error(err)
+	end
+end
+
+local focus_group = augroup("focus")
+autocmd("FocusLost", {
+	group = focus_group,
+	callback = function()
+		autosave("silent! lockmarks wall")
+	end,
+})
+autocmd("BufHidden", {
+	group = focus_group,
+	callback = function(ev)
+		local buf = ev.buf
+		if not api.nvim_buf_is_valid(buf) or not vim.bo[buf].modified or vim.bo[buf].buftype ~= "" then
+			return
+		end
+		local path = api.nvim_buf_get_name(buf)
+		if path == "" or vim.fn.filereadable(path) == 0 then
+			return
+		end
+		api.nvim_buf_call(buf, function()
+			autosave("silent! lockmarks update")
+		end)
+	end,
+})
 
 autocmd({ "CursorHold", "InsertEnter" }, {
 	group = augroup("nohlsearch"),
