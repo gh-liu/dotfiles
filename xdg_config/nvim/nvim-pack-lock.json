@@ -128,10 +128,6 @@
     "vim-sneak": {
       "rev": "feea86adcfbf8e6b5e71fdd5f4f5736fd8819fdb",
       "src": "https://github.com/justinmk/vim-sneak"
-    },
-    "vim-tbone": {
-      "rev": "79d28199d5edf70337957e13942b5d970755d943",
-      "src": "https://github.com/tpope/vim-tbone"
     }
   }
 }
