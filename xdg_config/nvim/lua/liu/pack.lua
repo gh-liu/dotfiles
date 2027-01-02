@@ -631,14 +631,7 @@ end, { bang = true, desc = "Toggle autoformat-on-save (buffer, or global with !)
 vim.keymap.set("n", "<leader>=", function()
 	require("conform").format()
 end)
-api.nvim_create_autocmd("FileType", {
-	group = augroup("conform_formatexpr"),
-	callback = function(ev)
-		if #require("conform").list_formatters_for_buffer(ev.buf) > 0 then
-			vim.bo[ev.buf].formatexpr = "v:lua.require'conform'.formatexpr()"
-		end
-	end,
-})
+vim.o.formatexpr = "v:lua.require'conform'.formatexpr()"
 -- }}}
 
 --====== textobj, operator & motion {{{
