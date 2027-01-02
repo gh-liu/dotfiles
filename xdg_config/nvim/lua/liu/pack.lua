@@ -590,8 +590,16 @@ do
 	api.nvim_create_autocmd("BufWritePost", { group = aug_lint, callback = run_lint })
 end
 
-vim.pack.add({ "https://github.com/stevearc/conform.nvim" })
-require("conform").setup({
+vim.pack.add({ "https://github.com/stevearc/conform.nvim" }, { load = function() end })
+do
+	local conform_loaded = false
+	local function load_conform()
+		if conform_loaded then
+			return
+		end
+		conform_loaded = true
+		vim.cmd.packadd("conform.nvim")
+		require("conform").setup({
 	formatters_by_ft = {
 		go = { "gofumpt", "gofmt", stop_after_first = true },
 		lua = { "stylua" },
@@ -620,51 +628,86 @@ require("conform").setup({
 		end
 		return { timeout_ms = 500 }
 	end,
-})
-api.nvim_create_user_command("FormatToggle", function(opts)
-	local scope = opts.bang and vim.g or vim.b
-	scope.disable_autoformat = not scope.disable_autoformat
-	vim.notify(
-		("Autoformat (%s): %s"):format(opts.bang and "global" or "buffer", scope.disable_autoformat and "off" or "on")
-	)
-end, { bang = true, desc = "Toggle autoformat-on-save (buffer, or global with !)" })
-vim.keymap.set("n", "<leader>=", function()
-	require("conform").format()
-end)
-vim.o.formatexpr = "v:lua.require'conform'.formatexpr()"
+		})
+	end
+	api.nvim_create_autocmd("UIEnter", {
+		group = augroup("conform"),
+		once = true,
+		callback = vim.schedule_wrap(load_conform),
+	})
+	api.nvim_create_user_command("FormatToggle", function(opts)
+		local scope = opts.bang and vim.g or vim.b
+		scope.disable_autoformat = not scope.disable_autoformat
+		vim.notify(
+			("Autoformat (%s): %s"):format(opts.bang and "global" or "buffer", scope.disable_autoformat and "off" or "on")
+		)
+	end, { bang = true, desc = "Toggle autoformat-on-save (buffer, or global with !)" })
+	vim.keymap.set("n", "<leader>=", function()
+		load_conform()
+		require("conform").format()
+	end)
+	vim.o.formatexpr = "v:lua.require'conform'.formatexpr()"
+end
 -- }}}
 
 --====== textobj, operator & motion {{{
 -- Provides textobjects.scm queries for mini.ai / mini.surround.
 vim.pack.add({ "https://github.com/gh-liu/nvim-treesitter-textobjects" })
 
-vim.pack.add({ "https://github.com/monaqa/dial.nvim" })
-for lhs, op in pairs({
-	["<C-a>"] = "increment",
-	["<C-x>"] = "decrement",
-	["g<C-a>"] = "g-increment",
-	["g<C-x>"] = "g-decrement",
-}) do
-	vim.keymap.set({ "n", "x" }, lhs, "<Plug>(dial-" .. op .. ")")
-end
+vim.pack.add({ "https://github.com/monaqa/dial.nvim" }, { load = function() end })
 do
-	local augend = require("dial.augend")
-	local default_augends = {
-		augend.integer.alias.decimal,
-		augend.integer.alias.hex,
-		augend.constant.alias.bool,
-		augend.date.alias["%Y/%m/%d"],
-		augend.constant.new({ elements = { "yes", "no" }, word = true, cyclic = true }),
-	}
-	local cfg = require("dial.config").augends
-	cfg:register_group({ default = default_augends })
-	cfg:on_filetype({ python = vim.list_extend({ augend.constant.alias.Bool }, default_augends) })
+	local dial_loaded = false
+	local function load_dial()
+		if dial_loaded then
+			return
+		end
+		dial_loaded = true
+		vim.cmd.packadd("dial.nvim")
+		local augend = require("dial.augend")
+		local default_augends = {
+			augend.integer.alias.decimal,
+			augend.integer.alias.hex,
+			augend.constant.alias.bool,
+			augend.date.alias["%Y/%m/%d"],
+			augend.constant.new({ elements = { "yes", "no" }, word = true, cyclic = true }),
+		}
+		local cfg = require("dial.config").augends
+		cfg:register_group({ default = default_augends })
+		cfg:on_filetype({ python = vim.list_extend({ augend.constant.alias.Bool }, default_augends) })
+	end
+	for lhs, op in pairs({
+		["<C-a>"] = "increment",
+		["<C-x>"] = "decrement",
+		["g<C-a>"] = "g-increment",
+		["g<C-x>"] = "g-decrement",
+	}) do
+		vim.keymap.set({ "n", "x" }, lhs, function()
+			load_dial()
+			return "<Plug>(dial-" .. op .. ")"
+		end, { expr = true, remap = true })
+	end
 end
 
-vim.pack.add({ "https://github.com/wansmer/treesj" })
-require("treesj").setup({ use_default_keymaps = false, max_join_length = 300 })
-vim.keymap.set("n", "gJ", "<CMD>TSJJoin<CR>")
-vim.keymap.set("n", "gS", "<CMD>TSJSplit<CR>")
+vim.pack.add({ "https://github.com/wansmer/treesj" }, { load = function() end })
+do
+	local treesj_loaded = false
+	local function load_treesj()
+		if treesj_loaded then
+			return
+		end
+		treesj_loaded = true
+		vim.cmd.packadd("treesj")
+		require("treesj").setup({ use_default_keymaps = false, max_join_length = 300 })
+	end
+	vim.keymap.set("n", "gJ", function()
+		load_treesj()
+		require("treesj").join()
+	end)
+	vim.keymap.set("n", "gS", function()
+		load_treesj()
+		require("treesj").split()
+	end)
+end
 
 vim.pack.add({ "https://github.com/tpope/vim-repeat" })
 
@@ -798,22 +841,38 @@ nnoremap <leader>ac <cmd>AV<cr>
 ]])
 
 vim.g.table_disable_mappings = 1
-vim.pack.add({ "https://github.com/numEricL/table.vim" })
-api.nvim_create_autocmd("FileType", {
-	group = augroup("table_vim"),
-	pattern = "markdown",
-	callback = function(ev)
-		vim.keymap.set("n", "=at", ":<C-U>Table Align<CR>", { buf = ev.buf, silent = true, nowait = true })
+vim.pack.add({ "https://github.com/numEricL/table.vim" }, { load = function() end })
+do
+	local table_loaded = false
+	api.nvim_create_autocmd("FileType", {
+		group = augroup("table_vim"),
+		pattern = "markdown",
+		callback = function(ev)
+			if not table_loaded then
+				table_loaded = true
+				vim.cmd.packadd("table.vim")
+			end
+			vim.keymap.set("n", "=at", ":<C-U>Table Align<CR>", { buf = ev.buf, silent = true, nowait = true })
+		end,
+	})
+end
+
+vim.pack.add({ "https://github.com/tpope/vim-dadbod" }, { load = function() end })
+api.nvim_create_autocmd("CmdUndefined", {
+	group = augroup("dadbod"),
+	pattern = "DB*",
+	once = true,
+	callback = function()
+		vim.cmd.packadd("vim-dadbod")
 	end,
 })
-
-vim.pack.add({ "https://github.com/tpope/vim-dadbod" })
 vim.cmd([[
-command! -nargs=0 DBInfo echo empty(get(b:, 'db', get(g:, 'db', ''))) ? 'no db' : db#url#safe_format(db#resolve(get(b:, 'db', get(g:, 'db', ''))))
+command! -nargs=0 DBInfo if empty(get(b:, 'db', get(g:, 'db', ''))) | echo 'no db' | else | if !exists('*db#resolve') | packadd vim-dadbod | endif | echo db#url#safe_format(db#resolve(get(b:, 'db', get(g:, 'db', '')))) | endif
 function! s:DadbodFlag() abort
   let l:db = get(b:, 'db', '')
   if empty(l:db) | return '' | endif
   try
+    if !exists('*db#resolve') | packadd vim-dadbod | endif
     return flagship#surround(toupper(matchstr(db#resolve(l:db), '^[^:]*')))
   catch
     return ''
@@ -828,7 +887,16 @@ augroup END
 vim.pack.add({
 	"https://github.com/gh-liu/fold_line.nvim",
 	"https://github.com/gh-liu/nvim-tester",
-	"https://github.com/chrisbra/csv.vim",
+})
+
+vim.pack.add({ "https://github.com/chrisbra/csv.vim" }, { load = function() end })
+api.nvim_create_autocmd("BufReadPre", {
+	group = augroup("csv_vim"),
+	pattern = { "*.csv", "*.tsv" },
+	once = true,
+	callback = function()
+		vim.cmd.packadd("csv.vim")
+	end,
 })
 -- }}}
 
