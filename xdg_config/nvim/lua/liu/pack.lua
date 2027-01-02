@@ -590,8 +590,16 @@ do
 	api.nvim_create_autocmd("BufWritePost", { group = aug_lint, callback = run_lint })
 end
 
-vim.pack.add({ "https://github.com/stevearc/conform.nvim" })
-require("conform").setup({
+vim.pack.add({ "https://github.com/stevearc/conform.nvim" }, { load = function() end })
+do
+	local conform_loaded = false
+	local function load_conform()
+		if conform_loaded then
+			return
+		end
+		conform_loaded = true
+		vim.cmd.packadd("conform.nvim")
+		require("conform").setup({
 	formatters_by_ft = {
 		go = { "gofumpt", "gofmt", stop_after_first = true },
 		lua = { "stylua" },
@@ -620,18 +628,27 @@ require("conform").setup({
 		end
 		return { timeout_ms = 500 }
 	end,
-})
-api.nvim_create_user_command("FormatToggle", function(opts)
-	local scope = opts.bang and vim.g or vim.b
-	scope.disable_autoformat = not scope.disable_autoformat
-	vim.notify(
-		("Autoformat (%s): %s"):format(opts.bang and "global" or "buffer", scope.disable_autoformat and "off" or "on")
-	)
-end, { bang = true, desc = "Toggle autoformat-on-save (buffer, or global with !)" })
-vim.keymap.set("n", "<leader>=", function()
-	require("conform").format()
-end)
-vim.o.formatexpr = "v:lua.require'conform'.formatexpr()"
+		})
+	end
+	api.nvim_create_autocmd("UIEnter", {
+		group = augroup("conform"),
+		once = true,
+		callback = vim.schedule_wrap(load_conform),
+	})
+	vim.keymap.set("n", "yo=", function()
+		local global = vim.v.count > 0
+		local scope = global and vim.g or vim.b
+		scope.disable_autoformat = not scope.disable_autoformat
+		vim.notify(
+			("Autoformat (%s): %s"):format(global and "global" or "buffer", scope.disable_autoformat and "off" or "on")
+		)
+	end, { desc = "Toggle autoformat-on-save (count: global)" })
+	vim.keymap.set("n", "<leader>=", function()
+		load_conform()
+		require("conform").format()
+	end)
+	vim.o.formatexpr = "v:lua.require'conform'.formatexpr()"
+end
 -- }}}
 
 --====== textobj, operator & motion {{{
@@ -639,14 +656,7 @@ vim.o.formatexpr = "v:lua.require'conform'.formatexpr()"
 vim.pack.add({ "https://github.com/gh-liu/nvim-treesitter-textobjects" })
 
 vim.pack.add({ "https://github.com/monaqa/dial.nvim" })
-for lhs, op in pairs({
-	["<C-a>"] = "increment",
-	["<C-x>"] = "decrement",
-	["g<C-a>"] = "g-increment",
-	["g<C-x>"] = "g-decrement",
-}) do
-	vim.keymap.set({ "n", "x" }, lhs, "<Plug>(dial-" .. op .. ")")
-end
+for lhs, op in pairs({ ["<C-a>"] = "increment", ["<C-x>"] = "decrement", ["g<C-a>"] = "g-increment", ["g<C-x>"] = "g-decrement" }) do vim.keymap.set({ "n", "x" }, lhs, "<Plug>(dial-" .. op .. ")") end
 do
 	local augend = require("dial.augend")
 	local default_augends = {
@@ -803,14 +813,14 @@ api.nvim_create_autocmd("FileType", {
 	group = augroup("table_vim"),
 	pattern = "markdown",
 	callback = function(ev)
-		vim.keymap.set("n", "=at", ":<C-U>Table Align<CR>", { buf = ev.buf, silent = true, nowait = true })
+	vim.keymap.set("n", "=at", ":<C-U>Table Align<CR>", { buf = ev.buf, silent = true, nowait = true })
 	end,
 })
 
 vim.pack.add({ "https://github.com/tpope/vim-dadbod" })
 vim.cmd([[
 command! -nargs=0 DBInfo echo empty(get(b:, 'db', get(g:, 'db', ''))) ? 'no db' : db#url#safe_format(db#resolve(get(b:, 'db', get(g:, 'db', ''))))
-function! s:DadbodFlag() abort
+	function! s:DadbodFlag() abort
   let l:db = get(b:, 'db', '')
   if empty(l:db) | return '' | endif
   try
