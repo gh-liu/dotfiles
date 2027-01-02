@@ -635,13 +635,14 @@ do
 		once = true,
 		callback = vim.schedule_wrap(load_conform),
 	})
-	api.nvim_create_user_command("FormatToggle", function(opts)
-		local scope = opts.bang and vim.g or vim.b
+	vim.keymap.set("n", "yo=", function()
+		local global = vim.v.count > 0
+		local scope = global and vim.g or vim.b
 		scope.disable_autoformat = not scope.disable_autoformat
 		vim.notify(
-			("Autoformat (%s): %s"):format(opts.bang and "global" or "buffer", scope.disable_autoformat and "off" or "on")
+			("Autoformat (%s): %s"):format(global and "global" or "buffer", scope.disable_autoformat and "off" or "on")
 		)
-	end, { bang = true, desc = "Toggle autoformat-on-save (buffer, or global with !)" })
+	end, { desc = "Toggle autoformat-on-save (count: global)" })
 	vim.keymap.set("n", "<leader>=", function()
 		load_conform()
 		require("conform").format()
