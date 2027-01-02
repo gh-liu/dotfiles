@@ -190,12 +190,6 @@ api.nvim_create_autocmd("LspAttach", {
 			end
 			vim.keymap.set("i", "<C-X><C-C>", lsp.inline_completion.select, { buf = bufnr })
 		end
-
-		if client:supports_method(M.textDocument_rangeFormatting, bufnr) or client:supports_method(M.textDocument_formatting, bufnr) then
-			if vim.bo[bufnr].formatexpr == "" then
-				vim.bo[bufnr].formatexpr = "v:lua.require'conform'.formatexpr()"
-			end
-		end
 		-- Keymaps (using Neovim built-in grn/grr/gri/grt/grx/K defaults for the rest)
 		local function nmap(lhs, fn, desc)
 			vim.keymap.set("n", lhs, fn, { buf = bufnr, desc = "LSP: " .. desc })
@@ -206,7 +200,6 @@ api.nvim_create_autocmd("LspAttach", {
 		nmap("gd", function()
 			lsp.buf.definition(list_opts())
 		end, "[G]oto [D]efinition (count: quickfix)")
-		nmap("grf", lsp.buf.format, "Format buffer")
 		nmap("grs", function()
 			if vim.v.count > 0 then
 				lsp.buf.workspace_symbol(nil, list_opts(nil, true))
