@@ -655,60 +655,26 @@ end
 -- Provides textobjects.scm queries for mini.ai / mini.surround.
 vim.pack.add({ "https://github.com/gh-liu/nvim-treesitter-textobjects" })
 
-vim.pack.add({ "https://github.com/monaqa/dial.nvim" }, { load = function() end })
+vim.pack.add({ "https://github.com/monaqa/dial.nvim" })
+for lhs, op in pairs({ ["<C-a>"] = "increment", ["<C-x>"] = "decrement", ["g<C-a>"] = "g-increment", ["g<C-x>"] = "g-decrement" }) do vim.keymap.set({ "n", "x" }, lhs, "<Plug>(dial-" .. op .. ")") end
 do
-	local dial_loaded = false
-	local function load_dial()
-		if dial_loaded then
-			return
-		end
-		dial_loaded = true
-		vim.cmd.packadd("dial.nvim")
-		local augend = require("dial.augend")
-		local default_augends = {
-			augend.integer.alias.decimal,
-			augend.integer.alias.hex,
-			augend.constant.alias.bool,
-			augend.date.alias["%Y/%m/%d"],
-			augend.constant.new({ elements = { "yes", "no" }, word = true, cyclic = true }),
-		}
-		local cfg = require("dial.config").augends
-		cfg:register_group({ default = default_augends })
-		cfg:on_filetype({ python = vim.list_extend({ augend.constant.alias.Bool }, default_augends) })
-	end
-	for lhs, op in pairs({
-		["<C-a>"] = "increment",
-		["<C-x>"] = "decrement",
-		["g<C-a>"] = "g-increment",
-		["g<C-x>"] = "g-decrement",
-	}) do
-		vim.keymap.set({ "n", "x" }, lhs, function()
-			load_dial()
-			return "<Plug>(dial-" .. op .. ")"
-		end, { expr = true, remap = true })
-	end
+	local augend = require("dial.augend")
+	local default_augends = {
+		augend.integer.alias.decimal,
+		augend.integer.alias.hex,
+		augend.constant.alias.bool,
+		augend.date.alias["%Y/%m/%d"],
+		augend.constant.new({ elements = { "yes", "no" }, word = true, cyclic = true }),
+	}
+	local cfg = require("dial.config").augends
+	cfg:register_group({ default = default_augends })
+	cfg:on_filetype({ python = vim.list_extend({ augend.constant.alias.Bool }, default_augends) })
 end
 
-vim.pack.add({ "https://github.com/wansmer/treesj" }, { load = function() end })
-do
-	local treesj_loaded = false
-	local function load_treesj()
-		if treesj_loaded then
-			return
-		end
-		treesj_loaded = true
-		vim.cmd.packadd("treesj")
-		require("treesj").setup({ use_default_keymaps = false, max_join_length = 300 })
-	end
-	vim.keymap.set("n", "gJ", function()
-		load_treesj()
-		require("treesj").join()
-	end)
-	vim.keymap.set("n", "gS", function()
-		load_treesj()
-		require("treesj").split()
-	end)
-end
+vim.pack.add({ "https://github.com/wansmer/treesj" })
+require("treesj").setup({ use_default_keymaps = false, max_join_length = 300 })
+vim.keymap.set("n", "gJ", "<CMD>TSJJoin<CR>")
+vim.keymap.set("n", "gS", "<CMD>TSJSplit<CR>")
 
 vim.pack.add({ "https://github.com/tpope/vim-repeat" })
 
