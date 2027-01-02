@@ -60,6 +60,7 @@ local function rename(new_name, opts)
 	end
 	if #clients == 0 then
 		vim.notify("[LSP] Rename, no matching language servers with rename capability.")
+		return
 	end
 
 	local win = api.nvim_get_current_win()

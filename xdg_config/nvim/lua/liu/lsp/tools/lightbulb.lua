@@ -41,12 +41,14 @@ local tracker = require("liu.utils").lsp_cursor_tracker({
 		lsp.buf_request(buf, method, function(client, b)
 			local pos = vim.pos.cursor(b, update.cursor):to_lsp(client.offset_encoding)
 			local diags = vim.diagnostic.get(b, { namespace = lsp.diagnostic.get_namespace(client.id) })
-			client:_provider_foreach("textDocument/diagnostic", function(cap)
-				vim.list_extend(
-					diags,
-					vim.diagnostic.get(b, { namespace = lsp.diagnostic.get_namespace(client.id, true, cap.identifier) })
-				)
-			end)
+			if type(client._provider_foreach) == "function" then
+				client:_provider_foreach("textDocument/diagnostic", function(cap)
+					vim.list_extend(
+						diags,
+						vim.diagnostic.get(b, { namespace = lsp.diagnostic.get_namespace(client.id, true, cap.identifier) })
+					)
+				end)
+			end
 			return {
 				textDocument = lsp.util.make_text_document_params(b),
 				range = { start = pos, ["end"] = pos },
