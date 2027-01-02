@@ -55,6 +55,7 @@ zig build install -Doptimize=ReleaseFast --prefix "$HOME/.local" # 需要 zig >=
 
 - **`init.lua`、`lua/liu/config/`**：基础选项、快捷键、autocmd、状态栏等核心配置。
 - **`lua/liu/pack.lua`、`nvim-pack-lock.json`、`patches/`**：第三方插件声明、标准配置、版本锁与本地补丁（深度工作流扩展放到 `after/plugin/`，避免把复杂自定义逻辑堆进 `pack.lua`）。
+- 延迟加载优先由插件自身借助 Neovim 原生机制实现（`autoload/`、`ftplugin/`、薄 `plugin/` + 延迟 `require()`），`pack.lua` 只对未自做懒加载的重型插件做按需 `packadd`。
 - **`lua/liu/lsp/`、`after/lsp/*.lua`**：LSP 通用事件/工具，以及按 server 拆分的声明式配置（由 Neovim 原生 `runtimepath` 合并）。
 - **`lua/liu/dap/`、`after/dap/*.lua`**：DAP 核心 UI/命令（懒加载），以及按 adapter 拆分的配置（由 `lua/liu/dap/init.lua` 经 `nvim_get_runtime_file("dap/*.lua", true)` 加载）。
 - **`after/ftplugin/<ft>.{lua,vim}`、`after/ftplugin/<ft>/`**：放该 filetype 专用的选项、映射、命令及其实现。用 `undo_ftplugin` 清理局部设置和状态。
