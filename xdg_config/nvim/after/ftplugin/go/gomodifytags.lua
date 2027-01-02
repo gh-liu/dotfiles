@@ -2,6 +2,25 @@
 -- :Gomodifytags[!] [ARGS] - Modify struct tags for Go struct fields (bang overrides existing tags).
 local api = vim.api
 
+vim.api.nvim_buf_create_user_command(0, "Gomodifytags", function(args)
+	package.loaded["liu._gomodifytags"].run(args)
+end, {
+	range = true,
+	bang = true,
+	nargs = "*",
+	desc = "Modify Go struct tags",
+	complete = function(...)
+		return package.loaded["liu._gomodifytags"].complete(...)
+	end,
+})
+
+local undo = 'execute "silent! delcommand -buffer Gomodifytags"'
+vim.b.undo_ftplugin = vim.b.undo_ftplugin and (vim.b.undo_ftplugin .. " | " .. undo) or undo
+
+if package.loaded["liu._gomodifytags"] then
+	return
+end
+
 local function get_config()
 	local function get_var(name, default)
 		if vim.b[name] ~= nil then
@@ -270,16 +289,4 @@ local function complete(arg_lead, cmd_line)
 	end
 	return filter_prefix(default_flags)
 end
-
-vim.api.nvim_buf_create_user_command(0, "Gomodifytags", function(args)
-	run(args)
-end, {
-	range = true,
-	bang = true,
-	nargs = "*",
-	desc = "Modify Go struct tags",
-	complete = complete,
-})
-
-local undo = 'execute "silent! delcommand -buffer Gomodifytags"'
-vim.b.undo_ftplugin = vim.b.undo_ftplugin and (vim.b.undo_ftplugin .. " | " .. undo) or undo
+package.loaded["liu._gomodifytags"] = { run = run, complete = complete }
