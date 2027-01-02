@@ -808,38 +808,22 @@ nnoremap <leader>ac <cmd>AV<cr>
 ]])
 
 vim.g.table_disable_mappings = 1
-vim.pack.add({ "https://github.com/numEricL/table.vim" }, { load = function() end })
-do
-	local table_loaded = false
-	api.nvim_create_autocmd("FileType", {
-		group = augroup("table_vim"),
-		pattern = "markdown",
-		callback = function(ev)
-			if not table_loaded then
-				table_loaded = true
-				vim.cmd.packadd("table.vim")
-			end
-			vim.keymap.set("n", "=at", ":<C-U>Table Align<CR>", { buf = ev.buf, silent = true, nowait = true })
-		end,
-	})
-end
-
-vim.pack.add({ "https://github.com/tpope/vim-dadbod" }, { load = function() end })
-api.nvim_create_autocmd("CmdUndefined", {
-	group = augroup("dadbod"),
-	pattern = "DB*",
-	once = true,
-	callback = function()
-		vim.cmd.packadd("vim-dadbod")
+vim.pack.add({ "https://github.com/numEricL/table.vim" })
+api.nvim_create_autocmd("FileType", {
+	group = augroup("table_vim"),
+	pattern = "markdown",
+	callback = function(ev)
+	vim.keymap.set("n", "=at", ":<C-U>Table Align<CR>", { buf = ev.buf, silent = true, nowait = true })
 	end,
 })
+
+vim.pack.add({ "https://github.com/tpope/vim-dadbod" })
 vim.cmd([[
-command! -nargs=0 DBInfo if empty(get(b:, 'db', get(g:, 'db', ''))) | echo 'no db' | else | if !exists('*db#resolve') | packadd vim-dadbod | endif | echo db#url#safe_format(db#resolve(get(b:, 'db', get(g:, 'db', '')))) | endif
-function! s:DadbodFlag() abort
+command! -nargs=0 DBInfo echo empty(get(b:, 'db', get(g:, 'db', ''))) ? 'no db' : db#url#safe_format(db#resolve(get(b:, 'db', get(g:, 'db', ''))))
+	function! s:DadbodFlag() abort
   let l:db = get(b:, 'db', '')
   if empty(l:db) | return '' | endif
   try
-    if !exists('*db#resolve') | packadd vim-dadbod | endif
     return flagship#surround(toupper(matchstr(db#resolve(l:db), '^[^:]*')))
   catch
     return ''
@@ -854,16 +838,7 @@ augroup END
 vim.pack.add({
 	"https://github.com/gh-liu/fold_line.nvim",
 	"https://github.com/gh-liu/nvim-tester",
-})
-
-vim.pack.add({ "https://github.com/chrisbra/csv.vim" }, { load = function() end })
-api.nvim_create_autocmd("BufReadPre", {
-	group = augroup("csv_vim"),
-	pattern = { "*.csv", "*.tsv" },
-	once = true,
-	callback = function()
-		vim.cmd.packadd("csv.vim")
-	end,
+	"https://github.com/chrisbra/csv.vim",
 })
 -- }}}
 
